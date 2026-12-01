@@ -8,6 +8,9 @@ import { GameState } from './systems/GameState';
 import { Sound } from './systems/Sound';
 import { CrazySDK } from './systems/CrazySDK';
 import { Bridge } from './systems/Bridge';
+import { BALANCE } from './config/balance';
+import { fmt } from './systems/GameState';
+import { tr } from './i18n';
 
 async function start() {
   GameState.load();
@@ -34,7 +37,7 @@ async function start() {
       CrazySDK.happytime();
       hud.modal(hud.saleSummaryHTML(), [
         {
-          label: '🚚 ¡Mudarse!',
+          label: tr().move,
           cls: 'primary',
           onClick: () => {
             // Corte natural del juego = buen momento para un anuncio (sólo en CrazyGames).
@@ -45,14 +48,14 @@ async function start() {
             });
           },
         },
-        { label: 'Todavía no', onClick: resume },
+        { label: tr().notYet, onClick: resume },
       ]);
     },
     reset() {
       pause();
-      hud.modal('<h2>↺ ¿Reiniciar partida?</h2><p>Se borra todo: oro, mejoras, territorios y multiplicador.</p>', [
+      hud.modal(`<h2>${tr().resetTitle}</h2><p>${tr().resetText}</p>`, [
         {
-          label: 'Sí, borrar todo',
+          label: tr().resetYes,
           cls: 'danger',
           onClick: () => {
             GameState.reset();
@@ -60,10 +63,41 @@ async function start() {
             resume();
           },
         },
-        { label: 'Cancelar', cls: 'primary', onClick: resume },
+        { label: tr().cancel, cls: 'primary', onClick: resume },
       ]);
     },
+    rewarded() {
+      // Sólo aparece en la versión de CrazyGames y cuando el jugador lo pide.
+      if (!CrazySDK.active || adCooldown > 0) return;
+      adCooldown = Infinity; // mientras se ve, ocultar el botón
+      updateAdButton();
+      pause();
+      CrazySDK.rewardedAd(
+        () => {
+          const gold = rewardGold();
+          GameState.grantGold(gold);
+          Sound.coin();
+          hud.banner(`📺 +${fmt(gold)} 🪙`);
+          adCooldown = BALANCE.ads.rewardedCooldownSeconds;
+          resume();
+        },
+        () => {
+          adCooldown = 20; // no hubo anuncio: reintentar en un rato
+          resume();
+        },
+      );
+    },
   });
+  // ----- Anuncio con recompensa (sólo versión CrazyGames) -----
+  let adCooldown = BALANCE.ads.rewardedCooldownSeconds / 2;
+  const rewardGold = () =>
+    Math.max(BALANCE.ads.rewardedGoldMin, Math.round(GameState.goal * BALANCE.ads.rewardedGoldGoalFraction));
+  const updateAdButton = () => hud.setRewarded(CrazySDK.active && adCooldown <= 0, `📺 +${fmt(rewardGold())} 🪙`);
+  setInterval(() => {
+    if (!CrazySDK.active) return;
+    if (!Bridge.game?.paused && adCooldown > 0 && adCooldown !== Infinity) adCooldown -= 1;
+    updateAdButton();
+  }, 1000);
   Bridge.hud = hud;
 
   const game = new Game(document.getElementById('game')!);

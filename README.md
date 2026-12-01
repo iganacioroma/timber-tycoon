@@ -122,9 +122,17 @@ pip install graphifyy
 graphify update .
 ```
 
-## 🎮 CrazyGames
+## 🎮 CrazyGames (versión aparte, con anuncios)
 
-El SDK v3 ya está conectado (`src/systems/CrazySDK.ts`): avisa *jugando/pausa*,
-pide un anuncio *midgame* al vender la empresa y silencia el sonido durante anuncios.
-Fuera de CrazyGames no hace nada, así que el juego anda igual en cualquier lado.
-Para subirlo: `npm run build` y subir el contenido de `dist/`.
+Hay **dos versiones** del mismo juego:
+
+| Comando | Para qué | SDK y anuncios | Idioma inicial |
+|---|---|---|---|
+| `npm run build` | Web (GitHub Pages) | **No** (el SDK ni se descarga) | Español |
+| `npm run build:crazygames` | Subir a CrazyGames → genera `timber-tycoon-crazygames.zip` | Sí | Inglés |
+
+La versión CrazyGames (`.env.crazygames` activa `VITE_PLATFORM=crazygames`):
+avisa *jugando/pausa*, muestra un anuncio *midgame* al vender la empresa, y un botón
+**📺 +oro** opcional (anuncio con recompensa) que aparece cada `ads.rewardedCooldownSeconds`.
+El sonido se silencia durante los anuncios. Los números están en `balance.ts` → `ads`.
+Ambas versiones tienen botón **EN/ES** para cambiar idioma (textos en `src/i18n.ts`).

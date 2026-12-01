@@ -144,6 +144,16 @@ export const BALANCE = {
     secondsToFill: 1.0, // cuánto tarda en "cobrar" una mejora parado arriba
   },
 
+  // ---------- Anuncios (SÓLO en la versión de CrazyGames) ----------
+  ads: {
+    /** Botón "📺 Oro gratis": aparece cada tantos segundos. */
+    rewardedCooldownSeconds: 150,
+    /** Cuánto oro da: esta fracción de la meta de venta del territorio actual. */
+    rewardedGoldGoalFraction: 0.08,
+    /** Mínimo de oro que da. */
+    rewardedGoldMin: 40,
+  },
+
   // ---------- Guardado ----------
   save: {
     key: 'timber-tycoon-save-v1',

@@ -1,9 +1,10 @@
 /**
  * Puente con el SDK de CrazyGames (v3).
  *
- * - Si el juego corre dentro de CrazyGames, usa el SDK real.
- * - Si corre en otro lado (local, GitHub Pages) o el SDK no carga,
- *   todas las funciones no hacen nada y el juego sigue normal.
+ * ENCAPSULADO: el SDK y los anuncios sólo existen en la versión para CrazyGames
+ * (`npm run build:crazygames`, que activa VITE_PLATFORM=crazygames).
+ * En la versión web (GitHub Pages, `npm run build`) el SDK ni se descarga:
+ * todas las funciones no hacen nada y el juego sigue normal, sin anuncios.
  *
  * Docs: https://docs.crazygames.com/sdk/
  */
@@ -29,12 +30,16 @@ interface CGSdk {
 
 const SDK_URL = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
 
+/** ¿Esta copia es la de CrazyGames? Se decide al compilar (archivo .env.crazygames). */
+export const IS_CRAZYGAMES_BUILD = import.meta.env.VITE_PLATFORM === 'crazygames';
+
 class CrazySDKImpl {
   private sdk: CGSdk | null = null;
   private playing = false;
 
   /** Carga el script del SDK con un timeout corto, para no trabar el arranque. */
   async init(): Promise<void> {
+    if (!IS_CRAZYGAMES_BUILD) return; // versión web: sin SDK ni anuncios
     try {
       await Promise.race([
         new Promise<void>((resolve, reject) => {
@@ -92,7 +97,7 @@ class CrazySDKImpl {
     this.requestAd('midgame', () => done(), () => done());
   }
 
-  /** Anuncio con recompensa (preparado para el futuro). `onReward` sólo si lo vio entero. */
+  /** Anuncio con recompensa. `onReward` sólo si lo vio entero. */
   rewardedAd(onReward: () => void, onFail: () => void = () => {}) {
     if (!this.sdk) return onFail();
     this.requestAd('rewarded', onReward, onFail);

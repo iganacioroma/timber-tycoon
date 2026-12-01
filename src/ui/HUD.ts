@@ -3,13 +3,16 @@
  * barra de venta, sonido, reinicio, mensajes guía y ventanas.
  * Las mejoras NO están acá: se compran pisando cuadros en el piso.
  */
-import { BALANCE, COMPANY_STAGES, companyStage, plankValue, saleGoal, territoryInfo } from '../config/balance';
+import { BALANCE, COMPANY_STAGES, companyStage, plankValue, saleGoal } from '../config/balance';
 import { GameState, fmt } from '../systems/GameState';
 import { Sound } from '../systems/Sound';
+import { lang, onLangChange, setLang, stageName, territoryName, tr } from '../i18n';
 
 export interface HUDHandlers {
   sell(): void;
   reset(): void;
+  /** Anuncio con recompensa (sólo versión CrazyGames). */
+  rewarded(): void;
 }
 
 const $ = <T extends HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;
@@ -24,6 +27,7 @@ export class HUD {
         <div class="left">
           <div class="gold" id="gold">🪙 <span>0</span></div>
           <div class="stage" id="stage"></div>
+          <button class="adBtn" id="adBtn">📺 Oro gratis</button>
         </div>
         <div class="center">
           <div class="territory" id="territory"></div>
@@ -31,7 +35,8 @@ export class HUD {
           <button class="sell" id="sellBtn">💼 ¡Vender Empresa!</button>
         </div>
         <div class="right">
-          <button class="icon" id="muteBtn" title="Sonido">🔊</button>
+          <button class="icon lang" id="langBtn" title="Language / Idioma"></button>
+          <button class="icon" id="muteBtn" title="Sound">🔊</button>
           <button class="icon" id="resetBtn" title="Reiniciar partida">↺</button>
         </div>
       </div>
@@ -40,6 +45,9 @@ export class HUD {
     `;
     $('#sellBtn', this.root).addEventListener('click', () => this.handlers.sell());
     $('#resetBtn', this.root).addEventListener('click', () => this.handlers.reset());
+    $('#adBtn', this.root).addEventListener('click', () => this.handlers.rewarded());
+    $('#langBtn', this.root).addEventListener('click', () => setLang(lang === 'en' ? 'es' : 'en'));
+    onLangChange(() => this.refresh());
     $('#muteBtn', this.root).addEventListener('click', () => {
       Sound.unlock();
       Sound.setMuted(!Sound.muted);
@@ -55,17 +63,26 @@ export class HUD {
   refresh() {
     const d = GameState.data;
     $('#gold span', this.root).textContent = fmt(d.gold);
-    const st = COMPANY_STAGES[companyStage(d.levels)];
-    $('#stage', this.root).textContent = `${st.icon} ${st.name}`;
-    const t = territoryInfo(d.territory);
-    $('#territory', this.root).innerHTML = `🌲 ${t.name} <b>· Terr. ${d.territory + 1}</b> <b class="mult">x${d.multiplier}</b>`;
+    const L = tr();
+    const si = companyStage(d.levels);
+    $('#stage', this.root).textContent = `${COMPANY_STAGES[si].icon} ${stageName(si)}`;
+    $('#territory', this.root).innerHTML = `🌲 ${territoryName(d.territory)} <b>· ${L.terr} ${d.territory + 1}</b> <b class="mult">x${d.multiplier}</b>`;
     const p = GameState.saleProgress;
     $('#barFill', this.root).style.width = `${(p * 100).toFixed(1)}%`;
     $('#barText', this.root).textContent = GameState.canSell
-      ? '¡Empresa lista para vender!'
-      : `Valor empresa: ${fmt(d.earnedThisTerritory)} / ${fmt(GameState.goal)}`;
+      ? L.ready
+      : `${L.value}: ${fmt(d.earnedThisTerritory)} / ${fmt(GameState.goal)}`;
+    $('#sellBtn', this.root).textContent = L.sellBtn;
+    $('#langBtn', this.root).textContent = lang === 'en' ? 'EN' : 'ES';
     $('#sellBtn', this.root).classList.toggle('show', GameState.canSell);
     $('#muteBtn', this.root).textContent = Sound.muted ? '🔇' : '🔊';
+  }
+
+  /** Muestra u oculta el botón de anuncio con recompensa. */
+  setRewarded(show: boolean, label: string) {
+    const b = $('#adBtn', this.root);
+    b.classList.toggle('show', show);
+    if (b.textContent !== label) b.textContent = label;
   }
 
   setHint(text: string | null) {
@@ -105,21 +122,20 @@ export class HUD {
   /** Texto del resumen de venta. */
   saleSummaryHTML(): string {
     const d = GameState.data;
-    const now = territoryInfo(d.territory);
-    const next = territoryInfo(d.territory + 1);
+    const L = tr();
     const newMult = Math.round((d.multiplier + BALANCE.prestige.multiplierPerSale) * 100) / 100;
     const nextValue = plankValue(d.territory + 1, 0) / plankValue(d.territory, 0);
-    const st = COMPANY_STAGES[companyStage(d.levels)];
+    const st = stageName(companyStage(d.levels));
     return `
-      <h2>💼 ¡Vendiste tu empresa!</h2>
-      <p class="big">Tu ${st.name.toLowerCase()} en ${now.name} se vendió por <b>🪙 ${fmt(d.earnedThisTerritory)}</b></p>
+      <h2>${L.soldTitle}</h2>
+      <p class="big">${L.soldFor(st, territoryName(d.territory), fmt(d.earnedThisTerritory))}</p>
       <ul>
-        <li>Multiplicador permanente: <b>x${d.multiplier} → x${newMult}</b></li>
-        <li>Empresas vendidas: <b>${d.sales + 1}</b></li>
-        <li>Próximo territorio: <b>${next.name}</b> (más grande)</li>
-        <li>Árboles más duros, madera <b>x${nextValue.toFixed(1)}</b> más cara</li>
-        <li>Nueva meta: <b>🪙 ${fmt(saleGoal(d.territory + 1))}</b></li>
+        <li>${L.permMult}: <b>x${d.multiplier} → x${newMult}</b></li>
+        <li>${L.salesCount}: <b>${d.sales + 1}</b></li>
+        <li>${L.nextTerr}: <b>${territoryName(d.territory + 1)}</b> ${L.bigger}</li>
+        <li>${L.harderTrees(nextValue.toFixed(1))}</li>
+        <li>${L.newGoal}: <b>🪙 ${fmt(saleGoal(d.territory + 1))}</b></li>
       </ul>
-      <p class="small">Tu oro y mejoras vuelven a cero, pero el multiplicador queda para siempre.</p>`;
+      <p class="small">${L.soldNote}</p>`;
   }
 }

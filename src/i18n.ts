@@ -1,0 +1,152 @@
+/**
+ * Textos del juego en inglés y español.
+ *
+ * Idioma por defecto: inglés en la versión de CrazyGames, español en la web.
+ * El jugador lo cambia con el botón 🌐 y queda guardado.
+ */
+import type { UpgradeId } from './config/balance';
+
+export type Lang = 'en' | 'es';
+const KEY = 'timber-tycoon-lang';
+const DEFAULT: Lang = import.meta.env.VITE_PLATFORM === 'crazygames' ? 'en' : 'es';
+
+function loadLang(): Lang {
+  try {
+    const v = localStorage.getItem(KEY);
+    if (v === 'en' || v === 'es') return v;
+  } catch {
+    /* sin localStorage */
+  }
+  return DEFAULT;
+}
+
+export let lang: Lang = loadLang();
+const listeners: (() => void)[] = [];
+export function onLangChange(fn: () => void) {
+  listeners.push(fn);
+}
+export function setLang(l: Lang) {
+  lang = l;
+  try {
+    localStorage.setItem(KEY, l);
+  } catch {
+    /* sin localStorage */
+  }
+  document.documentElement.lang = l;
+  listeners.forEach((f) => f());
+}
+document.documentElement.lang = lang;
+
+const T = {
+  en: {
+    hint0: 'Walk up to a tree to chop it 🪓',
+    hint1: 'Pick up the logs 🪵',
+    hint2: 'Drop the logs on the conveyor ⚙️',
+    hint3: 'The truck loads planks and sells them 🚚',
+    hint4: 'You have gold! Step on a buy tile 👣',
+    hintSave: 'Keep earning gold for your first upgrade 🪙',
+    hintStorageFull: 'Storage full! Upgrade Storage or Trucks 🏗️',
+    hintSawBusy: "The sawmill can't keep up: upgrade the Saw ⚙️",
+    full: 'FULL',
+    sawBusy: '⚠ Overloaded',
+    storageFull: '⚠ Storage full',
+    upgraded: 'Upgraded!',
+    buy: 'Buy',
+    lv: 'Lv',
+    maxLevel: 'Max level',
+    send: 'SEND',
+    sendSub: 'trucks now',
+    teamTool: 'for the whole team!',
+    ready: 'Company ready to sell!',
+    value: 'Company value',
+    sellBtn: '💼 Sell Company!',
+    terr: 'Terr.',
+    move: '🚚 Move!',
+    notYet: 'Not yet',
+    resetTitle: '↺ Restart game?',
+    resetText: 'Everything is erased: gold, upgrades, territories and multiplier.',
+    resetYes: 'Yes, erase all',
+    cancel: 'Cancel',
+    soldTitle: '💼 You sold your company!',
+    soldFor: (stage: string, place: string, gold: string) => `Your ${stage.toLowerCase()} in ${place} sold for <b>🪙 ${gold}</b>`,
+    permMult: 'Permanent multiplier',
+    salesCount: 'Companies sold',
+    nextTerr: 'Next territory',
+    bigger: '(bigger)',
+    harderTrees: (x: string) => `Tougher trees, wood worth <b>x${x}</b> more`,
+    newGoal: 'New goal',
+    soldNote: 'Your gold and upgrades reset, but the multiplier stays forever.',
+    fx: {
+      axe: (dmg: string, carry: number) => `Damage ${dmg} · carry ${carry}`,
+      helpers: (n: number) => `${n} helper${n > 1 ? 's' : ''}`,
+      harvester: (s: string) => `1 log/${s}s`,
+      saw: (m: number, s: string) => `${m} blade${m > 1 ? 's' : ''} · ${s}s`,
+      storage: (n: number) => `Holds ${n}`,
+      truck: (n: number, c: number) => `${n} truck${n > 1 ? 's' : ''} · ${c} each`,
+    },
+    upgrades: { axe: 'Axe', helpers: 'Helper', harvester: 'Harvester', saw: 'Saw', storage: 'Storage', truck: 'Truck' },
+    tools: ['Axe', 'Double Axe', 'Chainsaw', 'Pro Chainsaw'],
+    stages: ['Family Sawmill', 'Mid-size Sawmill', 'Industrial Plant', 'International Factory'],
+    territories: ['Green Woods', 'Autumn Valley', 'Snowy Pines', 'Red Jungle', 'Golden Canyon'],
+  },
+  es: {
+    hint0: 'Caminá hasta un árbol para talarlo 🪓',
+    hint1: 'Juntá los troncos 🪵',
+    hint2: 'Dejá los troncos en la cinta ⚙️',
+    hint3: 'El camión carga tablones del acopio y los vende 🚚',
+    hint4: '¡Tenés oro! Pisá un cuadro de compra 👣',
+    hintSave: 'Seguí juntando oro para tu primera mejora 🪙',
+    hintStorageFull: '¡Acopio lleno! Mejorá el Acopio o los Camiones 🏗️',
+    hintSawBusy: 'El aserradero no da abasto: mejorá la Sierra ⚙️',
+    full: 'LLENO',
+    sawBusy: '⚠ Saturado',
+    storageFull: '⚠ Acopio lleno',
+    upgraded: '¡Mejorado!',
+    buy: 'Comprar',
+    lv: 'Nv',
+    maxLevel: 'Nivel máximo',
+    send: 'ENVIAR',
+    sendSub: 'camiones ya',
+    teamTool: 'para todo el equipo!',
+    ready: '¡Empresa lista para vender!',
+    value: 'Valor empresa',
+    sellBtn: '💼 ¡Vender Empresa!',
+    terr: 'Terr.',
+    move: '🚚 ¡Mudarse!',
+    notYet: 'Todavía no',
+    resetTitle: '↺ ¿Reiniciar partida?',
+    resetText: 'Se borra todo: oro, mejoras, territorios y multiplicador.',
+    resetYes: 'Sí, borrar todo',
+    cancel: 'Cancelar',
+    soldTitle: '💼 ¡Vendiste tu empresa!',
+    soldFor: (stage: string, place: string, gold: string) => `Tu ${stage.toLowerCase()} en ${place} se vendió por <b>🪙 ${gold}</b>`,
+    permMult: 'Multiplicador permanente',
+    salesCount: 'Empresas vendidas',
+    nextTerr: 'Próximo territorio',
+    bigger: '(más grande)',
+    harderTrees: (x: string) => `Árboles más duros, madera <b>x${x}</b> más cara`,
+    newGoal: 'Nueva meta',
+    soldNote: 'Tu oro y mejoras vuelven a cero, pero el multiplicador queda para siempre.',
+    fx: {
+      axe: (dmg: string, carry: number) => `Daño ${dmg} · lleva ${carry}`,
+      helpers: (n: number) => `${n} ayudante${n > 1 ? 's' : ''}`,
+      harvester: (s: string) => `1 tronco/${s}s`,
+      saw: (m: number, s: string) => `${m} boca${m > 1 ? 's' : ''} · ${s}s`,
+      storage: (n: number) => `Guarda ${n}`,
+      truck: (n: number, c: number) => `${n} camión${n > 1 ? 'es' : ''} · ${c} c/u`,
+    },
+    upgrades: { axe: 'Hacha', helpers: 'Ayudante', harvester: 'Taladora', saw: 'Sierra', storage: 'Acopio', truck: 'Camión' },
+    tools: ['Hacha', 'Hacha doble', 'Motosierra', 'Motosierra Pro'],
+    stages: ['Aserradero familiar', 'Aserradero mediano', 'Planta industrial', 'Fábrica internacional'],
+    territories: ['Bosque Verde', 'Valle Otoñal', 'Pinar Nevado', 'Selva Roja', 'Cañón Dorado'],
+  },
+};
+
+/** Textos del idioma actual. */
+export function tr() {
+  return T[lang];
+}
+export const upgradeName = (id: UpgradeId) => T[lang].upgrades[id];
+export const toolName = (tier: number) => T[lang].tools[tier];
+export const stageName = (i: number) => T[lang].stages[i];
+export const territoryName = (i: number) => T[lang].territories[i % T[lang].territories.length];

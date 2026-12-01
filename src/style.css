@@ -196,3 +196,13 @@ html, body {
   .right { gap: 4px; }
   .icon { width: 32px; height: 32px; font-size: 15px; border-radius: 10px; }
 }
+
+/* Botón de anuncio con recompensa (sólo versión CrazyGames) */
+.adBtn {
+  display: none; margin-top: 2px; background: linear-gradient(#6fc3ff, #2f7dd1); color: #fff;
+  font-size: 14px; font-weight: 900; padding: 6px 12px; border-radius: 12px;
+  box-shadow: 0 3px 0 #1d4f87; text-shadow: 0 1px 0 #000; animation: pulse 1.2s infinite;
+}
+.adBtn.show { display: block; }
+@media (max-width: 600px) { .adBtn { font-size: 12px; padding: 4px 9px; } }
+.icon.lang { font-size: 14px; font-weight: 900; }

@@ -38,6 +38,7 @@ import { GameState, fmt } from '../systems/GameState';
 import { Sound } from '../systems/Sound';
 import { Bridge } from '../systems/Bridge';
 import * as M from './models';
+import { stageName, toolName, tr, upgradeName } from '../i18n';
 
 // ---------- Medidas del mapa (no son balance) ----------
 const PX = 1 / 42; // los números de balance están en "píxeles" del juego viejo
@@ -62,13 +63,6 @@ const LAYOUT = {
 const SCREEN_RIGHT = new THREE.Vector3(1, 0, -1).normalize();
 const SCREEN_DOWN = new THREE.Vector3(1, 0, 1).normalize();
 
-const HINTS = [
-  'Caminá hasta un árbol para talarlo 🪓',
-  'Juntá los troncos 🪵',
-  'Dejá los troncos en la cinta ⚙️',
-  'El camión carga tablones del acopio y los vende 🚚',
-  '¡Tenés oro! Pisá un cuadro de compra 👣',
-];
 
 // ---------- Tipos ----------
 interface TreeObj {
@@ -204,19 +198,20 @@ function mergeStatic(objs: THREE.Object3D[], shadows: boolean) {
 }
 
 function effectText(id: UpgradeId, next: number): string {
+  const fx = tr().fx;
   switch (id) {
     case 'axe':
-      return `Daño ${axeDamage(next).toFixed(1)} · lleva ${carryCapacity(next)}`;
+      return fx.axe(axeDamage(next).toFixed(1), carryCapacity(next));
     case 'helpers':
-      return `${next} ayudante${next > 1 ? 's' : ''}`;
+      return fx.helpers(next);
     case 'harvester':
-      return `1 tronco/${harvesterInterval(next).toFixed(1)}s`;
+      return fx.harvester(harvesterInterval(next).toFixed(1));
     case 'saw':
-      return `${sawMouths(next)} boca${sawMouths(next) > 1 ? 's' : ''} · ${sawProcessSeconds(next).toFixed(2)}s`;
+      return fx.saw(sawMouths(next), sawProcessSeconds(next).toFixed(2));
     case 'storage':
-      return `Guarda ${storageCapacity(next)}`;
+      return fx.storage(storageCapacity(next));
     case 'truck':
-      return `${truckCount(next)} camión · ${truckCapacity(next)} c/u`;
+      return fx.truck(truckCount(next), truckCapacity(next));
   }
 }
 
@@ -533,7 +528,7 @@ export class Game {
     const tier = toolTier(lv.axe);
     if (tier !== this.teamTier || first) {
       if (!first && tier !== this.teamTier) {
-        Bridge.hud?.banner(`${BALANCE.upgrades.axe.tiers[tier].icon} ¡${BALANCE.upgrades.axe.tiers[tier].name} para todo el equipo!`);
+        Bridge.hud?.banner(`${BALANCE.upgrades.axe.tiers[tier].icon} ${toolName(tier)} ${tr().teamTool}`);
       }
       this.teamTier = tier;
       this.setWorkerTool(this.player, tier);
@@ -661,7 +656,7 @@ export class Game {
       this.buildDecor();
       if (up) {
         const s = COMPANY_STAGES[st];
-        Bridge.hud?.banner(`${s.icon} ¡${s.name}!`);
+        Bridge.hud?.banner(`${s.icon} ${stageName(st)}!`);
         Sound.fanfare();
         this.pop(this.decor);
       }
@@ -875,7 +870,7 @@ export class Game {
 
     this.animateWorker(p, dt);
     if (p.label) {
-      p.label.textContent = p.carry >= cap ? `🪵 ${p.carry}/${cap} LLENO` : `🪵 ${p.carry}/${cap}`;
+      p.label.textContent = p.carry >= cap ? `🪵 ${p.carry}/${cap} ${tr().full}` : `🪵 ${p.carry}/${cap}`;
       p.label.classList.toggle('full', p.carry >= cap);
       p.label.style.display = p.carry > 0 ? '' : 'none';
     }
@@ -1365,10 +1360,10 @@ export class Game {
     // Cuellos de botella
     this.warnStorage = this.storage >= cap;
     this.warnSaw = this.millQueue >= BALANCE.upgrades.saw.queueWarning;
-    this.millLabel.textContent = this.warnSaw ? `⚠ Saturado · 🪵${this.millQueue}` : this.millQueue > 0 ? `🪵 ${this.millQueue}` : '';
+    this.millLabel.textContent = this.warnSaw ? `${tr().sawBusy} · 🪵${this.millQueue}` : this.millQueue > 0 ? `🪵 ${this.millQueue}` : '';
     this.millLabel.classList.toggle('warn', this.warnSaw);
     this.millLabel.style.display = this.millLabel.textContent ? '' : 'none';
-    this.yardLabel.textContent = this.warnStorage ? `⚠ Acopio lleno ${this.storage}/${cap}` : `📦 ${this.storage}/${cap}`;
+    this.yardLabel.textContent = this.warnStorage ? `${tr().storageFull} ${this.storage}/${cap}` : `📦 ${this.storage}/${cap}`;
     this.yardLabel.classList.toggle('warn', this.warnStorage);
   }
 
@@ -1471,7 +1466,7 @@ export class Game {
         }
         this.sendInside = inside;
         const loading = this.trucks.some((t) => t.state === 'load' && t.load > 0);
-        pd.pad.draw('🚚', 'ENVIAR', 'camiones ya', '', loading ? '#ffe14d' : '#ffffff', 0, false);
+        pd.pad.draw('🚚', tr().send, tr().sendSub, '', loading ? '#ffe14d' : '#ffffff', 0, false);
         continue;
       }
 
@@ -1493,23 +1488,23 @@ export class Game {
           Sound.upgrade();
           pd.bump = 1;
           this.applyUpgrades();
-          this.floatText('¡Mejorado!', new THREE.Vector3(pd.x, 1.5, pd.z));
+          this.floatText(tr().upgraded, new THREE.Vector3(pd.x, 1.5, pd.z));
           if (GameState.data.tutorialStep === 4) this.setTutorial(5);
         }
       }
       pd.inside = inside;
       pd.warn = (id === 'saw' && this.warnSaw) || ((id === 'storage' || id === 'truck') && this.warnStorage);
 
-      let name: string = u.name;
+      let name: string = upgradeName(id);
       let icon: string = u.icon;
       if (id === 'axe') {
         const tier = BALANCE.upgrades.axe.tiers[toolTier(lvl)];
-        name = tier.name;
+        name = toolName(toolTier(lvl));
         icon = tier.icon;
       }
       const isNew = (id === 'harvester' || id === 'helpers') && lvl === 0;
-      const title = isNew ? `Comprar ${name}` : `${name} Nv ${lvl}`;
-      const sub = maxed ? 'Nivel máximo' : effectText(id, lvl + 1);
+      const title = isNew ? `${tr().buy} ${name}` : `${name} ${tr().lv} ${lvl}`;
+      const sub = maxed ? tr().maxLevel : effectText(id, lvl + 1);
       const afford = !maxed && gold + pd.paid >= price;
       const cost = maxed ? 'MAX' : `🪙 ${fmt(price - pd.paid)}`;
       const border = pd.warn ? '#ff5a4a' : afford ? '#5be35b' : '#ffffff';
@@ -1589,7 +1584,9 @@ export class Game {
     const d = GameState.data;
     const step = d.tutorialStep;
     let target: THREE.Vector3 | null = null;
-    let hint: string | null = step < HINTS.length ? HINTS[step] : null;
+    const L = tr();
+    const hints = [L.hint0, L.hint1, L.hint2, L.hint3, L.hint4];
+    let hint: string | null = step < hints.length ? hints[step] : null;
     const p = this.player.pos;
     if (step === 0) target = this.nearestTree(p, Infinity)?.pos ?? null;
     else if (step === 1) {
@@ -1606,7 +1603,7 @@ export class Game {
     else if (step === 3) target = this.trucks[0] ? new THREE.Vector3(this.trucks[0].parkX, 0, this.trucks[0].z) : null;
     else if (step === 4) {
       const can = this.pads.filter((pd) => pd.id !== 'send' && GameState.canBuy(pd.id as UpgradeId));
-      if (!can.length) hint = 'Seguí juntando oro para tu primera mejora 🪙';
+      if (!can.length) hint = L.hintSave;
       let bd = Infinity;
       for (const pd of can) {
         const dd = Math.hypot(pd.x - p.x, pd.z - p.z);
@@ -1617,8 +1614,8 @@ export class Game {
       }
     } else {
       // después del tutorial: avisar el cuello de botella
-      if (this.warnStorage) hint = '¡Acopio lleno! Mejorá el Acopio o los Camiones 🏗️';
-      else if (this.warnSaw) hint = 'El aserradero no da abasto: mejorá la Sierra ⚙️';
+      if (this.warnStorage) hint = L.hintStorageFull;
+      else if (this.warnSaw) hint = L.hintSawBusy;
     }
     Bridge.hud?.setHint(hint);
 

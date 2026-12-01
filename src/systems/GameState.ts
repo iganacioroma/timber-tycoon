@@ -89,6 +89,13 @@ class GameStateImpl {
     this.emit();
   }
 
+  /** Oro de regalo (anuncio con recompensa): no cuenta para el valor de la empresa. */
+  grantGold(amount: number) {
+    this.data.gold += amount;
+    this.save();
+    this.emit();
+  }
+
   // ---------- Mejoras ----------
   costOf(id: UpgradeId) {
     return upgradeCost(id, this.data.levels[id]);

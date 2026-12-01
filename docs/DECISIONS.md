@@ -17,3 +17,6 @@
 | 2026-12-01 | Pasamos de Phaser (2D) a **Three.js (3D)** con cámara isométrica (pedido de Ignacio) | Más cerca de la calidad del video de referencia. Modelos low-poly hechos con código: arte propio y carga instantánea. |
 | 2026-12-01 | Todo evoluciona con las compras + 4 etapas de empresa (familiar → mediano → industrial → internacional) | Es lo que más le gusta a Ignacio: ver crecer galpones, herramientas, acopio, camiones y el predio. |
 | 2026-12-01 | La herramienta mejora para todo el equipo (jugador + ayudantes) | Pedido de Ignacio: los ayudantes usan la misma herramienta, pegan más fuerte y cargan más. |
+| 2026-12-01 | Versión CrazyGames separada por variable de compilación (`npm run build:crazygames`) | Pedido de Ignacio: los anuncios y el SDK no tocan la versión web que él usa. |
+| 2026-12-01 | Inglés por defecto en CrazyGames, español en la web, botón EN/ES en ambas | Requisito de CrazyGames ("Default language is English"). |
+| 2026-12-01 | Anuncios: midgame sólo al vender la empresa + rewarded opcional (📺 +oro, cada 150 s) | Pocos anuncios y en cortes naturales, como piden las guías de CrazyGames. |
