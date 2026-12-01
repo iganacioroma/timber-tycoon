@@ -1,54 +1,32 @@
 /**
- * Punto de entrada: arranca Phaser, el HUD, el joystick y el SDK de CrazyGames.
+ * Punto de entrada: arranca el juego 3D (Three.js), el HUD, el joystick y el SDK de CrazyGames.
  */
-import Phaser from 'phaser';
-import { BootScene } from './scenes/BootScene';
-import { GameScene } from './scenes/GameScene';
+import { Game } from './three/Game';
 import { HUD } from './ui/HUD';
 import { Joystick } from './ui/Joystick';
 import { GameState } from './systems/GameState';
 import { Sound } from './systems/Sound';
 import { CrazySDK } from './systems/CrazySDK';
 import { Bridge } from './systems/Bridge';
-import { UpgradeId } from './config/balance';
 
 async function start() {
   GameState.load();
+  Sound.setMuted(GameState.data.muted);
   await CrazySDK.init();
   CrazySDK.loadingStart();
 
-  const game = new Phaser.Game({
-    type: Phaser.AUTO,
-    parent: 'game',
-    backgroundColor: '#3d6b2a',
-    scale: { mode: Phaser.Scale.RESIZE, width: window.innerWidth, height: window.innerHeight },
-    physics: { default: 'arcade', arcade: { debug: false } },
-    input: { activePointers: 2 },
-    render: { antialias: true, roundPixels: false },
-    scene: [BootScene, GameScene],
-  });
-
-  // Pausar / reanudar la escena (para menús y anuncios)
+  // El HUD va primero: el juego agrega sus etiquetas adentro del HUD.
   const pause = () => {
     Bridge.joystick?.release();
-    if (game.scene.isActive('Game')) game.scene.pause('Game');
+    if (Bridge.game) Bridge.game.paused = true;
     CrazySDK.gameplayStop();
   };
   const resume = () => {
-    if (game.scene.isPaused('Game')) game.scene.resume('Game');
+    if (Bridge.game) Bridge.game.paused = false;
     CrazySDK.gameplayStart();
   };
 
   const hud = new HUD({
-    buy(id: UpgradeId) {
-      Sound.unlock();
-      if (GameState.buy(id)) {
-        Sound.upgrade();
-        Bridge.scene?.onUpgradeBought(id);
-      } else {
-        Sound.error();
-      }
-    },
     sell() {
       if (!GameState.canSell) return;
       pause();
@@ -59,10 +37,10 @@ async function start() {
           label: '🚚 ¡Mudarse!',
           cls: 'primary',
           onClick: () => {
-            // Corte natural del juego = buen momento para un anuncio.
+            // Corte natural del juego = buen momento para un anuncio (sólo en CrazyGames).
             CrazySDK.midgameAd(() => {
               GameState.sellCompany();
-              game.scene.getScene('Game').scene.restart();
+              Bridge.game?.rebuild();
               resume();
             });
           },
@@ -78,7 +56,7 @@ async function start() {
           cls: 'danger',
           onClick: () => {
             GameState.reset();
-            game.scene.getScene('Game').scene.restart();
+            Bridge.game?.rebuild();
             resume();
           },
         },
@@ -88,10 +66,13 @@ async function start() {
   });
   Bridge.hud = hud;
 
-  // Joystick sobre el canvas (dedo o mouse). Un toque corto = hachazo.
+  const game = new Game(document.getElementById('game')!);
+  Bridge.game = game;
+
+  // Joystick sobre el juego (dedo o mouse). Un toque corto = hachazo.
   Bridge.joystick = new Joystick(
     document.getElementById('game')!,
-    () => Bridge.scene?.manualSwing(),
+    () => Bridge.game?.manualSwing(),
     () => Sound.unlock(),
   );
   window.addEventListener('keydown', () => Sound.unlock(), { once: true });
@@ -114,10 +95,8 @@ async function start() {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
   });
 
-  game.events.once('ready', () => {
-    CrazySDK.loadingStop();
-    CrazySDK.gameplayStart();
-  });
+  CrazySDK.loadingStop();
+  CrazySDK.gameplayStart();
 
   // Para pruebas desde la consola del navegador
   (window as unknown as Record<string, unknown>).__tt = { game, GameState, Bridge };

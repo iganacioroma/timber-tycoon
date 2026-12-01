@@ -1,13 +1,13 @@
 /**
- * Puente simple entre el HUD (HTML) y la escena de Phaser.
+ * Puente simple entre el HUD (HTML) y el juego 3D.
  * Evita dependencias circulares: cada parte se registra acá.
  */
-import type { GameScene } from '../scenes/GameScene';
+import type { Game } from '../three/Game';
 import type { HUD } from '../ui/HUD';
 import type { Joystick } from '../ui/Joystick';
 
 export const Bridge: {
-  scene: GameScene | null;
+  game: Game | null;
   hud: HUD | null;
   joystick: Joystick | null;
-} = { scene: null, hud: null, joystick: null };
+} = { game: null, hud: null, joystick: null };

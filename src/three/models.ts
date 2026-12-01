@@ -1,0 +1,429 @@
+/**
+ * Modelos 3D "low-poly" armados con código (cajas, cilindros, conos).
+ * No hay archivos de modelos: todo es propio y carga al instante.
+ *
+ * Unidades: 1 = aprox. 1 metro. El piso es el plano XZ (Y hacia arriba).
+ */
+import * as THREE from 'three';
+
+// ---------- Paleta propia ----------
+export const C = {
+  ground: 0x9ccf6a,
+  concrete: 0xdcd6c8,
+  asphalt: 0x5b5f66,
+  bark: 0x8a5a33,
+  barkDark: 0x6b4325,
+  woodEnd: 0xf3d6a0,
+  wood: 0xe8b877,
+  plank: 0xf0c987,
+  shedWall: 0xc98a4b,
+  shedRoof: 0x2f8f83,
+  tinWall: 0xb9c2c9,
+  tinRoof: 0xd9603b,
+  factoryWall: 0xeeeae2,
+  factoryRoof: 0x2c6fb7,
+  steel: 0x9aa5b1,
+  dark: 0x3a3f47,
+  belt: 0x4a5058,
+  yellow: 0xf2c230,
+  red: 0xd9443a,
+  blue: 0x2f7dd1,
+  green: 0x37b37e,
+  skin: 0xf2c9a0,
+  glass: 0x9fd3e6,
+  white: 0xffffff,
+};
+
+const matCache = new Map<number, THREE.MeshLambertMaterial>();
+export function mat(color: number) {
+  let m = matCache.get(color);
+  if (!m) {
+    m = new THREE.MeshLambertMaterial({ color, flatShading: true });
+    matCache.set(color, m);
+  }
+  return m;
+}
+
+const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+/** Caja apoyada en el piso (y = base). */
+export function box(w: number, h: number, d: number, color: number, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(boxGeo, mat(color));
+  m.scale.set(w, h, d);
+  m.position.set(x, y + h / 2, z);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  return m;
+}
+export function cyl(r: number, h: number, color: number, x = 0, y = 0, z = 0, seg = 8) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), mat(color));
+  m.position.set(x, y + h / 2, z);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  return m;
+}
+function shadowAll<T extends THREE.Object3D>(o: T): T {
+  o.traverse((c) => {
+    if ((c as THREE.Mesh).isMesh) {
+      c.castShadow = true;
+      c.receiveShadow = true;
+    }
+  });
+  return o;
+}
+
+// ---------- Naturaleza ----------
+export interface TreeModel {
+  group: THREE.Group;
+  crown: THREE.Group;
+  trunk: THREE.Mesh;
+  stump: THREE.Mesh;
+}
+export function makeTree(scale: number, leaf: number, leafLight: number): TreeModel {
+  const group = new THREE.Group();
+  const trunk = cyl(0.2 * scale, 1.0 * scale, C.barkDark, 0, 0, 0, 6);
+  const stump = cyl(0.26 * scale, 0.3, C.bark, 0, 0, 0, 7);
+  const top = new THREE.Mesh(new THREE.CircleGeometry(0.24 * scale, 7), mat(C.woodEnd));
+  top.rotation.x = -Math.PI / 2;
+  top.position.y = 0.31;
+  stump.add(top);
+  stump.visible = false;
+  const crown = new THREE.Group();
+  const cols = [leaf, leafLight, leaf];
+  for (let i = 0; i < 3; i++) {
+    const cone = new THREE.Mesh(new THREE.ConeGeometry((1.05 - i * 0.24) * scale, 1.15 * scale, 7), mat(cols[i]));
+    cone.position.y = (0.55 + i * 0.58) * scale;
+    cone.castShadow = true;
+    crown.add(cone);
+  }
+  crown.position.y = 0.9 * scale;
+  group.add(trunk, stump, crown);
+  group.rotation.y = Math.random() * Math.PI * 2;
+  return { group, crown, trunk, stump };
+}
+
+const logBodyGeo = new THREE.CylinderGeometry(0.17, 0.17, 1, 8);
+const logEndGeo = new THREE.CircleGeometry(0.16, 8);
+/** Tronco acostado sobre el eje X. */
+export function makeLog(len = 1.4) {
+  const g = new THREE.Group();
+  const b = new THREE.Mesh(logBodyGeo, mat(C.bark));
+  b.scale.y = len;
+  b.rotation.z = Math.PI / 2;
+  b.castShadow = true;
+  g.add(b);
+  for (const sx of [-1, 1]) {
+    const e = new THREE.Mesh(logEndGeo, mat(C.woodEnd));
+    e.position.x = (sx * len) / 2 + sx * 0.002;
+    e.rotation.y = (sx * Math.PI) / 2;
+    g.add(e);
+  }
+  return g;
+}
+export function makePlank() {
+  const g = new THREE.Group();
+  g.add(box(1.25, 0.1, 0.42, C.plank));
+  return g;
+}
+
+// ---------- Personas ----------
+export interface WorkerModel {
+  group: THREE.Group;
+  body: THREE.Group; // se inclina / rebota al caminar
+  legL: THREE.Mesh;
+  legR: THREE.Mesh;
+  toolHolder: THREE.Group; // se rota al golpear
+  back: THREE.Group; // pila de troncos en la espalda
+}
+export function makeWorker(shirt: number, hat: number): WorkerModel {
+  const group = new THREE.Group();
+  const body = new THREE.Group();
+  const legL = box(0.22, 0.42, 0.24, C.dark, -0.14, 0, 0);
+  const legR = box(0.22, 0.42, 0.24, C.dark, 0.14, 0, 0);
+  body.add(box(0.62, 0.6, 0.4, shirt, 0, 0.42, 0));
+  body.add(box(0.64, 0.08, 0.42, 0x5a3a1b, 0, 0.62, 0));
+  body.add(box(0.18, 0.45, 0.18, shirt, -0.4, 0.55, 0));
+  body.add(box(0.18, 0.45, 0.18, shirt, 0.4, 0.55, 0));
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 8), mat(C.skin));
+  head.position.y = 1.27;
+  body.add(head);
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.27, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), mat(hat));
+  helmet.position.y = 1.32;
+  body.add(helmet);
+  body.add(box(0.62, 0.04, 0.62, hat, 0, 1.3, 0));
+  body.add(box(0.07, 0.07, 0.02, 0x222222, -0.09, 1.28, 0.24), box(0.07, 0.07, 0.02, 0x222222, 0.09, 1.28, 0.24));
+  const toolHolder = new THREE.Group();
+  toolHolder.position.set(0.42, 0.75, 0.15);
+  body.add(toolHolder);
+  const back = new THREE.Group();
+  back.position.set(0, 0.95, -0.35);
+  body.add(back);
+  group.add(body, legL, legR);
+  shadowAll(group);
+  return { group, body, legL, legR, toolHolder, back };
+}
+
+/** Herramientas: 0 hacha, 1 hacha doble, 2 motosierra, 3 motosierra pro. */
+export function makeTool(tier: number) {
+  const g = new THREE.Group();
+  if (tier <= 1) {
+    g.add(box(0.07, 0.85, 0.07, 0x8a5a2b, 0, -0.1, 0));
+    g.add(box(0.05, 0.22, 0.32, C.steel, 0, 0.55, 0.13));
+    if (tier === 1) g.add(box(0.05, 0.22, 0.32, C.steel, 0, 0.55, -0.13));
+    g.rotation.x = 0.3;
+  } else {
+    const body = tier === 3 ? C.yellow : 0xf07a1a;
+    g.add(box(0.26, 0.26, 0.4, body, 0, 0, 0));
+    g.add(box(0.05, 0.1, 0.8, tier === 3 ? 0xfff1b0 : C.steel, 0, 0.08, 0.55));
+    g.add(box(0.06, 0.12, 0.12, 0x222222, 0, 0.26, -0.1));
+  }
+  return shadowAll(g);
+}
+
+// ---------- Máquinas y edificios ----------
+/** Cinta transportadora de largo 1 a lo largo de X (se escala). */
+export function makeBelt() {
+  const g = new THREE.Group();
+  const top = box(1, 0.08, 0.9, C.belt, 0, 0.45, 0);
+  const r1 = box(1, 0.16, 0.08, C.yellow, 0, 0.42, -0.5);
+  const r2 = box(1, 0.16, 0.08, C.yellow, 0, 0.42, 0.5);
+  g.add(top, r1, r2);
+  return g;
+}
+export function makePost() {
+  const g = new THREE.Group();
+  g.add(box(0.08, 0.45, 0.08, C.steel, 0, 0, -0.42), box(0.08, 0.45, 0.08, C.steel, 0, 0, 0.42));
+  return g;
+}
+
+export function makeBlade() {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 14), mat(C.steel));
+  m.rotation.x = Math.PI / 2;
+  m.castShadow = true;
+  const g = new THREE.Group();
+  g.add(m);
+  const hub = cyl(0.1, 0.08, C.dark, 0, -0.04, 0);
+  hub.rotation.x = Math.PI / 2;
+  hub.position.set(0, 0, 0.04);
+  g.add(hub);
+  return g;
+}
+
+/**
+ * Aserradero según cantidad de bocas (1..4):
+ * 1 cobertizo de madera · 2 galpón de chapa · 3 nave industrial · 4 fábrica.
+ * Devuelve el grupo y las posiciones (locales) de las bocas.
+ */
+export function makeMill(tier: number) {
+  const g = new THREE.Group();
+  const mouths: THREE.Vector3[] = [];
+  if (tier <= 1) {
+    g.add(box(3.2, 1.7, 2.6, C.shedWall));
+    for (let i = 0; i < 7; i++) g.add(box(0.05, 1.7, 2.62, 0x9e6a35, -1.5 + i * 0.5, 0, 0));
+    const roof = box(3.7, 0.14, 3.1, C.shedRoof, 0, 1.68, 0);
+    roof.rotation.z = 0.1;
+    g.add(roof);
+    g.add(box(1.0, 1.15, 0.05, 0x3d2a17, 0.7, 0, 1.31));
+    mouths.push(new THREE.Vector3(-0.6, 0.9, 1.36));
+  } else if (tier === 2) {
+    g.add(box(4.6, 2.2, 3.2, C.tinWall));
+    for (let i = 0; i < 12; i++) g.add(box(0.04, 2.2, 3.22, 0xa3acb4, -2.2 + i * 0.4, 0, 0));
+    const r1 = box(2.5, 0.14, 3.6, C.tinRoof, -1.1, 2.3, 0);
+    r1.rotation.z = 0.28;
+    const r2 = box(2.5, 0.14, 3.6, C.tinRoof, 1.1, 2.3, 0);
+    r2.rotation.z = -0.28;
+    g.add(r1, r2);
+    g.add(box(1.4, 1.5, 0.05, C.dark, 1.3, 0, 1.61));
+    mouths.push(new THREE.Vector3(-1.4, 1.0, 1.66), new THREE.Vector3(-0.2, 1.0, 1.66));
+  } else {
+    const big = tier >= 4;
+    const w = big ? 8 : 6.5;
+    const h = big ? 3.2 : 2.6;
+    g.add(box(w, h, 4.6, C.factoryWall));
+    g.add(box(w + 0.1, 0.4, 4.7, C.factoryRoof, 0, h, 0));
+    for (let i = 0; i < (big ? 4 : 3); i++) {
+      const r = box(1.6, 0.5, 4.7, C.factoryRoof, -w / 2 + 1.2 + i * 2.1, h + 0.4, 0);
+      r.rotation.z = 0.25;
+      g.add(r);
+    }
+    for (let i = 0; i < (big ? 5 : 4); i++) g.add(box(0.8, 0.5, 0.05, C.glass, -w / 2 + 0.9 + i * 1.6, h - 0.9, 2.31));
+    g.add(cyl(0.3, 2.4, C.steel, w / 2 - 0.6, h, -1.6));
+    if (big) {
+      g.add(cyl(0.3, 2.8, C.steel, w / 2 - 1.5, h, -1.6));
+      g.add(box(2.4, 0.6, 0.1, C.red, 0, h - 0.2, 2.36)); // cartel
+    }
+    const n = tier;
+    for (let i = 0; i < n; i++) mouths.push(new THREE.Vector3(-w / 2 + 1.0 + i * 1.5, 1.0, 2.36));
+  }
+  return { group: shadowAll(g) as THREE.Group, mouths };
+}
+
+/** Acopio: piso + cerco, más grande según el nivel (1..4). */
+export function makeYard(tier: number) {
+  const g = new THREE.Group();
+  const w = 3 + tier * 0.9;
+  const d = 2.6 + tier * 0.6;
+  const floor = box(w, 0.06, d, tier >= 3 ? 0xbfb8a8 : 0xc9a874, 0, 0, 0);
+  floor.castShadow = false;
+  g.add(floor);
+  const post = tier >= 3 ? C.steel : 0x8a5a2b;
+  for (let x = -w / 2; x <= w / 2 + 0.01; x += 0.6) g.add(box(0.08, 0.55, 0.08, post, x, 0, -d / 2));
+  for (let z = -d / 2; z <= d / 2 + 0.01; z += 0.6) g.add(box(0.08, 0.55, 0.08, post, -w / 2, 0, z), box(0.08, 0.55, 0.08, post, w / 2, 0, z));
+  g.add(box(w, 0.06, 0.05, post, 0, 0.42, -d / 2));
+  if (tier >= 2) {
+    // techo de acopio
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(box(0.12, 2.0, 0.12, C.steel, (sx * w) / 2.2, 0, (sz * d) / 2.2));
+    // techo de vigas (deja ver las pilas de tablones)
+    const roofColor = tier >= 4 ? C.factoryRoof : C.shedRoof;
+    g.add(box(w + 0.3, 0.12, 0.14, roofColor, 0, 2.0, -d / 2.2), box(w + 0.3, 0.12, 0.14, roofColor, 0, 2.0, d / 2.2));
+    for (let x = -w / 2; x <= w / 2 + 0.01; x += 1.1) g.add(box(0.1, 0.1, d + 0.3, roofColor, x, 2.1, 0));
+  }
+  return { group: shadowAll(g) as THREE.Group, w, d };
+}
+
+/** Camión: 0 camioneta roja, 1 camión verde, 2 semirremolque azul. */
+export function makeTruck(model: number) {
+  const g = new THREE.Group();
+  const L = [2.0, 3.2, 4.6][model];
+  const cabColor = [C.red, C.green, C.blue][model];
+  const wheelXs = model === 2 ? [-L / 2 + 0.4, -L / 2 + 1.1, L / 2 - 0.2, L / 2 + 0.95] : [-L / 2 + 0.4, L / 2 - 0.2, L / 2 + 0.95];
+  for (const wx of wheelXs)
+    for (const wz of [-0.6, 0.6]) {
+      const w = cyl(0.3, 0.22, 0x222222, wx, 0, wz, 10);
+      w.rotation.x = Math.PI / 2;
+      w.position.y = 0.3;
+      g.add(w);
+    }
+  g.add(box(L, 0.24, 1.35, C.dark, 0, 0.38, 0));
+  g.add(box(1.15, 1.05, 1.35, cabColor, L / 2 + 0.62, 0.38, 0));
+  g.add(box(0.05, 0.45, 1.05, C.glass, L / 2 + 1.2, 0.8, 0));
+  g.add(box(1.17, 0.12, 1.37, 0xffffff, L / 2 + 0.62, 1.32, 0));
+  const cargo = new THREE.Group();
+  cargo.position.y = 0.62;
+  g.add(cargo);
+  return { group: shadowAll(g) as THREE.Group, cargo, length: L };
+}
+
+/** Taladora: máquina amarilla con brazo. */
+export function makeHarvester() {
+  const g = new THREE.Group();
+  g.add(box(1.8, 0.4, 1.3, C.dark, 0, 0, 0));
+  g.add(box(1.5, 0.9, 1.1, C.yellow, 0, 0.4, 0));
+  g.add(box(0.7, 0.55, 0.9, C.glass, -0.3, 1.3, 0));
+  g.add(box(0.72, 0.08, 0.92, C.yellow, -0.3, 1.85, 0));
+  const arm = box(1.6, 0.2, 0.2, 0xd99b00, 1.1, 1.1, 0);
+  arm.rotation.z = -0.4;
+  g.add(arm);
+  g.add(box(0.4, 0.4, 0.5, C.steel, 1.9, 0.5, 0));
+  return shadowAll(g) as THREE.Group;
+}
+
+// ---------- Decoración por etapa ----------
+export function makeOffice() {
+  const g = new THREE.Group();
+  g.add(box(2.6, 1.6, 2.0, 0xf5efe4));
+  g.add(box(2.8, 0.15, 2.2, C.red, 0, 1.6, 0));
+  g.add(box(0.7, 1.0, 0.05, 0x3d2a17, 0, 0, 1.01));
+  g.add(box(0.6, 0.5, 0.05, C.glass, -0.85, 0.7, 1.01), box(0.6, 0.5, 0.05, C.glass, 0.85, 0.7, 1.01));
+  g.add(cyl(0.04, 2.6, C.steel, 1.6, 0, 0.9));
+  g.add(box(0.7, 0.45, 0.03, 0x37b37e, 1.95, 2.1, 0.9)); // bandera
+  return shadowAll(g) as THREE.Group;
+}
+export function makeCrane() {
+  const g = new THREE.Group();
+  g.add(box(0.5, 6, 0.5, C.yellow));
+  g.add(box(6, 0.4, 0.4, C.yellow, 1.5, 6, 0));
+  g.add(box(0.9, 0.8, 0.9, C.dark, -1.2, 5.6, 0));
+  g.add(box(0.05, 2.5, 0.05, C.dark, 3.8, 3.6, 0));
+  g.add(box(1.2, 0.5, 0.5, C.red, 3.8, 3.2, 0));
+  return shadowAll(g) as THREE.Group;
+}
+export function makeContainer(color: number) {
+  const g = new THREE.Group();
+  g.add(box(2.6, 1.1, 1.1, color));
+  for (let i = 0; i < 8; i++) g.add(box(0.04, 1.1, 1.12, 0x000000 + (color & 0xdddddd), -1.2 + i * 0.34, 0, 0));
+  return shadowAll(g) as THREE.Group;
+}
+
+// ---------- Interfaz en el mundo ----------
+/** Flecha guía que flota y apunta (por defecto hacia +X). */
+export function makeArrow() {
+  const g = new THREE.Group();
+  const m = new THREE.MeshLambertMaterial({ color: 0xffe14d, emissive: 0x6b5500, flatShading: true });
+  const head = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.7, 4), m);
+  head.rotation.z = -Math.PI / 2;
+  head.position.x = 0.6;
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.2, 0.2), m);
+  shaft.position.x = 0.05;
+  g.add(head, shaft);
+  return g;
+}
+
+/** Cuadro de compra en el piso: plano con textura dibujada en canvas. */
+export class PadMesh {
+  readonly mesh: THREE.Mesh;
+  private canvas = document.createElement('canvas');
+  private ctx: CanvasRenderingContext2D;
+  private tex: THREE.CanvasTexture;
+  private key = '';
+
+  constructor(size = 2.2) {
+    this.canvas.width = this.canvas.height = 256;
+    this.ctx = this.canvas.getContext('2d')!;
+    this.tex = new THREE.CanvasTexture(this.canvas);
+    this.tex.colorSpace = THREE.SRGBColorSpace;
+    this.tex.anisotropy = 4;
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ map: this.tex, transparent: true }));
+    this.mesh.rotation.x = -Math.PI / 2;
+    this.mesh.position.y = 0.05;
+  }
+
+  draw(icon: string, title: string, sub: string, cost: string, border: string, fill: number, warn: boolean) {
+    const key = [icon, title, sub, cost, border, fill.toFixed(2), warn].join('|');
+    if (key === this.key) return;
+    this.key = key;
+    const c = this.ctx;
+    c.clearRect(0, 0, 256, 256);
+    c.fillStyle = 'rgba(40,28,14,0.88)';
+    c.beginPath();
+    c.roundRect(8, 8, 240, 240, 36);
+    c.fill();
+    if (fill > 0) {
+      c.save();
+      c.beginPath();
+      c.roundRect(8, 8, 240, 240, 36);
+      c.clip();
+      c.fillStyle = 'rgba(91,227,91,0.45)';
+      c.fillRect(8, 248 - 240 * fill, 240, 240 * fill);
+      c.restore();
+    }
+    c.strokeStyle = border;
+    c.lineWidth = 10;
+    c.setLineDash([22, 12]);
+    c.beginPath();
+    c.roundRect(14, 14, 228, 228, 32);
+    c.stroke();
+    c.setLineDash([]);
+    c.textAlign = 'center';
+    c.fillStyle = '#fff';
+    c.font = '64px sans-serif';
+    c.fillText(icon, 128, 86);
+    c.font = 'bold 28px system-ui, sans-serif';
+    c.fillText(title, 128, 130, 224);
+    c.fillStyle = '#e8e0d0';
+    c.font = '20px system-ui, sans-serif';
+    c.fillText(sub, 128, 160, 224);
+    c.fillStyle = cost === 'MAX' ? '#cfcfcf' : '#ffe14d';
+    c.font = 'bold 40px system-ui, sans-serif';
+    c.fillText(cost, 128, 212, 224);
+    if (warn) {
+      c.fillStyle = '#ff5a4a';
+      c.beginPath();
+      c.roundRect(48, 0, 160, 34, 12);
+      c.fill();
+      c.fillStyle = '#fff';
+      c.font = 'bold 22px system-ui, sans-serif';
+      c.fillText('⚠ Mejorame', 128, 25);
+    }
+    this.tex.needsUpdate = true;
+  }
+}

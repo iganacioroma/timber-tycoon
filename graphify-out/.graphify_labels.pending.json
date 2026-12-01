@@ -1,19 +1,17 @@
 {
-  "0": "GameScene.ts",
-  "1": "GameScene",
-  "2": "HUD",
+  "0": "Game.ts",
+  "1": "models.ts",
+  "2": "Game",
   "3": "package.json",
   "4": "SoundImpl",
   "5": "GameStateImpl",
   "6": "CrazySDKImpl",
   "7": "compilerOptions",
-  "8": "main.ts",
+  "8": "HUD.ts",
   "9": "🌲 Timber Tycoon: Exit & Expand",
   "10": "Visión del juego",
   "11": "single-file.mjs",
   "12": "CLAUDE.md",
   "13": "DECISIONS.md",
-  "14": "deploy.yml",
-  "15": "Tree",
-  "16": "BuyPad"
+  "14": "deploy.yml"
 }

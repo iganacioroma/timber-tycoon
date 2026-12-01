@@ -151,6 +151,17 @@ export const BALANCE = {
   },
 } as const;
 
+/**
+ * Etapas de la empresa: se suben sumando niveles de todas las mejoras.
+ * Cada etapa cambia el predio (piso, oficina, grúa, contenedores...).
+ */
+export const COMPANY_STAGES = [
+  { name: 'Aserradero familiar', icon: '🏚️', minLevels: 0 },
+  { name: 'Aserradero mediano', icon: '🏠', minLevels: 10 },
+  { name: 'Planta industrial', icon: '🏭', minLevels: 24 },
+  { name: 'Fábrica internacional', icon: '🌎', minLevels: 40 },
+] as const;
+
 /** Territorios: nombre y colores del pasto / follaje. Se repiten en ciclo. */
 export const TERRITORIES = [
   { name: 'Bosque Verde', grass: 0x6fbf4a, grassDark: 0x5aa83b, leaf: 0x2f8f3a, leafLight: 0x46b04c },
@@ -247,4 +258,22 @@ export function worldSize(territory: number) {
 export function treeCount(territory: number) {
   const p = BALANCE.prestige;
   return Math.min(p.treesMax, p.treesBase + territory * p.treesPerTerritory);
+}
+
+/** Etapa actual de la empresa (0..3) según la suma de niveles. */
+export function companyStage(levels: Record<UpgradeId, number>) {
+  const total = UPGRADE_IDS.reduce((a, id) => a + levels[id], 0);
+  let st = 0;
+  COMPANY_STAGES.forEach((s, i) => {
+    if (total >= s.minLevels) st = i;
+  });
+  return st;
+}
+/** Tamaño visual del acopio (1..4). */
+export function storageTier(level: number) {
+  return Math.min(4, 1 + Math.floor(level / 4));
+}
+/** Modelo del camión (0 = camioneta, 1 = camión, 2 = semirremolque). */
+export function truckModel(level: number) {
+  return Math.min(2, Math.floor(level / 5));
 }

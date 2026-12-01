@@ -6,8 +6,14 @@ guarda los tablones y los camiones los venden. Ganá oro,
 mejorá tu aserradero y **vendé la empresa** para mudarte a un territorio más grande
 con un multiplicador permanente.
 
-Hecho con **Phaser 3 + TypeScript + Vite**. Sin imágenes ni audios para descargar:
-todo se dibuja y suena con código, así que carga al instante.
+Hecho en **3D con Three.js + TypeScript + Vite**. Sin modelos, imágenes ni audios para descargar:
+todo se arma y suena con código (arte low-poly propio), así que carga al instante.
+
+**Todo evoluciona con lo que comprás:** el aserradero pasa de cobertizo de madera a galpón de chapa,
+nave industrial y fábrica; el acopio crece y suma techo; los camiones pasan de camioneta a semirremolque;
+la herramienta mejora para **todo el equipo** (vos y los ayudantes). Sumando niveles la empresa sube de
+etapa: 🏚️ Aserradero familiar → 🏠 Aserradero mediano → 🏭 Planta industrial → 🌎 Fábrica internacional
+(aparecen oficinas, cerco, grúa, contenedores y banderas).
 
 ---
 
@@ -86,17 +92,15 @@ Fórmula de costos: `costo = baseCost × growth ^ nivel`.
 ```
 src/
   config/balance.ts     ← TODOS los números del juego
-  main.ts               ← arranque: Phaser + HUD + joystick + SDK
-  scenes/BootScene.ts   ← dibuja los gráficos con código
-  scenes/GameScene.ts   ← el mundo: talar, sierra, camión, guía
-  objects/Tree.ts       ← árbol con vida, rebote y rebrote
-  objects/BuyPad.ts     ← cuadro de compra en el piso
-  objects/Helper.ts     ← ayudante que tala solo
+  main.ts               ← arranque: juego 3D + HUD + joystick + SDK
+  three/models.ts       ← modelos 3D low-poly hechos con código (árboles, gente, edificios, camiones)
+  three/Game.ts         ← el mundo 3D y toda la lógica: talar, cinta, sierra, acopio, camiones,
+                          cuadros de compra, ayudantes, etapas y guía
   systems/GameState.ts  ← oro, mejoras, venta, guardado (localStorage)
   systems/Sound.ts      ← sonidos sintetizados (Web Audio)
   systems/CrazySDK.ts   ← SDK de CrazyGames (seguro si no está)
   systems/Bridge.ts     ← conecta HUD y escena
-  ui/HUD.ts             ← interfaz HTML (oro, barra, mejoras, ventanas)
+  ui/HUD.ts             ← interfaz HTML (oro, etapa, barra de venta, ventanas)
   ui/Joystick.ts        ← joystick táctil / mouse
   style.css             ← estilos del HUD
 docs/                   ← visión, decisiones y próximos pasos
