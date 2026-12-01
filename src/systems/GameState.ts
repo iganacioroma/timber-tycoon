@@ -26,7 +26,7 @@ function freshSave(): SaveData {
     version: 1,
     gold: BALANCE.economy.startingGold,
     earnedThisTerritory: 0,
-    levels: { axe: 0, harvester: 0, saw: 0, storage: 0, truck: 0 },
+    levels: { axe: 0, helpers: 0, harvester: 0, saw: 0, storage: 0, truck: 0 },
     territory: 0,
     multiplier: 1,
     sales: 0,
@@ -108,6 +108,19 @@ class GameStateImpl {
     return true;
   }
 
+  /** Gasta oro de a poco (cuadros de compra en el piso). */
+  spendGold(amount: number) {
+    this.data.gold = Math.max(0, this.data.gold - amount);
+    this.emit();
+  }
+  /** Sube un nivel ya pagado (por un cuadro de compra). */
+  levelUp(id: UpgradeId) {
+    if (this.isMaxed(id)) return;
+    this.data.levels[id] += 1;
+    this.save();
+    this.emit();
+  }
+
   // ---------- Vender empresa ----------
   get goal() {
     return saleGoal(this.data.territory);
@@ -128,7 +141,7 @@ class GameStateImpl {
     d.territory += 1;
     d.gold = BALANCE.economy.startingGold;
     d.earnedThisTerritory = 0;
-    d.levels = { axe: 0, harvester: 0, saw: 0, storage: 0, truck: 0 };
+    d.levels = { axe: 0, helpers: 0, harvester: 0, saw: 0, storage: 0, truck: 0 };
     this.save();
     this.emit();
   }

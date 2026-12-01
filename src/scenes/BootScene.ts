@@ -27,6 +27,17 @@ export class BootScene extends Phaser.Scene {
     g.fillStyle(0x2b2b2b).fillCircle(21, 15, 1.6).fillCircle(27, 15, 1.6); // ojos
     g.generateTexture('player', 48, 48);
 
+    // --- Ayudante (camisa azul y casco amarillo) ---
+    g.clear();
+    g.fillStyle(0x000000, 0.18).fillEllipse(24, 42, 34, 12);
+    g.fillStyle(0x1d4f8a).fillCircle(24, 26, 16);
+    g.fillStyle(0x2f7dd1).fillCircle(24, 26, 14);
+    g.lineStyle(3, 0x1d5fa8).lineBetween(14, 20, 34, 20).lineBetween(14, 30, 34, 30);
+    g.fillStyle(0xf2c9a0).fillCircle(24, 14, 9);
+    g.fillStyle(0xf2c230).fillEllipse(24, 9, 22, 10);
+    g.fillStyle(0x2b2b2b).fillCircle(21, 15, 1.6).fillCircle(27, 15, 1.6);
+    g.generateTexture('helper', 48, 48);
+
     // --- Hacha ---
     g.clear();
     g.fillStyle(0x8a5a2b).fillRect(2, 13, 26, 5);

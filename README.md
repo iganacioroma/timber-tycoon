@@ -20,23 +20,24 @@ todo se dibuja y suena con código, así que carga al instante.
 | Juntar troncos | Pasá cerca (efecto imán) | Igual |
 | Entregar troncos | Pisá el círculo 🪵 en la punta de la cinta | Igual |
 | Enviar el camión antes de llenarse | Pisá la plataforma amarilla **ENVIAR** | Igual |
-| Mejoras | Botones de abajo | Igual |
+| Mejoras | Parate arriba de un cuadro de compra en el piso (tu oro se va cargando) | Igual |
 
 Los camiones salen solos cuando se llenan (o si esperan mucho sin carga nueva).
 
-### Las 5 mejoras (todas se ven en el mapa)
+### Las 6 mejoras (se compran en el piso y se ven en el mapa)
 
 | Mejora | Qué hace | Qué cambia en el mapa |
 |---|---|---|
-| 🪓 Hacha | Más daño y velocidad. Cada 4 niveles: nueva herramienta y llevás +2 troncos | Hacha → Hacha doble → Motosierra → Motosierra Pro |
+| 🪓 Hacha | Más daño y velocidad. Cada 4 niveles: nueva herramienta y llevás +5 troncos | Hacha → Hacha doble → Motosierra → Motosierra Pro |
+| 👷 Ayudante | Contratás un leñador que tala y lleva troncos a la cinta solo | Aparece un leñador de casco amarillo (hasta 6) |
 | 🚜 Taladora | Tala sola cada X segundos | La cinta crece hacia el bosque (caminás menos) |
 | ⚙️ Sierra | Corta más rápido y el tablón vale más | Cada 3 niveles el aserradero suma una boca (hasta 4) |
 | 🏗️ Acopio | Guarda más tablones | Barra de capacidad; en rojo cuando se llena |
 | 🚚 Camión | Más carga y viajes más rápidos | Cada 3 niveles se abre otro lugar del patio = otro camión (hasta 4) |
 
 **Cuello de botella:** si el acopio se llena, el aserradero se frena. Si entran más troncos
-de los que se cortan, el aserradero se satura. La parte trabada se marca en rojo y su botón
-dice "⚠ Mejorame".
+de los que se cortan, el aserradero se satura. La parte trabada se marca en rojo y su cuadro
+de compra dice "⚠ Mejorame".
 Cuando la barra de **Valor empresa** se llena, aparece **¡Vender Empresa!**
 
 ---
@@ -71,7 +72,8 @@ Truco para probar rápido: en la consola del navegador (F12) escribí
 | Velocidad del leñador, cuántos troncos lleva | `player` |
 | Vida de los árboles, troncos que sueltan, tiempo de rebrote | `tree` |
 | Cuánto vale un tablón | `economy.plankBaseValue` |
-| Costo y efecto de cada mejora | `upgrades.axe / harvester / saw / storage / truck` |
+| Costo y efecto de cada mejora | `upgrades.axe / helpers / harvester / saw / storage / truck` |
+| Qué tan rápido cobra un cuadro de compra | `pads.secondsToFill` |
 | Meta para vender la empresa, multiplicador por venta | `prestige` |
 | Nombres y colores de los territorios | `TERRITORIES` |
 
@@ -88,6 +90,8 @@ src/
   scenes/BootScene.ts   ← dibuja los gráficos con código
   scenes/GameScene.ts   ← el mundo: talar, sierra, camión, guía
   objects/Tree.ts       ← árbol con vida, rebote y rebrote
+  objects/BuyPad.ts     ← cuadro de compra en el piso
+  objects/Helper.ts     ← ayudante que tala solo
   systems/GameState.ts  ← oro, mejoras, venta, guardado (localStorage)
   systems/Sound.ts      ← sonidos sintetizados (Web Audio)
   systems/CrazySDK.ts   ← SDK de CrazyGames (seguro si no está)

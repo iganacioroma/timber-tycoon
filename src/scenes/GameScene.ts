@@ -32,6 +32,8 @@ import {
   worldSize,
 } from '../config/balance';
 import { Tree } from '../objects/Tree';
+import { BuyPad } from '../objects/BuyPad';
+import { Helper } from '../objects/Helper';
 import { GameState, fmt } from '../systems/GameState';
 import { Sound } from '../systems/Sound';
 import { Bridge } from '../systems/Bridge';
@@ -60,7 +62,7 @@ const HINTS = [
   'Juntá los troncos 🪵',
   'Dejá los troncos en la cinta ⚙️',
   'El camión carga tablones del acopio y los vende 🚚',
-  '¡Tenés oro! Comprá una mejora 👇',
+  '¡Tenés oro! Pisá un cuadro de compra 👣',
 ];
 
 /** Posición vertical de cada lugar del patio de camiones (relativa a la cinta). */
@@ -71,8 +73,12 @@ export class GameScene extends Phaser.Scene {
   private W = 0;
   private H = 0;
   private beltY = 0;
-  private trees: Tree[] = [];
-  private groundLogs: Phaser.GameObjects.Image[] = [];
+  trees: Tree[] = [];
+  groundLogs: Phaser.GameObjects.Image[] = [];
+  claimed = new Set<Tree>(); // árboles que ya tiene asignado un ayudante
+  private pads: BuyPad[] = [];
+  private helpers: Helper[] = [];
+  private queuePile: Phaser.GameObjects.Image[] = [];
 
   // Jugador
   private player!: Phaser.Physics.Arcade.Image;
@@ -84,7 +90,7 @@ export class GameScene extends Phaser.Scene {
 
   // Cinta + taladora
   private inputPoint = new Phaser.Math.Vector2(); // donde la cinta entra al aserradero
-  private depositPoint = new Phaser.Math.Vector2(); // punta de la cinta en el bosque
+  depositPoint = new Phaser.Math.Vector2(); // punta de la cinta en el bosque
   private belt!: Phaser.GameObjects.TileSprite;
   private depositRing!: Phaser.GameObjects.Arc;
   private depositIcon!: Phaser.GameObjects.Text;
@@ -140,6 +146,10 @@ export class GameScene extends Phaser.Scene {
     this.storageSprites = [];
     this.trucks = [];
     this.bayDecor = [];
+    this.pads = [];
+    this.helpers = [];
+    this.queuePile = [];
+    this.claimed = new Set();
 
     const terr = GameState.data.territory;
     const info = territoryInfo(terr);
@@ -200,6 +210,21 @@ export class GameScene extends Phaser.Scene {
     // Plataforma para despachar los camiones antes de que se llenen
     this.pad = this.add.image(this.storageX, this.beltY - 175, 'pad').setDepth(-700);
     this.padLabel = this.add.text(this.pad.x, this.pad.y, '🚚 ENVIAR', this.labelStyle(13, '#2b2b2b', 0)).setOrigin(0.5).setDepth(-699);
+
+    // ---------- Cuadros de compra en el piso ----------
+    const padY = this.beltY + 128;
+    const padSpots: [UpgradeId, number, number][] = [
+      ['helpers', forestRight - 160, padY],
+      ['axe', forestRight - 20, padY],
+      ['harvester', this.inputPoint.x - 60, padY],
+      ['saw', this.millX + 90, padY],
+      ['storage', this.storageX, this.beltY + 186],
+      ['truck', this.bayX, this.beltY + 318],
+    ];
+    for (const [id, x, y] of padSpots) this.pads.push(new BuyPad(this, x, y, id, (bid) => this.onUpgradeBought(bid)));
+
+    // ---------- Ayudantes ya contratados ----------
+    for (let i = 0; i < GameState.data.levels.helpers; i++) this.spawnHelper();
 
     // ---------- Jugador ----------
     this.player = this.physics.add.image(forestRight - 60, millY - 90, 'player');
@@ -263,7 +288,7 @@ export class GameScene extends Phaser.Scene {
       tries++;
       const x = Phaser.Math.Between(80, forestRight);
       const y = Phaser.Math.Between(140, this.H - 60);
-      if (Math.abs(y - this.beltY) < 95) continue; // pasillo libre para la cinta
+      if (y > this.beltY - 95 && y < this.beltY + 185) continue; // pasillo libre: cinta + cuadros de compra
       if (placed.some((p) => Phaser.Math.Distance.Between(p.x, p.y, x, y) < 105)) continue;
       placed.push(new Phaser.Math.Vector2(x, y));
     }
@@ -373,6 +398,8 @@ export class GameScene extends Phaser.Scene {
     this.updateMill(dt);
     this.updateTrucks(dt);
     this.updateGuide();
+    for (const pad of this.pads) pad.update(dt, pad.contains(this.player.x, this.player.y));
+    for (const h of this.helpers) h.update(dt);
     this.belt.tilePositionX -= 60 * dt;
     this.plankBelt.tilePositionX -= 60 * dt;
 
@@ -424,7 +451,9 @@ export class GameScene extends Phaser.Scene {
 
     // Troncos apilados en la espalda
     this.carried.forEach((log, i) => {
-      log.setPosition(this.player.x - 4 * this.facing, this.player.y - 26 - i * 9).setDepth(this.player.depth + 2 + i);
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      log.setPosition(this.player.x - 4 * this.facing - 7 + col * 14, this.player.y - 26 - row * 8).setDepth(this.player.depth + 2 + i);
     });
 
     if (Phaser.Input.Keyboard.JustDown(k.space)) this.manualSwing();
@@ -486,7 +515,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Tronco que salta del árbol y cae al piso. */
-  private dropLog(x: number, y: number) {
+  dropLog(x: number, y: number) {
     const log = this.add.image(x, y, 'log').setDepth(y);
     const tx = x + Phaser.Math.Between(-55, 55);
     const ty = y + Phaser.Math.Between(10, 45);
@@ -551,7 +580,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Un tronco viaja por la cinta hasta el aserradero. */
-  private sendLogOnBelt() {
+  sendLogOnBelt() {
     const log = this.add.image(this.depositPoint.x, this.beltY - 2, 'log').setDepth(-840);
     this.logsOnBelt++;
     const dist = this.inputPoint.x - this.depositPoint.x;
@@ -764,7 +793,11 @@ export class GameScene extends Phaser.Scene {
     const warn: UpgradeId[] = [];
     if (storageFull) warn.push('storage', 'truck');
     if (millJam && !storageFull) warn.push('saw');
-    Bridge.hud?.setBottleneck(warn);
+    for (const pad of this.pads) {
+      pad.setWarn(warn.includes(pad.id));
+      pad.refresh();
+    }
+    this.drawQueuePile();
   }
 
   /** Llamado por el HUD cuando se compra una mejora: el mapa crece. */
@@ -784,6 +817,9 @@ export class GameScene extends Phaser.Scene {
         this.floatText(this.storageX, this.beltY - 130, '¡Acopio más grande!', '#7dff7d');
         this.drawStorage();
         break;
+      case 'helpers':
+        this.spawnHelper(true);
+        break;
       case 'truck':
         this.buildTrucks(true);
         for (const t of this.trucks) this.drawTruckLoad(t);
@@ -792,6 +828,34 @@ export class GameScene extends Phaser.Scene {
     this.floatText(this.player.x, this.player.y - 80, '¡Mejora!', '#7dff7d');
     this.refreshLabels();
     if (GameState.data.tutorialStep === 4) this.advanceTutorial(5);
+  }
+
+  /** Contrata un ayudante: aparece en la punta de la cinta y sale a talar. */
+  private spawnHelper(announce = false) {
+    const h = new Helper(this, this.depositPoint.x + 20, this.beltY - 40, this);
+    this.helpers.push(h);
+    if (announce) this.floatText(this.depositPoint.x, this.beltY - 90, '¡Nuevo ayudante!', '#7dff7d');
+  }
+
+  /** Montaña de troncos esperando en la entrada del aserradero. */
+  private drawQueuePile() {
+    const show = Math.min(this.millQueue, 28);
+    while (this.queuePile.length < show) {
+      const i = this.queuePile.length;
+      // pirámide: 7 abajo, 6, 5...
+      let row = 0;
+      let idx = i;
+      let perRow = 7;
+      while (idx >= perRow && perRow > 1) {
+        idx -= perRow;
+        row++;
+        perRow--;
+      }
+      const x = this.inputPoint.x - 30 - (perRow - 1) * 8 + idx * 16 - 40;
+      const y = this.beltY - 34 - row * 10;
+      this.queuePile.push(this.add.image(x, y, 'log').setAngle(90).setScale(0.9).setDepth(this.beltY - 40 + i));
+    }
+    while (this.queuePile.length > show) this.queuePile.pop()!.destroy();
   }
 
   // ======================================================
@@ -818,16 +882,20 @@ export class GameScene extends Phaser.Scene {
     }
     if (step === 2) return this.depositPoint.clone();
     if (step === 3) return new Phaser.Math.Vector2(this.trucks[0].box.x, this.trucks[0].box.y);
+    if (step === 4) {
+      const affordable = this.pads.filter((p) => !p.maxed && GameState.data.gold >= p.price);
+      const pad = near(affordable.length ? affordable : this.pads);
+      return pad ? new Phaser.Math.Vector2(pad.x, pad.y) : null;
+    }
     return null;
   }
 
   private updateGuide() {
     const step = GameState.data.tutorialStep;
-    const target = step < 4 ? this.guideTarget() : null;
+    const target = step < 5 ? this.guideTarget() : null;
     let hint = step < HINTS.length ? HINTS[step] : null;
     if (step === 4 && !UPGRADE_IDS.some((id) => GameState.canBuy(id))) hint = 'Seguí juntando oro para tu primera mejora 🪙';
     Bridge.hud?.setHint(hint);
-    Bridge.hud?.setUpgradeHighlight(step === 4);
 
     if (!target) {
       this.arrow.setVisible(false);

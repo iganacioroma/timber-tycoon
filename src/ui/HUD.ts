@@ -131,6 +131,8 @@ export class HUD {
         return lvl === 0 ? 'Tala sola + cinta más larga' : `1 tronco / ${harvesterInterval(lvl).toFixed(1)}s · cinta +`;
       case 'saw':
         return `${sawMouths(lvl)} boca${sawMouths(lvl) > 1 ? 's' : ''} · ${sawProcessSeconds(lvl).toFixed(2)}s · x${sawValueMult(lvl).toFixed(1)}`;
+      case 'helpers':
+        return `${lvl} ayudantes`;
       case 'storage':
         return `Guarda ${storageCapacity(lvl)} tablones`;
       case 'truck':

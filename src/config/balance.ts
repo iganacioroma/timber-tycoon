@@ -16,8 +16,8 @@ export const BALANCE = {
   // ---------- Jugador ----------
   player: {
     speed: 230, // píxeles por segundo
-    carryCapacity: 6, // troncos que puede llevar con la herramienta inicial
-    carryPerToolTier: 2, // +2 troncos por cada herramienta nueva
+    carryCapacity: 10, // troncos que puede llevar con la herramienta inicial
+    carryPerToolTier: 5, // +5 troncos por cada herramienta nueva
     chopRange: 70, // distancia para talar automáticamente
     pickupRange: 80, // distancia para levantar troncos del piso (efecto imán)
   },
@@ -25,7 +25,7 @@ export const BALANCE = {
   // ---------- Árboles ----------
   tree: {
     baseHp: 4, // golpes necesarios con hacha nivel 0 en el territorio 1
-    logsDropped: 2, // troncos que suelta al caer
+    logsDropped: 3, // troncos que suelta al caer
     respawnSeconds: 7, // segundos hasta que vuelve a crecer
   },
 
@@ -35,7 +35,7 @@ export const BALANCE = {
     startingGold: 0,
   },
 
-  // ---------- Las 5 mejoras ----------
+  // ---------- Las 6 mejoras (se compran pisando cuadros en el piso) ----------
   upgrades: {
     axe: {
       name: 'Hacha',
@@ -85,6 +85,17 @@ export const BALANCE = {
       maxMouths: 4,
       queueWarning: 8, // troncos esperando para avisar "Sierra saturada"
     },
+    helpers: {
+      name: 'Ayudante',
+      icon: '👷',
+      baseCost: 25,
+      growth: 1.9,
+      maxLevel: 6, // nivel = cantidad de ayudantes
+      speed: 150, // px/s (el jugador va a 230)
+      swingSeconds: 0.7,
+      damageFactor: 0.6, // pegan 60% de lo que pega tu herramienta actual
+      carry: 5, // troncos que lleva cada ayudante
+    },
     storage: {
       name: 'Acopio',
       icon: '🏗️',
@@ -128,6 +139,12 @@ export const BALANCE = {
   },
 
   // ---------- Guardado ----------
+  // ---------- Cuadros de compra ----------
+  pads: {
+    secondsToFill: 1.0, // cuánto tarda en "cobrar" una mejora parado arriba
+  },
+
+  // ---------- Guardado ----------
   save: {
     key: 'timber-tycoon-save-v1',
     autosaveSeconds: 5,
@@ -145,8 +162,8 @@ export const TERRITORIES = [
 
 // ---------- Fórmulas (usan los números de arriba) ----------
 
-export type UpgradeId = 'axe' | 'harvester' | 'saw' | 'storage' | 'truck';
-export const UPGRADE_IDS: UpgradeId[] = ['axe', 'harvester', 'saw', 'storage', 'truck'];
+export type UpgradeId = 'axe' | 'helpers' | 'harvester' | 'saw' | 'storage' | 'truck';
+export const UPGRADE_IDS: UpgradeId[] = ['axe', 'helpers', 'harvester', 'saw', 'storage', 'truck'];
 
 export function upgradeCost(id: UpgradeId, level: number): number {
   const u = BALANCE.upgrades[id];
