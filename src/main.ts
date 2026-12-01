@@ -44,7 +44,7 @@ async function start() {
       Sound.unlock();
       if (GameState.buy(id)) {
         Sound.upgrade();
-        Bridge.scene?.onUpgradeBought();
+        Bridge.scene?.onUpgradeBought(id);
       } else {
         Sound.error();
       }

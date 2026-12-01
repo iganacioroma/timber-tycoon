@@ -2,23 +2,34 @@
  * GameScene: el mundo jugable.
  *
  * Cadena de producción (de izquierda a derecha en el mapa):
- *   🌲 Bosque  ->  🪵 troncos  ->  ⚙️ Sierra  ->  tablones  ->  🚚 Camión  ->  🪙 Oro
+ *   🌲 Bosque -> 🪵 Cinta -> ⚙️ Aserradero (bocas) -> 🏗️ Acopio -> 🚚 Camiones -> 🪙 Oro
+ *
+ * Cada mejora se VE en el mapa: la herramienta cambia, la cinta crece hacia el
+ * bosque, el aserradero suma bocas, el acopio guarda más y el patio suma camiones.
+ * Si una parte se traba (cuello de botella) se marca en rojo y su botón titila.
  */
 import Phaser from 'phaser';
 import {
   BALANCE,
+  UPGRADE_IDS,
+  UpgradeId,
   axeDamage,
   axeSwingSeconds,
+  beltLength,
+  carryCapacity,
   harvesterInterval,
   plankValue,
+  sawMouths,
   sawProcessSeconds,
+  storageCapacity,
   territoryInfo,
+  toolTier,
   treeCount,
   treeHp,
   truckCapacity,
+  truckCount,
   truckTripSeconds,
   worldSize,
-  UPGRADE_IDS,
 } from '../config/balance';
 import { Tree } from '../objects/Tree';
 import { GameState, fmt } from '../systems/GameState';
@@ -26,65 +37,90 @@ import { Sound } from '../systems/Sound';
 import { Bridge } from '../systems/Bridge';
 
 type TruckState = 'loading' | 'leaving' | 'away' | 'returning';
+interface Truck {
+  box: Phaser.GameObjects.Container;
+  planks: Phaser.GameObjects.Image[];
+  label: Phaser.GameObjects.Text;
+  state: TruckState;
+  load: number;
+  idle: number;
+  loadTimer: number;
+  homeX: number;
+  homeY: number;
+}
+interface SawMouth {
+  busy: boolean;
+  timer: number;
+  blade: Phaser.GameObjects.Image;
+}
 
 /** Pasos de la guía inicial (en vez de tutorial). */
 const HINTS = [
   'Caminá hasta un árbol para talarlo 🪓',
   'Juntá los troncos 🪵',
-  'Llevá los troncos a la sierra ⚙️',
-  'El camión se llena de tablones y los vende 🚚',
+  'Dejá los troncos en la cinta ⚙️',
+  'El camión carga tablones del acopio y los vende 🚚',
   '¡Tenés oro! Comprá una mejora 👇',
 ];
+
+/** Posición vertical de cada lugar del patio de camiones (relativa a la cinta). */
+const BAY_OFFSETS = [0, 105, -105, 210];
 
 export class GameScene extends Phaser.Scene {
   // Mundo
   private W = 0;
   private H = 0;
+  private beltY = 0;
   private trees: Tree[] = [];
   private groundLogs: Phaser.GameObjects.Image[] = [];
 
   // Jugador
   private player!: Phaser.Physics.Arcade.Image;
-  private axe!: Phaser.GameObjects.Image;
+  private tool!: Phaser.GameObjects.Image;
   private carried: Phaser.GameObjects.Image[] = [];
   private swingCooldown = 0;
   private keys!: Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd' | 'space', Phaser.Input.Keyboard.Key>;
   private facing = 1;
 
-  // Estaciones
-  private inputZone = new Phaser.Math.Vector2();
-  private millQueue = 0;
-  private millTimer = 0;
-  private millBusy = false;
-  private blade!: Phaser.GameObjects.Image;
-  private millLabel!: Phaser.GameObjects.Text;
+  // Cinta + taladora
+  private inputPoint = new Phaser.Math.Vector2(); // donde la cinta entra al aserradero
+  private depositPoint = new Phaser.Math.Vector2(); // punta de la cinta en el bosque
+  private belt!: Phaser.GameObjects.TileSprite;
+  private depositRing!: Phaser.GameObjects.Arc;
+  private depositIcon!: Phaser.GameObjects.Text;
   private harvester!: Phaser.GameObjects.Image;
   private harvesterLabel!: Phaser.GameObjects.Text;
   private harvesterTimer = 0;
-  private logBeltStart = new Phaser.Math.Vector2();
-  private plankBeltStart = new Phaser.Math.Vector2();
-  private pilePos = new Phaser.Math.Vector2();
-  private dockPile = 0;
-  private pileSprites: Phaser.GameObjects.Image[] = [];
-  private pileLabel!: Phaser.GameObjects.Text;
-  private belts: Phaser.GameObjects.TileSprite[] = [];
+  private logsOnBelt = 0;
 
-  // Camión
-  private truck!: Phaser.GameObjects.Container;
-  private truckLoadSprites: Phaser.GameObjects.Image[] = [];
-  private truckLabel!: Phaser.GameObjects.Text;
-  private truckState: TruckState = 'loading';
-  private truckLoad = 0;
-  private truckLoadTimer = 0;
-  private truckIdle = 0;
-  private truckHome = new Phaser.Math.Vector2();
+  // Aserradero
+  private millX = 0;
+  private millQueue = 0;
+  private mouths: SawMouth[] = [];
+  private millLabel!: Phaser.GameObjects.Text;
+  private plankBelt!: Phaser.GameObjects.TileSprite;
+  private plankBeltStart = new Phaser.Math.Vector2();
+
+  // Acopio
+  private storageX = 0;
+  private storage = 0; // tablones guardados
+  private storageIncoming = 0; // tablones en camino (reservan lugar)
+  private storageSprites: Phaser.GameObjects.Image[] = [];
+  private storageLabel!: Phaser.GameObjects.Text;
+  private storageBar!: Phaser.GameObjects.Graphics;
+
+  // Camiones
+  private trucks: Truck[] = [];
+  private bayX = 0;
+  private bayDecor: Phaser.GameObjects.GameObject[] = [];
   private pad!: Phaser.GameObjects.Image;
   private padLabel!: Phaser.GameObjects.Text;
 
-  // Guía
+  // Guía / varios
   private arrow!: Phaser.GameObjects.Image;
   private depositTimer = 0;
   private saveTimer = 0;
+  private bottleneckTimer = 0;
   private particles!: Phaser.GameObjects.Particles.ParticleEmitter;
 
   constructor() {
@@ -97,14 +133,13 @@ export class GameScene extends Phaser.Scene {
     this.groundLogs = [];
     this.carried = [];
     this.millQueue = 0;
-    this.millBusy = false;
-    this.dockPile = 0;
-    this.pileSprites = [];
-    this.truckLoadSprites = [];
-    this.truckState = 'loading';
-    this.truckLoad = 0;
-    this.truckIdle = 0;
-    this.belts = [];
+    this.mouths = [];
+    this.logsOnBelt = 0;
+    this.storage = 0;
+    this.storageIncoming = 0;
+    this.storageSprites = [];
+    this.trucks = [];
+    this.bayDecor = [];
 
     const terr = GameState.data.territory;
     const info = territoryInfo(terr);
@@ -113,66 +148,65 @@ export class GameScene extends Phaser.Scene {
     this.H = size.height;
     this.physics.world.setBounds(0, 0, this.W, this.H);
 
+    // ---------- Posiciones clave ----------
+    const millY = this.H / 2;
+    this.beltY = millY + 40;
+    const forestRight = this.W - 1100;
+    this.millX = this.W - 760;
+    this.storageX = this.W - 520;
+    this.bayX = this.W - 270;
+    this.inputPoint.set(this.millX - 100, this.beltY);
+
     // ---------- Suelo ----------
     this.add.tileSprite(0, 0, this.W, this.H, 'grass').setOrigin(0).setTint(info.grass).setDepth(-1000);
-    // Zona de bosque un poco más oscura
-    const forestRight = this.W - 900;
-    this.add
-      .rectangle(0, 0, forestRight + 60, this.H, info.grassDark, 0.55)
-      .setOrigin(0)
-      .setDepth(-999);
+    this.add.rectangle(0, 0, forestRight + 60, this.H, info.grassDark, 0.55).setOrigin(0).setDepth(-999);
 
-    // ---------- Posiciones clave ----------
-    const millX = this.W - 600;
-    const millY = this.H / 2;
-    const dockX = this.W - 300;
-    this.inputZone.set(millX - 140, millY + 40);
-    this.pilePos.set(dockX - 70, millY + 40);
-    this.truckHome.set(dockX + 90, millY + 40);
-
-    // ---------- Ruta hacia la derecha ----------
-    this.add.tileSprite(dockX - 20, millY + 40, this.W - dockX + 260, 90, 'road').setOrigin(0, 0.5).setDepth(-900);
-
-    // ---------- Árboles ----------
+    // ---------- Árboles (dejan libre el pasillo de la cinta) ----------
     this.spawnTrees(forestRight, treeCount(terr), treeHp(terr), info.leaf, info.leafLight);
 
     // ---------- Aserradero ----------
-    const mill = this.add.image(millX, millY, 'sawmill').setDepth(millY + 60);
-    const millZone = this.add.zone(millX, millY + 10, 170, 70);
+    this.add.image(this.millX, millY, 'sawmill').setDepth(millY + 60);
+    const millZone = this.add.zone(this.millX, millY + 10, 170, 70);
     this.physics.add.existing(millZone, true);
-    this.blade = this.add.image(millX + 62, millY + 52, 'blade').setDepth(millY + 70);
-    this.add.text(millX, millY - 82, 'SIERRA', this.labelStyle(18)).setOrigin(0.5).setDepth(9000);
-    this.millLabel = this.add.text(millX - 140, millY + 92, '', this.labelStyle(16)).setOrigin(0.5).setDepth(9000);
-    // Zona de entrega de troncos (círculo en el piso)
-    this.add.circle(this.inputZone.x, this.inputZone.y, 46, 0xffffff, 0.25).setStrokeStyle(4, 0xffffff, 0.8).setDepth(-800);
-    this.add.text(this.inputZone.x, this.inputZone.y, '🪵', { fontSize: '28px' }).setOrigin(0.5).setDepth(-799);
-    void mill; // sólo decorativo; la colisión es millZone
+    this.add.text(this.millX, millY - 82, 'ASERRADERO', this.labelStyle(18)).setOrigin(0.5).setDepth(9000);
+    this.millLabel = this.add.text(this.millX, millY + 100, '', this.labelStyle(15)).setOrigin(0.5).setDepth(9000);
+    this.buildMouths(false);
 
-    // ---------- Taladora + cinta de troncos ----------
-    this.harvester = this.add.image(millX - 140, millY - 200, 'harvester').setDepth(millY - 160);
-    this.harvesterLabel = this.add.text(millX - 140, millY - 255, '', this.labelStyle(15)).setOrigin(0.5).setDepth(9000);
-    this.logBeltStart.set(millX - 140, millY - 150);
-    this.addBelt(this.logBeltStart.x, this.logBeltStart.y, this.inputZone.x, this.inputZone.y - 46, true);
+    // ---------- Cinta de troncos + taladora ----------
+    this.belt = this.add.tileSprite(0, this.beltY, 10, 28, 'belt').setOrigin(0, 0.5).setDepth(-850);
+    this.depositRing = this.add.circle(0, this.beltY, 44, 0xffffff, 0.25).setStrokeStyle(4, 0xffffff, 0.85).setDepth(-800);
+    this.depositIcon = this.add.text(0, this.beltY, '🪵', { fontSize: '26px' }).setOrigin(0.5).setDepth(-799);
+    this.harvester = this.add.image(0, this.beltY - 72, 'harvester');
+    this.harvesterLabel = this.add.text(0, this.beltY - 128, '', this.labelStyle(14)).setOrigin(0.5).setDepth(9000);
+    this.layoutBelt(false);
 
-    // ---------- Cinta de tablones: sierra -> pila del camión ----------
-    this.plankBeltStart.set(millX + 92, millY + 40);
-    this.addBelt(this.plankBeltStart.x, millY + 40, this.pilePos.x - 30, millY + 40, false);
-    this.pileLabel = this.add.text(this.pilePos.x, this.pilePos.y - 70, '', this.labelStyle(15)).setOrigin(0.5).setDepth(9000);
+    // ---------- Cinta de tablones: aserradero -> acopio ----------
+    this.plankBeltStart.set(this.millX + 92, this.beltY);
+    const pbLen = this.storageX - 85 - this.plankBeltStart.x;
+    this.plankBelt = this.add.tileSprite(this.plankBeltStart.x, this.beltY, pbLen, 28, 'belt').setOrigin(0, 0.5).setDepth(-850);
 
-    // ---------- Camión ----------
-    this.truck = this.add.container(this.truckHome.x, this.truckHome.y).setDepth(millY + 80);
-    this.truck.add(this.add.image(0, 0, 'truck'));
-    this.truckLabel = this.add.text(this.truckHome.x - 10, this.truckHome.y - 62, '', this.labelStyle(16)).setOrigin(0.5).setDepth(9000);
+    // ---------- Acopio ----------
+    const yard = this.add.graphics().setDepth(-860);
+    yard.fillStyle(0xb89160, 0.9).fillRoundedRect(this.storageX - 85, this.beltY - 75, 170, 150, 10);
+    yard.lineStyle(5, 0x6d4520).strokeRoundedRect(this.storageX - 85, this.beltY - 75, 170, 150, 10);
+    for (let x = this.storageX - 80; x <= this.storageX + 80; x += 20) yard.fillStyle(0x6d4520).fillRect(x - 2, this.beltY - 79, 4, 8).fillRect(x - 2, this.beltY + 71, 4, 8);
+    this.add.text(this.storageX, this.beltY - 100, 'ACOPIO', this.labelStyle(18)).setOrigin(0.5).setDepth(9000);
+    this.storageLabel = this.add.text(this.storageX, this.beltY + 98, '', this.labelStyle(15)).setOrigin(0.5).setDepth(9000);
+    this.storageBar = this.add.graphics().setDepth(9000);
 
-    // Plataforma para despachar el camión antes de que se llene
-    this.pad = this.add.image(dockX + 60, millY + 160, 'pad').setDepth(-700);
-    this.padLabel = this.add.text(dockX + 60, millY + 160, '🚚 ENVIAR', this.labelStyle(13, '#2b2b2b', 0)).setOrigin(0.5).setDepth(-699);
+    // ---------- Patio de camiones ----------
+    this.buildTrucks();
+
+    // Plataforma para despachar los camiones antes de que se llenen
+    this.pad = this.add.image(this.storageX, this.beltY - 175, 'pad').setDepth(-700);
+    this.padLabel = this.add.text(this.pad.x, this.pad.y, '🚚 ENVIAR', this.labelStyle(13, '#2b2b2b', 0)).setOrigin(0.5).setDepth(-699);
 
     // ---------- Jugador ----------
-    this.player = this.physics.add.image(forestRight - 80, millY, 'player');
+    this.player = this.physics.add.image(forestRight - 60, millY - 90, 'player');
     this.player.setCollideWorldBounds(true).setSize(26, 22).setOffset(11, 22);
-    this.axe = this.add.image(0, 0, 'axe').setOrigin(0.1, 0.6);
+    this.tool = this.add.image(0, 0, 'tool0').setOrigin(0.1, 0.6);
     this.physics.add.collider(this.player, millZone);
+    this.updateToolTexture(false);
 
     // ---------- Partículas (astillas) ----------
     this.particles = this.add.particles(0, 0, 'chip', {
@@ -204,12 +238,12 @@ export class GameScene extends Phaser.Scene {
     }) as typeof this.keys;
 
     Bridge.scene = this;
-    this.refreshStationLabels();
-    this.drawTruckLoad();
+    this.drawStorage();
+    this.refreshLabels();
   }
 
   // ======================================================
-  //  Creación del mundo
+  //  Construcción del mundo (y cómo crece con las mejoras)
   // ======================================================
   private labelStyle(size: number, color = '#ffffff', stroke = 4): Phaser.Types.GameObjects.Text.TextStyle {
     return {
@@ -225,21 +259,96 @@ export class GameScene extends Phaser.Scene {
   private spawnTrees(forestRight: number, count: number, hp: number, leaf: number, leafLight: number) {
     const placed: Phaser.Math.Vector2[] = [];
     let tries = 0;
-    while (placed.length < count && tries < 3000) {
+    while (placed.length < count && tries < 4000) {
       tries++;
       const x = Phaser.Math.Between(80, forestRight);
       const y = Phaser.Math.Between(140, this.H - 60);
+      if (Math.abs(y - this.beltY) < 95) continue; // pasillo libre para la cinta
       if (placed.some((p) => Phaser.Math.Distance.Between(p.x, p.y, x, y) < 105)) continue;
       placed.push(new Phaser.Math.Vector2(x, y));
     }
     for (const p of placed) this.trees.push(new Tree(this, p.x, p.y, hp, leaf, leafLight));
   }
 
-  private addBelt(x1: number, y1: number, x2: number, y2: number, vertical: boolean) {
-    const len = vertical ? Math.abs(y2 - y1) : Math.abs(x2 - x1);
-    const b = this.add.tileSprite((x1 + x2) / 2, (y1 + y2) / 2, len, 28, 'belt').setDepth(-850);
-    if (vertical) b.setAngle(90);
-    this.belts.push(b);
+  /** La cinta crece hacia el bosque con cada nivel de la Taladora. */
+  private layoutBelt(animate: boolean) {
+    const lvl = GameState.data.levels.harvester;
+    const endX = Math.max(70, this.inputPoint.x - beltLength(lvl));
+    this.depositPoint.set(endX, this.beltY);
+    const len = this.inputPoint.x - endX;
+    if (animate) {
+      this.tweens.add({ targets: this.belt, x: endX, width: len, duration: 600, ease: 'Quad.out' });
+      this.tweens.add({ targets: [this.depositRing, this.depositIcon], x: endX, duration: 600, ease: 'Quad.out' });
+      this.tweens.add({ targets: this.harvester, x: endX + 20, duration: 600, ease: 'Quad.out' });
+      this.tweens.add({ targets: this.harvesterLabel, x: endX + 20, duration: 600, ease: 'Quad.out' });
+    } else {
+      this.belt.setPosition(endX, this.beltY).setSize(len, 28);
+      this.depositRing.setX(endX);
+      this.depositIcon.setX(endX);
+      this.harvester.setX(endX + 20);
+      this.harvesterLabel.setX(endX + 20);
+    }
+    this.harvester.setDepth(this.beltY - 30).setAlpha(lvl > 0 ? 1 : 0.4);
+  }
+
+  /** Bocas del aserradero: una sierra por boca, trabajan en paralelo. */
+  private buildMouths(announce: boolean) {
+    const n = sawMouths(GameState.data.levels.saw);
+    const millY = this.H / 2;
+    while (this.mouths.length < n) {
+      const i = this.mouths.length;
+      const blade = this.add.image(this.millX - 51 + i * 34, millY + 56, 'blade').setScale(0.75).setDepth(millY + 70);
+      this.mouths.push({ busy: false, timer: 0, blade });
+      if (announce) {
+        blade.setScale(0);
+        this.tweens.add({ targets: blade, scale: 0.75, duration: 400, ease: 'Back.out' });
+        this.floatText(this.millX, millY - 120, '¡Nueva boca en el aserradero!', '#7dff7d');
+      }
+    }
+  }
+
+  /** Patio: dibuja los lugares y crea los camiones que correspondan al nivel. */
+  private buildTrucks(announce = false) {
+    const n = truckCount(GameState.data.levels.truck);
+    const max = BALANCE.upgrades.truck.maxTrucks;
+    for (const o of this.bayDecor) o.destroy();
+    this.bayDecor = [];
+    for (let i = 0; i < max; i++) {
+      const y = this.beltY + BAY_OFFSETS[i];
+      const open = i < n;
+      this.bayDecor.push(
+        this.add.tileSprite(this.bayX - 80, y, this.W - this.bayX + 300, 90, 'road').setOrigin(0, 0.5).setDepth(-900).setAlpha(open ? 1 : 0.35),
+        this.add.image(this.bayX, y, 'bay').setDepth(-890).setAlpha(open ? 1 : 0.4),
+      );
+      if (!open) this.bayDecor.push(this.add.text(this.bayX, y, '🔒', { fontSize: '26px' }).setOrigin(0.5).setDepth(-880));
+    }
+    while (this.trucks.length < n) {
+      const i = this.trucks.length;
+      const homeX = this.bayX;
+      const homeY = this.beltY + BAY_OFFSETS[i];
+      const box = this.add.container(announce ? this.W + 200 : homeX, homeY).setDepth(homeY + 40);
+      box.add(this.add.image(0, 0, 'truck'));
+      const label = this.add.text(homeX - 10, homeY - 58, '', this.labelStyle(15)).setOrigin(0.5).setDepth(9000);
+      const t: Truck = { box, planks: [], label, state: 'loading', load: 0, idle: 0, loadTimer: 0, homeX, homeY };
+      this.trucks.push(t);
+      if (announce) {
+        t.state = 'returning';
+        this.tweens.add({ targets: box, x: homeX, duration: 900, ease: 'Quad.out', onComplete: () => (t.state = 'loading') });
+        this.floatText(homeX, homeY - 90, '¡Nuevo camión!', '#7dff7d');
+      }
+    }
+  }
+
+  private updateToolTexture(announce: boolean) {
+    const tier = toolTier(GameState.data.levels.axe);
+    const key = `tool${tier}`;
+    if (this.tool.texture.key === key) return;
+    this.tool.setTexture(key);
+    if (announce) {
+      const name = BALANCE.upgrades.axe.tiers[tier].name;
+      this.floatText(this.player.x, this.player.y - 110, `¡Nueva herramienta: ${name}!`, '#7dff7d', 24);
+      this.tweens.add({ targets: this.tool, scale: 1.6, duration: 200, yoyo: true });
+    }
   }
 
   private fitCamera() {
@@ -257,14 +366,21 @@ export class GameScene extends Phaser.Scene {
   update(_time: number, deltaMs: number) {
     const dt = deltaMs / 1000;
     this.updatePlayer(dt);
-    this.updateChopping(dt);
+    this.updateChopping();
     this.updatePickup();
     this.updateDeposit(dt);
     this.updateHarvester(dt);
     this.updateMill(dt);
-    this.updateTruck(dt);
+    this.updateTrucks(dt);
     this.updateGuide();
-    for (const b of this.belts) b.tilePositionX -= 60 * dt;
+    this.belt.tilePositionX -= 60 * dt;
+    this.plankBelt.tilePositionX -= 60 * dt;
+
+    this.bottleneckTimer -= dt;
+    if (this.bottleneckTimer <= 0) {
+      this.bottleneckTimer = 0.4;
+      this.refreshLabels();
+    }
 
     this.saveTimer += dt;
     if (this.saveTimer > BALANCE.save.autosaveSeconds) {
@@ -301,10 +417,10 @@ export class GameScene extends Phaser.Scene {
     if (len > 0.1) this.player.setScale(1, 1 + Math.sin(this.time.now / 60) * 0.05);
     else this.player.setScale(1);
 
-    // Hacha en la mano
-    this.axe.setPosition(this.player.x + 14 * this.facing, this.player.y + 4).setFlipX(this.facing < 0);
-    this.axe.setOrigin(this.facing > 0 ? 0.1 : 0.9, 0.6);
-    this.axe.setDepth(this.player.depth + 1);
+    // Herramienta en la mano
+    this.tool.setPosition(this.player.x + 14 * this.facing, this.player.y + 4).setFlipX(this.facing < 0);
+    this.tool.setOrigin(this.facing > 0 ? 0.1 : 0.9, 0.6);
+    this.tool.setDepth(this.player.depth + 1);
 
     // Troncos apilados en la espalda
     this.carried.forEach((log, i) => {
@@ -331,7 +447,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Talado automático por cercanía (ideal para celular). */
-  private updateChopping(_dt: number) {
+  private updateChopping() {
     if (this.swingCooldown > 0) return;
     const tree = this.nearestTree(BALANCE.player.chopRange);
     if (tree) this.swingAt(tree);
@@ -348,10 +464,15 @@ export class GameScene extends Phaser.Scene {
     const lvl = GameState.data.levels.axe;
     this.swingCooldown = axeSwingSeconds(lvl);
     this.facing = tree.x >= this.player.x ? 1 : -1;
-    // Animación del hachazo
-    this.tweens.killTweensOf(this.axe);
-    this.axe.setAngle(-70 * this.facing);
-    this.tweens.add({ targets: this.axe, angle: 40 * this.facing, duration: 90, yoyo: true, ease: 'Quad.in' });
+    // Animación del golpe (la motosierra vibra en vez de girar)
+    this.tweens.killTweensOf(this.tool);
+    if (toolTier(lvl) >= 2) {
+      this.tool.setAngle(0);
+      this.tweens.add({ targets: this.tool, angle: 12 * this.facing, duration: 40, yoyo: true, repeat: 1 });
+    } else {
+      this.tool.setAngle(-70 * this.facing);
+      this.tweens.add({ targets: this.tool, angle: 40 * this.facing, duration: 90, yoyo: true, ease: 'Quad.in' });
+    }
     Sound.chop();
     this.particles.explode(6, tree.x, tree.y - 30);
     this.cameras.main.shake(40, 0.002);
@@ -369,17 +490,14 @@ export class GameScene extends Phaser.Scene {
     const log = this.add.image(x, y, 'log').setDepth(y);
     const tx = x + Phaser.Math.Between(-55, 55);
     const ty = y + Phaser.Math.Between(10, 45);
-    const sx = x;
-    const sy = y;
     log.setData('ready', false);
     this.tweens.addCounter({
       from: 0,
       to: 1,
       duration: 420,
-      ease: 'Linear',
       onUpdate: (tw) => {
         const t = tw.getValue() ?? 0;
-        log.setPosition(sx + (tx - sx) * t, sy + (ty - sy) * t - Math.sin(Math.PI * t) * 60);
+        log.setPosition(x + (tx - x) * t, y + (ty - y) * t - Math.sin(Math.PI * t) * 60);
         log.setAngle(t * 360);
       },
       onComplete: () => {
@@ -393,7 +511,8 @@ export class GameScene extends Phaser.Scene {
 
   // ---------- Juntar troncos ----------
   private updatePickup() {
-    if (this.carried.length >= BALANCE.player.carryCapacity) return;
+    const cap = carryCapacity(GameState.data.levels.axe);
+    if (this.carried.length >= cap) return;
     for (let i = this.groundLogs.length - 1; i >= 0; i--) {
       const log = this.groundLogs[i];
       if (!log.getData('ready')) continue;
@@ -403,164 +522,189 @@ export class GameScene extends Phaser.Scene {
       this.carried.push(log);
       Sound.pickup();
       if (GameState.data.tutorialStep === 1) this.advanceTutorial(2);
-      if (this.carried.length >= BALANCE.player.carryCapacity) {
-        this.floatText(this.player.x, this.player.y - 90, '¡Lleno!', '#ffe14d');
+      if (this.carried.length >= cap) {
+        this.floatText(this.player.x, this.player.y - 90, `¡Lleno! (${cap})`, '#ffe14d');
         break;
       }
     }
   }
 
-  // ---------- Entregar troncos en la sierra ----------
+  // ---------- Dejar troncos en la cinta ----------
   private updateDeposit(dt: number) {
     this.depositTimer -= dt;
     if (this.carried.length === 0 || this.depositTimer > 0) return;
-    if (Phaser.Math.Distance.Between(this.player.x, this.player.y, this.inputZone.x, this.inputZone.y) > 70) return;
+    if (Phaser.Math.Distance.Between(this.player.x, this.player.y, this.depositPoint.x, this.depositPoint.y) > 70) return;
     this.depositTimer = 0.08;
     const log = this.carried.pop()!;
     Sound.deposit();
     this.tweens.add({
       targets: log,
-      x: this.inputZone.x,
-      y: this.inputZone.y,
-      duration: 200,
+      x: this.depositPoint.x,
+      y: this.depositPoint.y,
+      duration: 180,
       onComplete: () => {
         log.destroy();
-        this.millQueue++;
-        this.refreshStationLabels();
+        this.sendLogOnBelt();
       },
     });
     if (GameState.data.tutorialStep === 2) this.advanceTutorial(3);
   }
 
+  /** Un tronco viaja por la cinta hasta el aserradero. */
+  private sendLogOnBelt() {
+    const log = this.add.image(this.depositPoint.x, this.beltY - 2, 'log').setDepth(-840);
+    this.logsOnBelt++;
+    const dist = this.inputPoint.x - this.depositPoint.x;
+    this.tweens.add({
+      targets: log,
+      x: this.inputPoint.x,
+      duration: (dist / 220) * 1000,
+      onComplete: () => {
+        log.destroy();
+        this.logsOnBelt--;
+        this.millQueue++;
+      },
+    });
+  }
+
   // ---------- Taladora automática ----------
   private updateHarvester(dt: number) {
-    const lvl = GameState.data.levels.harvester;
-    const interval = harvesterInterval(lvl);
-    this.harvester.setAlpha(lvl > 0 ? 1 : 0.45);
+    const interval = harvesterInterval(GameState.data.levels.harvester);
     if (!isFinite(interval)) return;
     this.harvesterTimer += dt;
     if (this.harvesterTimer < interval) return;
     this.harvesterTimer = 0;
     this.tweens.add({ targets: this.harvester, scaleX: 1.08, scaleY: 0.94, duration: 90, yoyo: true });
-    const log = this.add.image(this.logBeltStart.x, this.logBeltStart.y, 'log').setAngle(90).setDepth(-840);
+    this.sendLogOnBelt();
+  }
+
+  // ---------- Aserradero ----------
+  private get storageFree() {
+    return storageCapacity(GameState.data.levels.storage) - this.storage - this.storageIncoming;
+  }
+
+  private updateMill(dt: number) {
+    const lvl = GameState.data.levels.saw;
+    let working = false;
+    for (const m of this.mouths) {
+      // Arrancar un tronco sólo si el acopio tiene lugar para el tablón
+      if (!m.busy && this.millQueue > 0 && this.storageFree > 0) {
+        this.millQueue--;
+        this.storageIncoming++;
+        m.busy = true;
+        m.timer = sawProcessSeconds(lvl);
+      }
+      if (m.busy) {
+        working = true;
+        m.blade.angle += 900 * dt;
+        m.timer -= dt;
+        if (m.timer <= 0) {
+          m.busy = false;
+          this.sendPlank();
+        }
+      }
+    }
+    if (working) Sound.saw();
+  }
+
+  private sendPlank() {
+    const p = this.add.image(this.plankBeltStart.x, this.beltY, 'plank').setDepth(-840);
     this.tweens.add({
-      targets: log,
-      y: this.inputZone.y - 20,
-      duration: 1200,
+      targets: p,
+      x: this.storageX - 85,
+      duration: 700,
       onComplete: () => {
-        log.destroy();
-        this.millQueue++;
-        this.refreshStationLabels();
+        p.destroy();
+        this.storageIncoming--;
+        this.storage++;
+        this.drawStorage();
       },
     });
   }
 
-  // ---------- Sierra ----------
-  private updateMill(dt: number) {
-    const lvl = GameState.data.levels.saw;
-    if (!this.millBusy && this.millQueue > 0) {
-      this.millQueue--;
-      this.millBusy = true;
-      this.millTimer = sawProcessSeconds(lvl);
-      this.refreshStationLabels();
+  // ---------- Acopio ----------
+  private drawStorage() {
+    const cap = storageCapacity(GameState.data.levels.storage);
+    // Mostramos hasta 20 tablones dibujados, proporcional a lo que hay guardado
+    const show = this.storage === 0 ? 0 : Math.max(1, Math.round((this.storage / cap) * 20));
+    while (this.storageSprites.length < show) {
+      const i = this.storageSprites.length;
+      const col = i % 4;
+      const row = Math.floor(i / 4);
+      this.storageSprites.push(
+        this.add.image(this.storageX - 57 + col * 38, this.beltY + 50 - row * 22, 'plank').setDepth(this.beltY - 60 + i),
+      );
     }
-    if (this.millBusy) {
-      this.blade.angle += 900 * dt;
-      Sound.saw();
-      this.millTimer -= dt;
-      if (this.millTimer <= 0) {
-        this.millBusy = false;
-        this.sendPlank();
+    while (this.storageSprites.length > show) this.storageSprites.pop()!.destroy();
+
+    const pct = Math.min(1, this.storage / cap);
+    const full = this.storage >= cap;
+    this.storageBar.clear();
+    this.storageBar.fillStyle(0x000000, 0.55).fillRoundedRect(this.storageX - 62, this.beltY + 112, 124, 12, 5);
+    this.storageBar.fillStyle(full ? 0xe84a3c : pct > 0.7 ? 0xf2c230 : 0x5bd45b).fillRoundedRect(this.storageX - 60, this.beltY + 114, 120 * pct, 8, 4);
+  }
+
+  // ---------- Camiones ----------
+  private updateTrucks(dt: number) {
+    const lv = GameState.data.levels.truck;
+    const cap = truckCapacity(lv);
+    const onPad = Phaser.Math.Distance.Between(this.player.x, this.player.y, this.pad.x, this.pad.y) < 45;
+    this.pad.setScale(onPad ? 1.08 : 1);
+
+    for (const t of this.trucks) {
+      if (t.state !== 'loading') continue;
+      t.loadTimer -= dt;
+      if (this.storage > 0 && t.load < cap && t.loadTimer <= 0) {
+        t.loadTimer = 0.14;
+        this.storage--;
+        t.load++;
+        t.idle = 0;
+        this.flyPlankToTruck(t);
+        this.drawStorage();
+        this.drawTruckLoad(t);
+      } else if (t.load > 0 && this.storage === 0) {
+        t.idle += dt;
+      }
+      if (t.load >= cap || (t.load > 0 && (t.idle > BALANCE.upgrades.truck.idleDepartSeconds || onPad))) {
+        this.dispatchTruck(t);
       }
     }
   }
 
-  private sendPlank() {
-    const p = this.add.image(this.plankBeltStart.x, this.plankBeltStart.y, 'plank').setDepth(-840);
-    this.tweens.add({
-      targets: p,
-      x: this.pilePos.x - 20,
-      duration: 900,
-      onComplete: () => {
-        p.destroy();
-        this.dockPile++;
-        this.drawPile();
-      },
-    });
+  private flyPlankToTruck(t: Truck) {
+    const p = this.add.image(this.storageX + 60, this.beltY, 'plank').setDepth(9000);
+    this.tweens.add({ targets: p, x: t.homeX - 30, y: t.homeY - 10, duration: 220, onComplete: () => p.destroy() });
   }
 
-  private drawPile() {
-    const show = Math.min(this.dockPile, 12);
-    while (this.pileSprites.length < show) {
-      const i = this.pileSprites.length;
-      this.pileSprites.push(
-        this.add.image(this.pilePos.x + (i % 2) * 6 - 3, this.pilePos.y + 10 - Math.floor(i / 2) * 7 - (i % 2) * 3, 'plank').setDepth(this.pilePos.y + i),
-      );
-    }
-    while (this.pileSprites.length > show) this.pileSprites.pop()!.destroy();
-    this.refreshStationLabels();
-  }
-
-  // ---------- Camión ----------
-  private updateTruck(dt: number) {
-    const lvl = GameState.data.levels.truck;
-    const cap = truckCapacity(lvl);
-    if (this.truckState !== 'loading') return;
-
-    // Cargar tablones de la pila al camión
-    this.truckLoadTimer -= dt;
-    if (this.dockPile > 0 && this.truckLoad < cap && this.truckLoadTimer <= 0) {
-      this.truckLoadTimer = 0.12;
-      this.dockPile--;
-      this.truckLoad++;
-      this.truckIdle = 0;
-      this.drawPile();
-      this.drawTruckLoad();
-    } else if (this.truckLoad > 0) {
-      this.truckIdle += dt;
-    }
-
-    // Plataforma "ENVIAR": pisarla despacha el camión
-    const onPad = Phaser.Math.Distance.Between(this.player.x, this.player.y, this.pad.x, this.pad.y) < 45;
-    this.pad.setScale(onPad ? 1.08 : 1);
-
-    if (this.truckLoad >= cap || (this.truckLoad > 0 && (this.truckIdle > BALANCE.upgrades.truck.idleDepartSeconds || onPad))) {
-      this.dispatchTruck();
-    }
-  }
-
-  private dispatchTruck() {
-    const load = this.truckLoad;
+  private dispatchTruck(t: Truck) {
     const d = GameState.data;
-    const value = load * plankValue(d.territory, d.levels.saw) * d.multiplier;
+    const value = t.load * plankValue(d.territory, d.levels.saw) * d.multiplier;
     const trip = truckTripSeconds(d.levels.truck) * 1000;
-    this.truckState = 'leaving';
-    this.truckIdle = 0;
+    t.state = 'leaving';
+    t.idle = 0;
     Sound.horn();
-    this.refreshStationLabels();
     this.tweens.add({
-      targets: this.truck,
+      targets: t.box,
       x: this.W + 200,
       duration: trip * 0.35,
       ease: 'Quad.in',
       onComplete: () => {
-        this.truckState = 'away';
+        t.state = 'away';
         this.time.delayedCall(trip * 0.3, () => {
-          this.truckState = 'returning';
-          this.truckLoad = 0;
-          this.drawTruckLoad();
+          t.state = 'returning';
+          t.load = 0;
+          this.drawTruckLoad(t);
           this.tweens.add({
-            targets: this.truck,
-            x: this.truckHome.x,
+            targets: t.box,
+            x: t.homeX,
             duration: trip * 0.35,
             ease: 'Quad.out',
             onComplete: () => {
-              this.truckState = 'loading';
+              t.state = 'loading';
               GameState.addGold(value);
               Sound.coin();
-              this.floatText(this.truckHome.x, this.truckHome.y - 90, `+${fmt(value)} 🪙`, '#ffe14d', 30);
+              this.floatText(t.homeX, t.homeY - 85, `+${fmt(value)} 🪙`, '#ffe14d', 30);
               if (GameState.data.tutorialStep === 3) this.advanceTutorial(4);
-              this.refreshStationLabels();
             },
           });
         });
@@ -568,39 +712,85 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  private drawTruckLoad() {
+  private drawTruckLoad(t: Truck) {
     const cap = truckCapacity(GameState.data.levels.truck);
-    const show = Math.ceil((Math.min(this.truckLoad, cap) / cap) * 10);
-    while (this.truckLoadSprites.length) this.truckLoadSprites.pop()!.destroy();
+    const show = Math.ceil((Math.min(t.load, cap) / cap) * 10);
+    while (t.planks.length) t.planks.pop()!.destroy();
     for (let i = 0; i < show; i++) {
-      const col = i % 2;
-      const row = Math.floor(i / 2);
-      const img = this.add.image(-38 + col * 36, -8 - row * 7, 'plank').setScale(0.95, 1);
-      this.truck.add(img);
-      this.truckLoadSprites.push(img);
+      const img = this.add.image(-38 + (i % 2) * 36, -8 - Math.floor(i / 2) * 7, 'plank').setScale(0.95, 1);
+      t.box.add(img);
+      t.planks.push(img);
     }
-    this.refreshStationLabels();
   }
 
-  private refreshStationLabels() {
-    if (!this.truckLabel) return;
+  // ======================================================
+  //  Carteles y cuellos de botella
+  // ======================================================
+  private refreshLabels() {
     const lv = GameState.data.levels;
-    this.millLabel.setText(this.millQueue > 0 ? `En fila: ${this.millQueue}` : '');
-    this.pileLabel.setText(this.dockPile > 0 ? `Tablones: ${this.dockPile}` : '');
-    const cap = truckCapacity(lv.truck);
-    this.truckLabel.setText(
-      this.truckState === 'loading' ? `${this.truckLoad}/${cap}` : this.truckState === 'returning' ? 'Volviendo…' : 'Vendiendo…',
-    );
-    this.truckLabel.setColor(this.truckState === 'loading' ? '#ffffff' : '#ffe14d');
+    const sCap = storageCapacity(lv.storage);
+    const storageFull = this.storage >= sCap;
+    const millJam = this.millQueue >= BALANCE.upgrades.saw.queueWarning;
+
+    // Aserradero
+    const nM = this.mouths.length;
+    const busy = this.mouths.filter((m) => m.busy).length;
+    if (storageFull && this.millQueue > 0) {
+      this.millLabel.setText('⛔ Parado: el acopio está lleno').setColor('#ff7b6e');
+    } else if (millJam) {
+      this.millLabel.setText(`⚠ Saturado: ${this.millQueue} troncos esperando`).setColor('#ff7b6e');
+    } else {
+      this.millLabel.setText(`${busy}/${nM} bocas trabajando${this.millQueue ? ` · fila ${this.millQueue}` : ''}`).setColor('#ffffff');
+    }
+
+    // Acopio
+    this.storageLabel
+      .setText(storageFull ? `⚠ LLENO ${this.storage}/${sCap}` : `${this.storage}/${sCap} tablones`)
+      .setColor(storageFull ? '#ff7b6e' : '#ffffff');
+
+    // Camiones
+    const tCap = truckCapacity(lv.truck);
+    for (const t of this.trucks) {
+      t.label
+        .setText(t.state === 'loading' ? `${t.load}/${tCap}` : t.state === 'returning' ? 'Volviendo…' : 'Vendiendo…')
+        .setColor(t.state === 'loading' ? '#ffffff' : '#ffe14d');
+    }
+    this.padLabel.setAlpha(this.trucks.some((t) => t.state === 'loading' && t.load > 0) ? 1 : 0.4);
+
+    // Taladora
     this.harvesterLabel.setText(lv.harvester > 0 ? `Taladora Nv ${lv.harvester}` : '🔒 Taladora');
-    this.padLabel.setAlpha(this.truckState === 'loading' && this.truckLoad > 0 ? 1 : 0.4);
+
+    // Qué mejora destraba la cadena (titila en rojo en el HUD)
+    const warn: UpgradeId[] = [];
+    if (storageFull) warn.push('storage', 'truck');
+    if (millJam && !storageFull) warn.push('saw');
+    Bridge.hud?.setBottleneck(warn);
   }
 
-  /** Llamado por el HUD cuando se compra una mejora. */
-  onUpgradeBought() {
-    this.refreshStationLabels();
-    this.drawTruckLoad();
+  /** Llamado por el HUD cuando se compra una mejora: el mapa crece. */
+  onUpgradeBought(id: UpgradeId) {
+    switch (id) {
+      case 'axe':
+        this.updateToolTexture(true);
+        break;
+      case 'harvester':
+        this.layoutBelt(true);
+        this.floatText(this.depositPoint.x, this.beltY - 150, '¡La cinta llega más lejos!', '#7dff7d');
+        break;
+      case 'saw':
+        this.buildMouths(true);
+        break;
+      case 'storage':
+        this.floatText(this.storageX, this.beltY - 130, '¡Acopio más grande!', '#7dff7d');
+        this.drawStorage();
+        break;
+      case 'truck':
+        this.buildTrucks(true);
+        for (const t of this.trucks) this.drawTruckLoad(t);
+        break;
+    }
     this.floatText(this.player.x, this.player.y - 80, '¡Mejora!', '#7dff7d');
+    this.refreshLabels();
     if (GameState.data.tutorialStep === 4) this.advanceTutorial(5);
   }
 
@@ -616,25 +806,24 @@ export class GameScene extends Phaser.Scene {
     const step = GameState.data.tutorialStep;
     const px = this.player.x;
     const py = this.player.y;
+    const near = <T extends { x: number; y: number }>(list: T[]) =>
+      [...list].sort((a, b) => Phaser.Math.Distance.Between(px, py, a.x, a.y) - Phaser.Math.Distance.Between(px, py, b.x, b.y))[0];
     if (step === 0) {
-      const t = this.trees.filter((t) => t.alive).sort((a, b) =>
-        Phaser.Math.Distance.Between(px, py, a.x, a.y) - Phaser.Math.Distance.Between(px, py, b.x, b.y))[0];
+      const t = near(this.trees.filter((t) => t.alive));
       return t ? new Phaser.Math.Vector2(t.x, t.y - 20) : null;
     }
     if (step === 1) {
-      const l = [...this.groundLogs].sort((a, b) =>
-        Phaser.Math.Distance.Between(px, py, a.x, a.y) - Phaser.Math.Distance.Between(px, py, b.x, b.y))[0];
+      const l = near(this.groundLogs);
       return l ? new Phaser.Math.Vector2(l.x, l.y) : null;
     }
-    if (step === 2) return this.inputZone.clone();
-    if (step === 3) return new Phaser.Math.Vector2(this.truck.x, this.truck.y);
+    if (step === 2) return this.depositPoint.clone();
+    if (step === 3) return new Phaser.Math.Vector2(this.trucks[0].box.x, this.trucks[0].box.y);
     return null;
   }
 
   private updateGuide() {
     const step = GameState.data.tutorialStep;
     const target = step < 4 ? this.guideTarget() : null;
-    // Si el jugador tiene troncos encima, el paso lógico es la sierra.
     let hint = step < HINTS.length ? HINTS[step] : null;
     if (step === 4 && !UPGRADE_IDS.some((id) => GameState.canBuy(id))) hint = 'Seguí juntando oro para tu primera mejora 🪙';
     Bridge.hud?.setHint(hint);
@@ -659,6 +848,6 @@ export class GameScene extends Phaser.Scene {
   // ======================================================
   floatText(x: number, y: number, text: string, color: string, size = 22) {
     const t = this.add.text(x, y, text, this.labelStyle(size, color, 5)).setOrigin(0.5).setDepth(9999);
-    this.tweens.add({ targets: t, y: y - 60, alpha: 0, duration: 1100, ease: 'Quad.out', onComplete: () => t.destroy() });
+    this.tweens.add({ targets: t, y: y - 60, alpha: 0, duration: 1400, ease: 'Quad.out', onComplete: () => t.destroy() });
   }
 }

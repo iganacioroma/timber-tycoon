@@ -157,6 +157,35 @@ export class BootScene extends Phaser.Scene {
     g.fillStyle(0xf2d14b).fillRoundedRect(8, 8, 54, 34, 8);
     g.generateTexture('pad', 70, 50);
 
+    // --- Herramientas (cambian al mejorar el hacha) ---
+    // tool0 = hacha, tool1 = hacha doble, tool2 = motosierra, tool3 = motosierra pro (dorada)
+    g.clear();
+    g.fillStyle(0x8a5a2b).fillRect(2, 15, 26, 5);
+    g.fillStyle(0xbfc7cf).fillTriangle(22, 6, 34, 8, 30, 24);
+    g.fillStyle(0x8e98a2).fillTriangle(22, 6, 26, 17, 30, 24);
+    g.generateTexture('tool0', 40, 30);
+    g.clear();
+    g.fillStyle(0x5a3a1b).fillRect(2, 15, 28, 5);
+    g.fillStyle(0xdfe6ec).fillTriangle(24, 2, 38, 6, 30, 16).fillTriangle(24, 28, 38, 24, 30, 16);
+    g.fillStyle(0x9aa4ae).fillCircle(29, 16, 3);
+    g.generateTexture('tool1', 40, 30);
+    const chainsaw = (body: number, bar: number, key: string) => {
+      g.clear();
+      g.fillStyle(0x333333).fillRect(0, 12, 8, 8); // mango
+      g.fillStyle(body).fillRoundedRect(6, 7, 16, 16, 4); // motor
+      g.fillStyle(bar).fillRoundedRect(20, 11, 22, 8, 4); // espada
+      g.fillStyle(0x222222);
+      for (let x = 22; x < 42; x += 4) g.fillRect(x, 10, 2, 2).fillRect(x, 18, 2, 2); // cadena
+      g.generateTexture(key, 44, 30);
+    };
+    chainsaw(0xf07a1a, 0xbfc7cf, 'tool2');
+    chainsaw(0xf2c230, 0xfff1b0, 'tool3');
+
+    // --- Lugar de estacionamiento ---
+    g.clear();
+    g.lineStyle(4, 0xffffff, 0.8).strokeRect(2, 2, 156, 76);
+    g.generateTexture('bay', 160, 80);
+
     g.destroy();
     this.scene.start('Game');
   }

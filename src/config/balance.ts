@@ -16,7 +16,8 @@ export const BALANCE = {
   // ---------- Jugador ----------
   player: {
     speed: 230, // píxeles por segundo
-    carryCapacity: 6, // troncos que puede llevar a la vez
+    carryCapacity: 6, // troncos que puede llevar con la herramienta inicial
+    carryPerToolTier: 2, // +2 troncos por cada herramienta nueva
     chopRange: 70, // distancia para talar automáticamente
     pickupRange: 80, // distancia para levantar troncos del piso (efecto imán)
   },
@@ -34,7 +35,7 @@ export const BALANCE = {
     startingGold: 0,
   },
 
-  // ---------- Las 4 mejoras ----------
+  // ---------- Las 5 mejoras ----------
   upgrades: {
     axe: {
       name: 'Hacha',
@@ -48,6 +49,14 @@ export const BALANCE = {
       baseSwingSeconds: 0.5,
       swingMultPerLevel: 0.93, // cada nivel golpea un 7% más rápido
       minSwingSeconds: 0.18,
+      // Cada N niveles cambia la herramienta (se ve en el mapa y en el botón)
+      levelsPerTier: 4,
+      tiers: [
+        { name: 'Hacha', icon: '🪓' },
+        { name: 'Hacha doble', icon: '🪓' },
+        { name: 'Motosierra', icon: '🪚' },
+        { name: 'Motosierra Pro', icon: '🪚' },
+      ],
     },
     harvester: {
       name: 'Taladora',
@@ -58,6 +67,9 @@ export const BALANCE = {
       baseIntervalSeconds: 4.5, // segundos entre troncos automáticos (nivel 1)
       intervalMultPerLevel: 0.86,
       minIntervalSeconds: 0.5,
+      // La cinta crece hacia el bosque: el lugar para dejar troncos queda más cerca
+      beltBaseLength: 130, // largo de la cinta sin taladora (px)
+      beltPerLevel: 70, // cuánto crece por nivel
     },
     saw: {
       name: 'Sierra',
@@ -69,6 +81,18 @@ export const BALANCE = {
       processMultPerLevel: 0.88,
       minProcessSeconds: 0.25,
       valueBonusPerLevel: 0.2, // +20% valor del tablón por nivel
+      levelsPerMouth: 3, // cada 3 niveles el aserradero suma una boca (sierra en paralelo)
+      maxMouths: 4,
+      queueWarning: 8, // troncos esperando para avisar "Sierra saturada"
+    },
+    storage: {
+      name: 'Acopio',
+      icon: '🏗️',
+      baseCost: 18,
+      growth: 1.6,
+      maxLevel: 15,
+      baseCapacity: 8, // tablones que entran en el acopio
+      capacityPerLevel: 6,
     },
     truck: {
       name: 'Camión',
@@ -77,7 +101,9 @@ export const BALANCE = {
       growth: 1.55,
       maxLevel: 15,
       baseCapacity: 6, // tablones por viaje
-      capacityPerLevel: 3,
+      capacityPerLevel: 2,
+      levelsPerTruck: 3, // cada 3 niveles se abre otro lugar en el patio = otro camión
+      maxTrucks: 4,
       baseTripSeconds: 7, // ida y vuelta
       tripMultPerLevel: 0.92,
       minTripSeconds: 2.5,
@@ -92,9 +118,9 @@ export const BALANCE = {
     multiplierPerSale: 0.5, // +0.5x permanente por cada venta
     treeHpGrowth: 1.7, // árboles x1.7 más duros por territorio
     plankValueGrowth: 2.4, // madera x2.4 más cara por territorio
-    worldWidthBase: 1700,
+    worldWidthBase: 1900,
     worldWidthPerTerritory: 250,
-    worldWidthMax: 2700,
+    worldWidthMax: 2900,
     worldHeight: 1000,
     treesBase: 14,
     treesPerTerritory: 4,
@@ -119,8 +145,8 @@ export const TERRITORIES = [
 
 // ---------- Fórmulas (usan los números de arriba) ----------
 
-export type UpgradeId = 'axe' | 'harvester' | 'saw' | 'truck';
-export const UPGRADE_IDS: UpgradeId[] = ['axe', 'harvester', 'saw', 'truck'];
+export type UpgradeId = 'axe' | 'harvester' | 'saw' | 'storage' | 'truck';
+export const UPGRADE_IDS: UpgradeId[] = ['axe', 'harvester', 'saw', 'storage', 'truck'];
 
 export function upgradeCost(id: UpgradeId, level: number): number {
   const u = BALANCE.upgrades[id];
@@ -136,6 +162,30 @@ export function axeSwingSeconds(level: number) {
   return Math.max(a.minSwingSeconds, a.baseSwingSeconds * Math.pow(a.swingMultPerLevel, level));
 }
 /** Taladora: nivel 0 = no comprada (devuelve Infinity). */
+/** Herramienta actual (0 = hacha, 3 = motosierra pro). */
+export function toolTier(axeLevel: number) {
+  const a = BALANCE.upgrades.axe;
+  return Math.min(a.tiers.length - 1, Math.floor(axeLevel / a.levelsPerTier));
+}
+export function carryCapacity(axeLevel: number) {
+  return BALANCE.player.carryCapacity + toolTier(axeLevel) * BALANCE.player.carryPerToolTier;
+}
+export function beltLength(harvesterLevel: number) {
+  const h = BALANCE.upgrades.harvester;
+  return h.beltBaseLength + harvesterLevel * h.beltPerLevel;
+}
+export function sawMouths(level: number) {
+  const s = BALANCE.upgrades.saw;
+  return Math.min(s.maxMouths, 1 + Math.floor(level / s.levelsPerMouth));
+}
+export function storageCapacity(level: number) {
+  const s = BALANCE.upgrades.storage;
+  return s.baseCapacity + level * s.capacityPerLevel;
+}
+export function truckCount(level: number) {
+  const t = BALANCE.upgrades.truck;
+  return Math.min(t.maxTrucks, 1 + Math.floor(level / t.levelsPerTruck));
+}
 export function harvesterInterval(level: number) {
   if (level <= 0) return Infinity;
   const h = BALANCE.upgrades.harvester;

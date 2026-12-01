@@ -7,10 +7,12 @@
   "5": "GameStateImpl",
   "6": "CrazySDKImpl",
   "7": "compilerOptions",
-  "8": "CrazySDK.ts",
+  "8": "main.ts",
   "9": "🌲 Timber Tycoon: Exit & Expand",
   "10": "Visión del juego",
   "11": "single-file.mjs",
   "12": "CLAUDE.md",
-  "13": "DECISIONS.md"
+  "13": "DECISIONS.md",
+  "14": "deploy.yml",
+  "15": "Tree"
 }

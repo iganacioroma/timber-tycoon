@@ -26,7 +26,7 @@ function freshSave(): SaveData {
     version: 1,
     gold: BALANCE.economy.startingGold,
     earnedThisTerritory: 0,
-    levels: { axe: 0, harvester: 0, saw: 0, truck: 0 },
+    levels: { axe: 0, harvester: 0, saw: 0, storage: 0, truck: 0 },
     territory: 0,
     multiplier: 1,
     sales: 0,
@@ -128,7 +128,7 @@ class GameStateImpl {
     d.territory += 1;
     d.gold = BALANCE.economy.startingGold;
     d.earnedThisTerritory = 0;
-    d.levels = { axe: 0, harvester: 0, saw: 0, truck: 0 };
+    d.levels = { axe: 0, harvester: 0, saw: 0, storage: 0, truck: 0 };
     this.save();
     this.emit();
   }

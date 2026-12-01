@@ -1,7 +1,8 @@
 # 🌲 Timber Tycoon: Exit & Expand
 
 Juego tycoon para navegador pensado para **CrazyGames**.
-Talá árboles, procesá la madera en la sierra, cargá el camión, ganá oro,
+Talá árboles, dejá los troncos en la cinta, el aserradero los corta, el acopio
+guarda los tablones y los camiones los venden. Ganá oro,
 mejorá tu aserradero y **vendé la empresa** para mudarte a un territorio más grande
 con un multiplicador permanente.
 
@@ -17,11 +18,25 @@ todo se dibuja y suena con código, así que carga al instante.
 | Moverse | WASD o flechas | Arrastrá el dedo en cualquier lado (joystick) |
 | Talar | Acercate al árbol (es automático) · Espacio o clic para golpear | Acercate al árbol |
 | Juntar troncos | Pasá cerca (efecto imán) | Igual |
-| Entregar troncos | Pisá el círculo 🪵 al lado de la sierra | Igual |
+| Entregar troncos | Pisá el círculo 🪵 en la punta de la cinta | Igual |
 | Enviar el camión antes de llenarse | Pisá la plataforma amarilla **ENVIAR** | Igual |
 | Mejoras | Botones de abajo | Igual |
 
-El camión sale solo cuando se llena (o si espera mucho sin carga nueva).
+Los camiones salen solos cuando se llenan (o si esperan mucho sin carga nueva).
+
+### Las 5 mejoras (todas se ven en el mapa)
+
+| Mejora | Qué hace | Qué cambia en el mapa |
+|---|---|---|
+| 🪓 Hacha | Más daño y velocidad. Cada 4 niveles: nueva herramienta y llevás +2 troncos | Hacha → Hacha doble → Motosierra → Motosierra Pro |
+| 🚜 Taladora | Tala sola cada X segundos | La cinta crece hacia el bosque (caminás menos) |
+| ⚙️ Sierra | Corta más rápido y el tablón vale más | Cada 3 niveles el aserradero suma una boca (hasta 4) |
+| 🏗️ Acopio | Guarda más tablones | Barra de capacidad; en rojo cuando se llena |
+| 🚚 Camión | Más carga y viajes más rápidos | Cada 3 niveles se abre otro lugar del patio = otro camión (hasta 4) |
+
+**Cuello de botella:** si el acopio se llena, el aserradero se frena. Si entran más troncos
+de los que se cortan, el aserradero se satura. La parte trabada se marca en rojo y su botón
+dice "⚠ Mejorame".
 Cuando la barra de **Valor empresa** se llena, aparece **¡Vender Empresa!**
 
 ---
@@ -56,7 +71,7 @@ Truco para probar rápido: en la consola del navegador (F12) escribí
 | Velocidad del leñador, cuántos troncos lleva | `player` |
 | Vida de los árboles, troncos que sueltan, tiempo de rebrote | `tree` |
 | Cuánto vale un tablón | `economy.plankBaseValue` |
-| Costo y efecto de cada mejora | `upgrades.axe / harvester / saw / truck` |
+| Costo y efecto de cada mejora | `upgrades.axe / harvester / saw / storage / truck` |
 | Meta para vender la empresa, multiplicador por venta | `prestige` |
 | Nombres y colores de los territorios | `TERRITORIES` |
 

@@ -14,6 +14,11 @@ import {
   territoryInfo,
   truckCapacity,
   truckTripSeconds,
+  truckCount,
+  sawMouths,
+  storageCapacity,
+  carryCapacity,
+  toolTier,
   saleGoal,
   plankValue,
 } from '../config/balance';
@@ -32,6 +37,7 @@ export class HUD {
   private root: HTMLElement;
   private cards = new Map<UpgradeId, HTMLButtonElement>();
   private highlightUpgrades = false;
+  private bottleneck: UpgradeId[] = [];
 
   constructor(private handlers: HUDHandlers) {
     this.root = document.getElementById('hud')!;
@@ -102,25 +108,33 @@ export class HUD {
       const lvl = d.levels[id];
       const maxed = GameState.isMaxed(id);
       const can = GameState.canBuy(id);
+      if (id === 'axe') {
+        const tier = BALANCE.upgrades.axe.tiers[toolTier(lvl)];
+        $('.ic', b).textContent = tier.icon;
+        $('.nm', b).firstChild!.textContent = `${tier.name} `;
+      }
       $('.lv', b).textContent = id === 'harvester' && lvl === 0 ? '' : `Nv ${lvl}`;
       $('.fx', b).textContent = this.effectText(id, lvl);
       $('.cost', b).textContent = maxed ? 'MAX' : `${id === 'harvester' && lvl === 0 ? 'Comprar ' : ''}🪙 ${fmt(GameState.costOf(id))}`;
       b.classList.toggle('afford', can);
       b.classList.toggle('maxed', maxed);
       b.classList.toggle('pulse', this.highlightUpgrades && can);
+      b.classList.toggle('warn', this.bottleneck.includes(id) && !maxed);
     }
   }
 
   private effectText(id: UpgradeId, lvl: number): string {
     switch (id) {
       case 'axe':
-        return `Daño ${axeDamage(lvl).toFixed(1)} · ${axeSwingSeconds(lvl).toFixed(2)}s`;
+        return `Daño ${axeDamage(lvl).toFixed(1)} · lleva ${carryCapacity(lvl)} · ${axeSwingSeconds(lvl).toFixed(2)}s`;
       case 'harvester':
-        return lvl === 0 ? 'Tala sola' : `1 tronco / ${harvesterInterval(lvl).toFixed(1)}s`;
+        return lvl === 0 ? 'Tala sola + cinta más larga' : `1 tronco / ${harvesterInterval(lvl).toFixed(1)}s · cinta +`;
       case 'saw':
-        return `${sawProcessSeconds(lvl).toFixed(2)}s · valor x${sawValueMult(lvl).toFixed(1)}`;
+        return `${sawMouths(lvl)} boca${sawMouths(lvl) > 1 ? 's' : ''} · ${sawProcessSeconds(lvl).toFixed(2)}s · x${sawValueMult(lvl).toFixed(1)}`;
+      case 'storage':
+        return `Guarda ${storageCapacity(lvl)} tablones`;
       case 'truck':
-        return `${truckCapacity(lvl)} tablones · ${truckTripSeconds(lvl).toFixed(1)}s`;
+        return `${truckCount(lvl)} camión${truckCount(lvl) > 1 ? 'es' : ''} · ${truckCapacity(lvl)} c/u · ${truckTripSeconds(lvl).toFixed(1)}s`;
     }
   }
 
@@ -128,6 +142,13 @@ export class HUD {
     const h = $('#hint', this.root);
     h.textContent = text ?? '';
     h.classList.toggle('show', !!text);
+  }
+
+  /** Marca en rojo las mejoras que destraban el cuello de botella actual. */
+  setBottleneck(ids: UpgradeId[]) {
+    if (ids.join() === this.bottleneck.join()) return;
+    this.bottleneck = ids;
+    this.refresh();
   }
 
   setUpgradeHighlight(on: boolean) {
