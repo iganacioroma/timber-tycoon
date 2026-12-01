@@ -1,0 +1,150 @@
+/**
+ * Estado del juego + guardado automático en localStorage.
+ *
+ * "Local" = se reinicia al vender la empresa (oro, mejoras, progreso).
+ * "Permanente" = se conserva para siempre (multiplicador, ventas, territorio).
+ */
+import { BALANCE, UpgradeId, saleGoal, upgradeCost } from '../config/balance';
+
+export interface SaveData {
+  version: 1;
+  // Local (por territorio)
+  gold: number;
+  earnedThisTerritory: number;
+  levels: Record<UpgradeId, number>;
+  // Permanente
+  territory: number;
+  multiplier: number;
+  sales: number;
+  lifetimeGold: number;
+  tutorialStep: number; // 0..5 (5 = terminado)
+  muted: boolean;
+}
+
+function freshSave(): SaveData {
+  return {
+    version: 1,
+    gold: BALANCE.economy.startingGold,
+    earnedThisTerritory: 0,
+    levels: { axe: 0, harvester: 0, saw: 0, truck: 0 },
+    territory: 0,
+    multiplier: 1,
+    sales: 0,
+    lifetimeGold: 0,
+    tutorialStep: 0,
+    muted: false,
+  };
+}
+
+type Listener = () => void;
+
+class GameStateImpl {
+  data: SaveData = freshSave();
+  private listeners: Listener[] = [];
+
+  /** Cualquier parte del juego puede escuchar cambios (el HUD lo usa). */
+  onChange(fn: Listener) {
+    this.listeners.push(fn);
+  }
+  emit() {
+    for (const fn of this.listeners) fn();
+  }
+
+  load() {
+    try {
+      const raw = localStorage.getItem(BALANCE.save.key);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<SaveData>;
+        const base = freshSave();
+        this.data = { ...base, ...parsed, levels: { ...base.levels, ...(parsed.levels ?? {}) } } as SaveData;
+      }
+    } catch {
+      // localStorage bloqueado (modo incógnito, iframe, etc.): jugamos sin guardar.
+      this.data = freshSave();
+    }
+  }
+
+  save() {
+    try {
+      localStorage.setItem(BALANCE.save.key, JSON.stringify(this.data));
+    } catch {
+      /* sin guardado disponible */
+    }
+  }
+
+  /** Borra todo y empieza de cero (botón "Reiniciar"). */
+  reset() {
+    const muted = this.data.muted;
+    this.data = freshSave();
+    this.data.muted = muted;
+    this.save();
+    this.emit();
+  }
+
+  // ---------- Oro ----------
+  addGold(amount: number) {
+    this.data.gold += amount;
+    this.data.earnedThisTerritory += amount;
+    this.data.lifetimeGold += amount;
+    this.emit();
+  }
+
+  // ---------- Mejoras ----------
+  costOf(id: UpgradeId) {
+    return upgradeCost(id, this.data.levels[id]);
+  }
+  isMaxed(id: UpgradeId) {
+    return this.data.levels[id] >= BALANCE.upgrades[id].maxLevel;
+  }
+  canBuy(id: UpgradeId) {
+    return !this.isMaxed(id) && this.data.gold >= this.costOf(id);
+  }
+  buy(id: UpgradeId): boolean {
+    if (!this.canBuy(id)) return false;
+    this.data.gold -= this.costOf(id);
+    this.data.levels[id] += 1;
+    this.save();
+    this.emit();
+    return true;
+  }
+
+  // ---------- Vender empresa ----------
+  get goal() {
+    return saleGoal(this.data.territory);
+  }
+  get saleProgress() {
+    return Math.min(1, this.data.earnedThisTerritory / this.goal);
+  }
+  get canSell() {
+    return this.saleProgress >= 1;
+  }
+
+  /** Vende la empresa: suma multiplicador, pasa de territorio y reinicia la economía local. */
+  sellCompany() {
+    if (!this.canSell) return;
+    const d = this.data;
+    d.sales += 1;
+    d.multiplier = Math.round((d.multiplier + BALANCE.prestige.multiplierPerSale) * 100) / 100;
+    d.territory += 1;
+    d.gold = BALANCE.economy.startingGold;
+    d.earnedThisTerritory = 0;
+    d.levels = { axe: 0, harvester: 0, saw: 0, truck: 0 };
+    this.save();
+    this.emit();
+  }
+}
+
+export const GameState = new GameStateImpl();
+
+/** Formatea números grandes: 1234 -> 1.2K, 2500000 -> 2.5M */
+export function fmt(n: number): string {
+  if (n < 1000) return Math.floor(n).toString();
+  const units = ['K', 'M', 'B', 'T', 'Qa', 'Qi'];
+  let u = -1;
+  let v = n;
+  while (v >= 1000 && u < units.length - 1) {
+    v /= 1000;
+    u++;
+  }
+  return (v >= 100 ? v.toFixed(0) : v.toFixed(1)).replace(/\.0$/, '') + units[u];
+}

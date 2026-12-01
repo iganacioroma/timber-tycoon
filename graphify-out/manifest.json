@@ -1,0 +1,140 @@
+{
+  "package.json": {
+    "mtime": 1796135331.3812835,
+    "seen": 1796135384.39642,
+    "ast_hash": "e831d299e4664bf50500b5fbbe4994a8",
+    "semantic_hash": ""
+  },
+  "scripts/single-file.mjs": {
+    "mtime": 1796135331.3532836,
+    "seen": 1796135384.3964272,
+    "ast_hash": "17753dc37233608d51b66dfc6d6f4f4e",
+    "semantic_hash": ""
+  },
+  "src/config/balance.ts": {
+    "mtime": 1796135280.2806861,
+    "seen": 1796135384.3964303,
+    "ast_hash": "a2c349cffd337fe842b298c5cbcff401",
+    "semantic_hash": ""
+  },
+  "src/main.ts": {
+    "mtime": 1796135109.3172703,
+    "seen": 1796135384.396432,
+    "ast_hash": "6345e17f9f492ff7be894e0f89730d6f",
+    "semantic_hash": ""
+  },
+  "src/objects/Tree.ts": {
+    "mtime": 1796134982.4793022,
+    "seen": 1796135384.396433,
+    "ast_hash": "e672150a3ae66ad2bd52b58e762672c6",
+    "semantic_hash": ""
+  },
+  "src/scenes/BootScene.ts": {
+    "mtime": 1796134982.4788673,
+    "seen": 1796135384.3964345,
+    "ast_hash": "4ec0ac1d9fa6763261854523676a9636",
+    "semantic_hash": ""
+  },
+  "src/scenes/GameScene.ts": {
+    "mtime": 1796135295.55861,
+    "seen": 1796135384.3964357,
+    "ast_hash": "044b4092b0e428d94558fea830d13c2b",
+    "semantic_hash": ""
+  },
+  "src/style.css": {
+    "mtime": 1796135109.3932705,
+    "seen": 1796135384.3964367,
+    "ast_hash": "49d079583ddede1f01f00a907b411449",
+    "semantic_hash": ""
+  },
+  "src/systems/Bridge.ts": {
+    "mtime": 1796135071.5340679,
+    "seen": 1796135384.3964384,
+    "ast_hash": "b898708c381986c576848311cce8b3f7",
+    "semantic_hash": ""
+  },
+  "src/systems/CrazySDK.ts": {
+    "mtime": 1796134860.3932557,
+    "seen": 1796135384.3964396,
+    "ast_hash": "49e9321a1da12235fd51299104732696",
+    "semantic_hash": ""
+  },
+  "src/systems/GameState.ts": {
+    "mtime": 1796134833.029254,
+    "seen": 1796135384.3964407,
+    "ast_hash": "e72b9bd6d1cfdca682c5e8bab500a659",
+    "semantic_hash": ""
+  },
+  "src/systems/Sound.ts": {
+    "mtime": 1796134860.3292556,
+    "seen": 1796135384.3964424,
+    "ast_hash": "2145522cdb8a1d6e76474dc11fa74d22",
+    "semantic_hash": ""
+  },
+  "src/ui/HUD.ts": {
+    "mtime": 1796134959.2332616,
+    "seen": 1796135384.3964436,
+    "ast_hash": "b391e080874ee9b86b8e32e1126da29d",
+    "semantic_hash": ""
+  },
+  "src/ui/Joystick.ts": {
+    "mtime": 1796134959.2692614,
+    "seen": 1796135384.396445,
+    "ast_hash": "50371d7a31315cb8d754061b512a5c8f",
+    "semantic_hash": ""
+  },
+  "tsconfig.json": {
+    "mtime": 1796134789.9337316,
+    "seen": 1796135384.3964462,
+    "ast_hash": "bf46a370f223e43f9a80e1e7f75ddfb3",
+    "semantic_hash": ""
+  },
+  "vite.config.ts": {
+    "mtime": 1796134789.9354858,
+    "seen": 1796135384.3964472,
+    "ast_hash": "b327c01df117ff356566c69273c81332",
+    "semantic_hash": ""
+  },
+  "CLAUDE.md": {
+    "mtime": 1796135382.3188636,
+    "seen": 1796135384.3964489,
+    "ast_hash": "a2462b42b32f14058735ad4b5f233d61",
+    "semantic_hash": ""
+  },
+  "README.md": {
+    "mtime": 1796135365.7292857,
+    "seen": 1796135384.39645,
+    "ast_hash": "d59862d69b1f471a432b3a023df5e841",
+    "semantic_hash": ""
+  },
+  "docs/DECISIONS.md": {
+    "mtime": 1796135365.912807,
+    "seen": 1796135384.396451,
+    "ast_hash": "4295a84462c6ca12590c9f82252e2ad3",
+    "semantic_hash": ""
+  },
+  "docs/ROADMAP.md": {
+    "mtime": 1796135365.9151058,
+    "seen": 1796135384.3964524,
+    "ast_hash": "810ac031ab8128b7712e97010bebfc2a",
+    "semantic_hash": ""
+  },
+  "docs/VISION.md": {
+    "mtime": 1796135365.909699,
+    "seen": 1796135384.3964534,
+    "ast_hash": "687e5a3aa1eb6d49ec5101cedfd0eb1f",
+    "semantic_hash": ""
+  },
+  "index.html": {
+    "mtime": 1796135109.3572705,
+    "seen": 1796135384.3964543,
+    "ast_hash": "56ec134e46fa357f58e8423b3f957e4c",
+    "semantic_hash": ""
+  },
+  "package-lock.json": {
+    "mtime": 1796134790.4012516,
+    "seen": 1796135384.396456,
+    "ast_hash": "72f080e98a2028da202804cc2e6879e9",
+    "semantic_hash": ""
+  }
+}

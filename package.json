@@ -1,0 +1,20 @@
+{
+  "name": "timber-tycoon",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Timber Tycoon: Exit & Expand - juego tycoon para navegador (CrazyGames)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "build:single": "npm run build && node scripts/single-file.mjs"
+  },
+  "dependencies": {
+    "phaser": "3.90.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0",
+    "vite": "^6.4.0"
+  }
+}

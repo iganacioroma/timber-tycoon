@@ -1,0 +1,183 @@
+/**
+ * ============================================================
+ *  BALANCE DEL JUEGO  (el único archivo que hay que tocar para
+ *  cambiar números: costos, tiempos, valores, metas)
+ * ============================================================
+ *
+ * Regla general: cada mejora tiene un costo base y un "crecimiento".
+ *   costo(nivel) = costoBase * crecimiento ^ nivel
+ * Ejemplo: costoBase 20, crecimiento 1.6 -> 20, 32, 51, 82, 131...
+ *
+ * Los territorios hacen todo más grande: árboles más duros (más HP),
+ * madera más cara y una meta de venta más alta.
+ */
+
+export const BALANCE = {
+  // ---------- Jugador ----------
+  player: {
+    speed: 230, // píxeles por segundo
+    carryCapacity: 6, // troncos que puede llevar a la vez
+    chopRange: 70, // distancia para talar automáticamente
+    pickupRange: 80, // distancia para levantar troncos del piso (efecto imán)
+  },
+
+  // ---------- Árboles ----------
+  tree: {
+    baseHp: 4, // golpes necesarios con hacha nivel 0 en el territorio 1
+    logsDropped: 2, // troncos que suelta al caer
+    respawnSeconds: 7, // segundos hasta que vuelve a crecer
+  },
+
+  // ---------- Economía base ----------
+  economy: {
+    plankBaseValue: 5, // oro que vale un tablón (antes de mejoras y multiplicador)
+    startingGold: 0,
+  },
+
+  // ---------- Las 4 mejoras ----------
+  upgrades: {
+    axe: {
+      name: 'Hacha',
+      icon: '🪓',
+      baseCost: 10,
+      growth: 1.55,
+      maxLevel: 15,
+      // efecto por nivel
+      baseDamage: 1,
+      damagePerLevel: 0.6, // daño = baseDamage + nivel * damagePerLevel
+      baseSwingSeconds: 0.5,
+      swingMultPerLevel: 0.93, // cada nivel golpea un 7% más rápido
+      minSwingSeconds: 0.18,
+    },
+    harvester: {
+      name: 'Taladora',
+      icon: '🚜',
+      baseCost: 40, // nivel 1 = la comprás por primera vez
+      growth: 1.6,
+      maxLevel: 15,
+      baseIntervalSeconds: 4.5, // segundos entre troncos automáticos (nivel 1)
+      intervalMultPerLevel: 0.86,
+      minIntervalSeconds: 0.5,
+    },
+    saw: {
+      name: 'Sierra',
+      icon: '⚙️',
+      baseCost: 25,
+      growth: 1.6,
+      maxLevel: 15,
+      baseProcessSeconds: 1.6, // segundos por tronco
+      processMultPerLevel: 0.88,
+      minProcessSeconds: 0.25,
+      valueBonusPerLevel: 0.2, // +20% valor del tablón por nivel
+    },
+    truck: {
+      name: 'Camión',
+      icon: '🚚',
+      baseCost: 20,
+      growth: 1.55,
+      maxLevel: 15,
+      baseCapacity: 6, // tablones por viaje
+      capacityPerLevel: 3,
+      baseTripSeconds: 7, // ida y vuelta
+      tripMultPerLevel: 0.92,
+      minTripSeconds: 2.5,
+      idleDepartSeconds: 8, // si tiene carga y nadie le trae nada, sale solo
+    },
+  },
+
+  // ---------- Vender empresa / mudarse ----------
+  prestige: {
+    baseGoal: 1200, // oro ganado en el territorio 1 para poder vender
+    goalGrowth: 3.2, // cada territorio pide x3.2 más
+    multiplierPerSale: 0.5, // +0.5x permanente por cada venta
+    treeHpGrowth: 1.7, // árboles x1.7 más duros por territorio
+    plankValueGrowth: 2.4, // madera x2.4 más cara por territorio
+    worldWidthBase: 1700,
+    worldWidthPerTerritory: 250,
+    worldWidthMax: 2700,
+    worldHeight: 1000,
+    treesBase: 14,
+    treesPerTerritory: 4,
+    treesMax: 34,
+  },
+
+  // ---------- Guardado ----------
+  save: {
+    key: 'timber-tycoon-save-v1',
+    autosaveSeconds: 5,
+  },
+} as const;
+
+/** Territorios: nombre y colores del pasto / follaje. Se repiten en ciclo. */
+export const TERRITORIES = [
+  { name: 'Bosque Verde', grass: 0x6fbf4a, grassDark: 0x5aa83b, leaf: 0x2f8f3a, leafLight: 0x46b04c },
+  { name: 'Valle Otoñal', grass: 0xa9b84a, grassDark: 0x94a23c, leaf: 0xd9772b, leafLight: 0xf0a040 },
+  { name: 'Pinar Nevado', grass: 0xe6eef2, grassDark: 0xcfdbe2, leaf: 0x2c6e5a, leafLight: 0x3f8c72 },
+  { name: 'Selva Roja', grass: 0x4e9a5a, grassDark: 0x3f8449, leaf: 0xb8333f, leafLight: 0xd9505a },
+  { name: 'Cañón Dorado', grass: 0xd9b46a, grassDark: 0xc49d55, leaf: 0x7a9b2c, leafLight: 0x98ba3c },
+] as const;
+
+// ---------- Fórmulas (usan los números de arriba) ----------
+
+export type UpgradeId = 'axe' | 'harvester' | 'saw' | 'truck';
+export const UPGRADE_IDS: UpgradeId[] = ['axe', 'harvester', 'saw', 'truck'];
+
+export function upgradeCost(id: UpgradeId, level: number): number {
+  const u = BALANCE.upgrades[id];
+  return Math.ceil(u.baseCost * Math.pow(u.growth, level));
+}
+
+export function axeDamage(level: number) {
+  const a = BALANCE.upgrades.axe;
+  return a.baseDamage + level * a.damagePerLevel;
+}
+export function axeSwingSeconds(level: number) {
+  const a = BALANCE.upgrades.axe;
+  return Math.max(a.minSwingSeconds, a.baseSwingSeconds * Math.pow(a.swingMultPerLevel, level));
+}
+/** Taladora: nivel 0 = no comprada (devuelve Infinity). */
+export function harvesterInterval(level: number) {
+  if (level <= 0) return Infinity;
+  const h = BALANCE.upgrades.harvester;
+  return Math.max(h.minIntervalSeconds, h.baseIntervalSeconds * Math.pow(h.intervalMultPerLevel, level - 1));
+}
+export function sawProcessSeconds(level: number) {
+  const s = BALANCE.upgrades.saw;
+  return Math.max(s.minProcessSeconds, s.baseProcessSeconds * Math.pow(s.processMultPerLevel, level));
+}
+export function sawValueMult(level: number) {
+  return 1 + level * BALANCE.upgrades.saw.valueBonusPerLevel;
+}
+export function truckCapacity(level: number) {
+  const t = BALANCE.upgrades.truck;
+  return t.baseCapacity + level * t.capacityPerLevel;
+}
+export function truckTripSeconds(level: number) {
+  const t = BALANCE.upgrades.truck;
+  return Math.max(t.minTripSeconds, t.baseTripSeconds * Math.pow(t.tripMultPerLevel, level));
+}
+
+export function territoryInfo(index: number) {
+  return TERRITORIES[index % TERRITORIES.length];
+}
+export function treeHp(territory: number) {
+  return BALANCE.tree.baseHp * Math.pow(BALANCE.prestige.treeHpGrowth, territory);
+}
+/** Valor de UN tablón vendido, sin el multiplicador permanente. */
+export function plankValue(territory: number, sawLevel: number) {
+  return BALANCE.economy.plankBaseValue * Math.pow(BALANCE.prestige.plankValueGrowth, territory) * sawValueMult(sawLevel);
+}
+export function saleGoal(territory: number) {
+  return Math.round(BALANCE.prestige.baseGoal * Math.pow(BALANCE.prestige.goalGrowth, territory));
+}
+export function worldSize(territory: number) {
+  const p = BALANCE.prestige;
+  return {
+    width: Math.min(p.worldWidthMax, p.worldWidthBase + territory * p.worldWidthPerTerritory),
+    height: p.worldHeight,
+  };
+}
+export function treeCount(territory: number) {
+  const p = BALANCE.prestige;
+  return Math.min(p.treesMax, p.treesBase + territory * p.treesPerTerritory);
+}

@@ -1,0 +1,117 @@
+/**
+ * Puente con el SDK de CrazyGames (v3).
+ *
+ * - Si el juego corre dentro de CrazyGames, usa el SDK real.
+ * - Si corre en otro lado (local, GitHub Pages) o el SDK no carga,
+ *   todas las funciones no hacen nada y el juego sigue normal.
+ *
+ * Docs: https://docs.crazygames.com/sdk/
+ */
+import { Sound } from './Sound';
+
+interface CGAdCallbacks {
+  adStarted?: () => void;
+  adFinished?: () => void;
+  adError?: (e: unknown) => void;
+}
+interface CGSdk {
+  init(): Promise<void>;
+  environment: 'local' | 'crazygames' | 'disabled';
+  game: {
+    gameplayStart(): void;
+    gameplayStop(): void;
+    loadingStart(): void;
+    loadingStop(): void;
+    happytime(): void;
+  };
+  ad: { requestAd(type: 'midgame' | 'rewarded', cb: CGAdCallbacks): void };
+}
+
+const SDK_URL = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
+
+class CrazySDKImpl {
+  private sdk: CGSdk | null = null;
+  private playing = false;
+
+  /** Carga el script del SDK con un timeout corto, para no trabar el arranque. */
+  async init(): Promise<void> {
+    try {
+      await Promise.race([
+        new Promise<void>((resolve, reject) => {
+          const s = document.createElement('script');
+          s.src = SDK_URL;
+          s.async = true;
+          s.onload = () => resolve();
+          s.onerror = () => reject(new Error('sdk load error'));
+          document.head.appendChild(s);
+        }),
+        new Promise<void>((_, reject) => setTimeout(() => reject(new Error('sdk timeout')), 3000)),
+      ]);
+      const sdk = (window as unknown as { CrazyGames?: { SDK: CGSdk } }).CrazyGames?.SDK;
+      if (!sdk) return;
+      await sdk.init();
+      if (sdk.environment === 'disabled') return; // fuera de CrazyGames
+      this.sdk = sdk;
+    } catch {
+      this.sdk = null; // sin SDK: el juego funciona igual
+    }
+  }
+
+  get active() {
+    return this.sdk !== null;
+  }
+
+  loadingStart() {
+    this.sdk?.game.loadingStart();
+  }
+  loadingStop() {
+    this.sdk?.game.loadingStop();
+  }
+
+  /** Avisar que el jugador está jugando (CrazyGames lo exige). */
+  gameplayStart() {
+    if (this.playing) return;
+    this.playing = true;
+    this.sdk?.game.gameplayStart();
+  }
+  /** Avisar pausa: menús, modales, pestaña oculta. */
+  gameplayStop() {
+    if (!this.playing) return;
+    this.playing = false;
+    this.sdk?.game.gameplayStop();
+  }
+
+  /** Momento feliz (ej: vender la empresa). CrazyGames lo usa para celebraciones. */
+  happytime() {
+    this.sdk?.game.happytime();
+  }
+
+  /** Anuncio entre partidas. Siempre llama a `done`, haya anuncio o no. */
+  midgameAd(done: () => void) {
+    if (!this.sdk) return done();
+    this.requestAd('midgame', () => done(), () => done());
+  }
+
+  /** Anuncio con recompensa (preparado para el futuro). `onReward` sólo si lo vio entero. */
+  rewardedAd(onReward: () => void, onFail: () => void = () => {}) {
+    if (!this.sdk) return onFail();
+    this.requestAd('rewarded', onReward, onFail);
+  }
+
+  private requestAd(type: 'midgame' | 'rewarded', ok: () => void, fail: () => void) {
+    const wasPlaying = this.playing;
+    this.gameplayStop();
+    const finish = (cb: () => void) => {
+      Sound.setAdMuted(false);
+      if (wasPlaying) this.gameplayStart();
+      cb();
+    };
+    this.sdk!.ad.requestAd(type, {
+      adStarted: () => Sound.setAdMuted(true),
+      adFinished: () => finish(ok),
+      adError: () => finish(fail),
+    });
+  }
+}
+
+export const CrazySDK = new CrazySDKImpl();
