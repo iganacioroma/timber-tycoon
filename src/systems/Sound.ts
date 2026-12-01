@@ -7,7 +7,8 @@ import { GameState } from './GameState';
 class SoundImpl {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
-  private adMuted = false; // silencio temporal mientras se ve un anuncio
+  private adMuted = false;
+  private platformMuted = false; // silencio pedido por CrazyGames (SDK)
   private lastPlay: Record<string, number> = {};
 
   /** El navegador sólo deja crear audio después de un toque/tecla del jugador. */
@@ -34,12 +35,16 @@ class SoundImpl {
     GameState.save();
     this.applyVolume();
   }
+  setPlatformMuted(m: boolean) {
+    this.platformMuted = m;
+    this.applyVolume();
+  }
   setAdMuted(m: boolean) {
     this.adMuted = m;
     this.applyVolume();
   }
   private applyVolume() {
-    if (this.master) this.master.gain.value = this.muted || this.adMuted ? 0 : 0.35;
+    if (this.master) this.master.gain.value = this.muted || this.adMuted || this.platformMuted ? 0 : 0.35;
   }
 
   /** Evita que el mismo sonido suene 20 veces en el mismo instante. */

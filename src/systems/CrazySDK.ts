@@ -24,6 +24,13 @@ interface CGSdk {
     loadingStart(): void;
     loadingStop(): void;
     happytime(): void;
+    settings?: { muteAudio?: boolean };
+    addSettingsChangeListener?(cb: (s: { muteAudio?: boolean }) => void): void;
+  };
+  data?: {
+    getItem(key: string): string | null;
+    setItem(key: string, value: string): void;
+    removeItem(key: string): void;
   };
   ad: { requestAd(type: 'midgame' | 'rewarded', cb: CGAdCallbacks): void };
 }
@@ -57,6 +64,9 @@ class CrazySDKImpl {
       await sdk.init();
       if (sdk.environment === 'disabled') return; // fuera de CrazyGames
       this.sdk = sdk;
+      // Respetar el botón de silencio de CrazyGames
+      Sound.setPlatformMuted(!!sdk.game.settings?.muteAudio);
+      sdk.game.addSettingsChangeListener?.((s) => Sound.setPlatformMuted(!!s.muteAudio));
     } catch {
       this.sdk = null; // sin SDK: el juego funciona igual
     }
@@ -64,6 +74,26 @@ class CrazySDKImpl {
 
   get active() {
     return this.sdk !== null;
+  }
+
+  /**
+   * Guardado: en CrazyGames usa el módulo de datos del SDK (se guarda en su nube
+   * y sigue al usuario); en la web usa localStorage.
+   */
+  getItem(key: string): string | null {
+    try {
+      return this.sdk?.data ? this.sdk.data.getItem(key) : localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  }
+  setItem(key: string, value: string) {
+    try {
+      if (this.sdk?.data) this.sdk.data.setItem(key, value);
+      else localStorage.setItem(key, value);
+    } catch {
+      /* sin guardado disponible */
+    }
   }
 
   loadingStart() {

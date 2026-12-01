@@ -5,6 +5,7 @@
  * "Permanente" = se conserva para siempre (multiplicador, ventas, territorio).
  */
 import { BALANCE, UpgradeId, saleGoal, upgradeCost } from '../config/balance';
+import { CrazySDK } from './CrazySDK';
 
 export interface SaveData {
   version: 1;
@@ -52,7 +53,7 @@ class GameStateImpl {
 
   load() {
     try {
-      const raw = localStorage.getItem(BALANCE.save.key);
+      const raw = CrazySDK.getItem(BALANCE.save.key);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<SaveData>;
         const base = freshSave();
@@ -66,7 +67,7 @@ class GameStateImpl {
 
   save() {
     try {
-      localStorage.setItem(BALANCE.save.key, JSON.stringify(this.data));
+      CrazySDK.setItem(BALANCE.save.key, JSON.stringify(this.data));
     } catch {
       /* sin guardado disponible */
     }

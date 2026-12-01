@@ -13,9 +13,9 @@ import { fmt } from './systems/GameState';
 import { tr } from './i18n';
 
 async function start() {
+  await CrazySDK.init(); // primero el SDK: en CrazyGames el guardado vive ahí
   GameState.load();
   Sound.setMuted(GameState.data.muted);
-  await CrazySDK.init();
   CrazySDK.loadingStart();
 
   // El HUD va primero: el juego agrega sus etiquetas adentro del HUD.
