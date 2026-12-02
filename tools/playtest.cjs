@@ -38,6 +38,24 @@ const URL = process.env.URL || 'http://localhost:4173/';
       maxedAt: {}, incomeByMin: [], helpersByZone: {}, stuckSteps: 0, chainStarved: 0,
     };
     let lastPos = g.player.pos.clone(), stillT = 0;
+    // ---- instrumentos: de dónde sale la plata y quién produce ----
+    const income = { camiones: 0, barco: 0, pedidos: 0 };
+    const deposits = { jugador: 0, ayudantes: 0, taladoras: 0 };
+    const depositsV = { jugador: 0, ayudantes: 0, taladoras: 0 };
+    const cutsByZone = {}; const cutsBy = { jugador: 0, ayudantes: 0, taladoras: 0 };
+    const counts = { muebles: 0, papel: 0, viajesBarco: 0, viajesCamion: 0, bannerCount: 0 };
+    let actor = 'jugador';
+    const wrapGold = (name, key) => { const f = g[name].bind(g); g[name] = (dt) => { const b = GS.data.lifetimeGold; f(dt); income[key] += GS.data.lifetimeGold - b; }; };
+    wrapGold('updateTrucks', 'camiones'); wrapGold('updateOrder', 'pedidos');
+    { const f = g.updateChain.bind(g); g.updateChain = (dt) => { const b = GS.data.lifetimeGold; f(dt); const d = GS.data.lifetimeGold - b; income.barco += d; if (d > 0) counts.viajesBarco++; }; }
+    const wrapActor = (name, who) => { const f = g[name].bind(g); g[name] = (...a) => { const prev = actor; actor = who; try { return f(...a); } finally { actor = prev; } }; };
+    wrapActor('updatePlayer', 'jugador'); wrapActor('updateHelper', 'ayudantes'); wrapActor('updateMachine', 'taladoras');
+    { const f = g.depositAt.bind(g); g.depositAt = (ring, v) => { deposits[actor]++; depositsV[actor] += v; return f(ring, v); }; }
+    { const f = g.fellTree.bind(g); g.fellTree = (t, from, col) => { cutsBy[actor]++; cutsByZone[t.zone] = (cutsByZone[t.zone] || 0) + 1; return f(t, from, col); }; }
+    { const f = g.spawnProduct.bind(g); g.spawnProduct = (mesh, x, v) => { if (x === 8) counts.muebles++; else counts.papel++; return f(mesh, x, v); }; }
+    { const f = g.dispatch.bind(g); g.dispatch = (t) => { if (t.state === 'load' && t.load > 0) counts.viajesCamion++; return f(t); }; }
+    const act = { caminando: 0, quieto: 0 };
+    const territoryTimes = [];
     function steer(x, z) {
       const p = g.player.pos;
       const south = (zz) => zz > 7.5;
@@ -79,6 +97,7 @@ const URL = process.env.URL || 'http://localhost:4173/';
     }
     function botStep() {
       const p = g.player;
+      if (J.x || J.y) act.caminando++; else act.quieto++;
       // estancado?
       if (p.pos.distanceTo(lastPos) < 0.001 && (J.x || J.y)) stillT += DT; else stillT = 0;
       lastPos.copy(p.pos);
@@ -158,6 +177,8 @@ const URL = process.env.URL || 'http://localhost:4173/';
     }
     // reparto de ayudantes por zona (foto final)
     for (const h of g.helpers) { const z = h.tree ? h.tree.zone : -1; m.helpersByZone[z] = (m.helpersByZone[z] || 0) + 1; }
+    m.income = income; m.deposits = deposits; m.depositsV = depositsV; m.cutsBy = cutsBy; m.cutsByZone = cutsByZone; m.counts = counts; m.act = act;
+    m.perks = GS.data.perks; m.finalLevels = GS.data.levels; m.zonesFinal = GS.data.zones;
     return { m, ev: ev.slice(0, 30), final: { time: g.time, data: GS.data }, realMs: performance.now() - tStart };
   }, MIN);
   await browser.close();
@@ -207,6 +228,21 @@ const URL = process.env.URL || 'http://localhost:4173/';
   const maxed = Object.entries(m.maxedAt).sort((a, b) => a[1] - b[1]);
   out.push(maxed.length ? maxed.map(([id, t]) => `- ${id} al máximo a los ${mmss(t)}`).join('\n') : '- Nada llegó al máximo');
   for (const [id, t] of maxed) if (t < MIN * 60 * 0.4) issues.push(`📈 "${id}" llega al máximo muy rápido (${mmss(t)}): pierde gracia.`);
+  out.push('');
+  out.push('## De dónde sale la plata');
+  const tot = Object.values(m.income).reduce((a, b) => a + b, 0) || 1;
+  for (const [k, v] of Object.entries(m.income)) out.push(`- ${k}: ${Math.round((v / tot) * 100)}%`);
+  out.push('');
+  out.push('## Quién produce (troncos entregados / valor)');
+  const dt = Object.values(m.depositsV).reduce((a, b) => a + b, 0) || 1;
+  for (const [k, v] of Object.entries(m.deposits)) out.push(`- ${k}: ${v} troncos, ${Math.round((m.depositsV[k] / dt) * 100)}% del valor`);
+  out.push(`- Árboles talados por: ${JSON.stringify(m.cutsBy)}`);
+  out.push(`- Árboles talados por zona (0 = inicial): ${JSON.stringify(m.cutsByZone)}`);
+  out.push('');
+  out.push('## Uso de funcionalidades');
+  out.push(`- Muebles: ${m.counts.muebles}, rollos de papel: ${m.counts.papel}, viajes de barco: ${m.counts.viajesBarco}, viajes de camión: ${m.counts.viajesCamion}`);
+  out.push(`- Jugador caminando ${Math.round((m.act.caminando / (m.act.caminando + m.act.quieto)) * 100)}% del tiempo`);
+  out.push(`- Mejoras permanentes al final: ${JSON.stringify(m.perks)}`);
   out.push('');
   out.push('## Errores');
   out.push(errors.length ? errors.slice(0, 10).map((e) => '- ' + e).join('\n') : '- Ninguno en consola');
