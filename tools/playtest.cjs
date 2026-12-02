@@ -47,11 +47,11 @@ const URL = process.env.URL || 'http://localhost:4173/';
     let actor = 'jugador';
     const wrapGold = (name, key) => { const f = g[name].bind(g); g[name] = (dt) => { const b = GS.data.lifetimeGold; f(dt); income[key] += GS.data.lifetimeGold - b; }; };
     wrapGold('updateTrucks', 'camiones'); wrapGold('updateOrder', 'pedidos');
-    const extra = { gigantes: 0, tormentas: 0, misiones: 0, estrellasMisiones: 0, rachaMax: 0, troncosTormentaJuntados: 0, pedidosPorTipo: {} };
+    const extra = { viajesPlata: 0, gigantes: 0, tormentas: 0, misiones: 0, estrellasMisiones: 0, rachaMax: 0, troncosTormentaJuntados: 0, pedidosPorTipo: {} };
     GS.onMission((mm) => { extra.misiones++; extra.estrellasMisiones += mm.stars; });
     { const f = g.onBossDown.bind(g); g.onBossDown = (t) => { extra.gigantes++; log(0, 'gigante talado'); return f(t); }; }
     { const f = g.acceptOrder.bind(g); g.acceptOrder = (i) => { const o = g.orderOffers[i]; if (o) extra.pedidosPorTipo[o.size] = (extra.pedidosPorTipo[o.size] || 0) + 1; return f(i); }; }
-    { const f = g.updateChain.bind(g); g.updateChain = (dt) => { const b = GS.data.lifetimeGold; f(dt); const d = GS.data.lifetimeGold - b; income.barco += d; if (d > 0) counts.viajesBarco++; }; }
+    { const f = g.addCash.bind(g); g.addCash = (id, v, src) => { if (src === 'barco') counts.viajesBarco++; return f(id, v, src); }; }
     const wrapActor = (name, who) => { const f = g[name].bind(g); g[name] = (...a) => { const prev = actor; actor = who; try { return f(...a); } finally { actor = prev; } }; };
     wrapActor('updatePlayer', 'jugador'); wrapActor('updateHelper', 'ayudantes'); wrapActor('updateMachine', 'taladoras');
     { const f = g.depositAt.bind(g); g.depositAt = (ring, v) => { deposits[actor]++; depositsV[actor] += v; return f(ring, v); }; }
@@ -124,6 +124,9 @@ const URL = process.env.URL || 'http://localhost:4173/';
         let bi = 0, bv = -1; g.orderOffers.forEach((o, i) => { const v = sc(o); if (v > bv) { bv = v; bi = i; } });
         g.acceptOrder(bi);
       }
+      // juntar la plata de las pilas cuando hay bastante (o cuando falta para comprar)
+      const pile = g.piles.filter((q) => q.amount > 0).sort((a, b) => b.amount - a.amount)[0];
+      if (pile && (pile.amount > Math.max(15, GS.data.gold * 0.5) || (pickPurchase() === null && pile.amount > 5))) { steer(pile.x, pile.z); extra.viajesPlata++; return; }
       const cap = g.playerCap();
       const ring = g.nearestRing(p.pos).ring.mesh.position;
       if (p.carry >= cap) { steer(ring.x, ring.z); return; }
@@ -192,7 +195,8 @@ const URL = process.env.URL || 'http://localhost:4173/';
     // reparto de ayudantes por zona (foto final)
     for (const h of g.helpers) { const z = h.tree ? h.tree.zone : -1; m.helpersByZone[z] = (m.helpersByZone[z] || 0) + 1; }
     m.income = income; m.deposits = deposits; m.depositsV = depositsV; m.cutsBy = cutsBy; m.cutsByZone = cutsByZone; m.counts = counts; m.act = act;
-    m.extra = extra; m.missionsList = GS.missions; m.starsTotal = GS.data.starsTotal;
+    m.extra = extra; m.cashLeft = g.cashWaiting;
+    for (const k of Object.keys(income)) income[k] = g.incomeBy[k] || 0; m.missionsList = GS.missions; m.starsTotal = GS.data.starsTotal;
     m.perks = GS.data.perks; m.finalLevels = GS.data.levels; m.zonesFinal = GS.data.zones;
     return { m, ev: ev.slice(0, 30), final: { time: g.time, data: GS.data }, realMs: performance.now() - tStart };
   }, MIN);
@@ -242,7 +246,7 @@ const URL = process.env.URL || 'http://localhost:4173/';
   out.push('## Contenido que se termina');
   const maxed = Object.entries(m.maxedAt).sort((a, b) => a[1] - b[1]);
   out.push(maxed.length ? maxed.map(([id, t]) => `- ${id} al máximo a los ${mmss(t)}`).join('\n') : '- Nada llegó al máximo');
-  for (const [id, t] of maxed) if (t < MIN * 60 * 0.4) issues.push(`📈 "${id}" llega al máximo muy rápido (${mmss(t)}): pierde gracia.`);
+  for (const [id, t] of maxed) if (id !== 'cart' && t < MIN * 60 * 0.4) issues.push(`📈 "${id}" llega al máximo muy rápido (${mmss(t)}): pierde gracia.`);
   out.push('');
   out.push('## De dónde sale la plata');
   const tot = Object.values(m.income).reduce((a, b) => a + b, 0) || 1;
@@ -262,6 +266,7 @@ const URL = process.env.URL || 'http://localhost:4173/';
   out.push('## Contenido nuevo');
   const x = m.extra;
   out.push(`- Pedidos elegidos por tipo: ${JSON.stringify(x.pedidosPorTipo)}`);
+  out.push(`- Plata juntada a mano: el bot pasó ${Math.round(x.viajesPlata * 0.05)} s yendo a las pilas · quedó sin juntar al final: ${Math.round(m.cashLeft)}`);
   out.push(`- Árboles gigantes talados: ${x.gigantes} · tormentas: ${x.tormentas}`);
   out.push(`- Racha más larga del jugador: ${x.rachaMax} árboles seguidos`);
   out.push(`- Misiones del día cumplidas: ${x.misiones} (+${x.estrellasMisiones}⭐) · ${m.missionsList.map((q) => `${q.id} ${q.prog}/${q.target}`).join(', ')}`);

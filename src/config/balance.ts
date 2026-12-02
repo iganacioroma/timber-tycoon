@@ -186,19 +186,19 @@ export const BALANCE = {
     cart: {
       name: 'Cuatriciclo',
       icon: '🛻',
-      baseCost: 60,
-      growth: 1.7,
-      maxLevel: 15,
-      firstSpeedBonus: 0.2, // al comprarlo: +20% de velocidad
-      speedPerLevel: 0.05, // y +5% por cada nivel
-      carryPerLevel: 2, // +2 troncos por nivel
+      baseCost: 120, // compra única
+      growth: 1,
+      maxLevel: 1,
+      firstSpeedBonus: 0.35, // +35% de velocidad
+      speedPerLevel: 0,
+      carryPerLevel: 6, // +6 troncos
     },
   },
 
   // ---------- Vender empresa / mudarse ----------
   prestige: {
-    baseGoal: 12000, // oro ganado en el territorio 1 para poder vender (con zonas el juego es más largo)
-    goalGrowth: 3.8, // cada territorio pide x3.8 más
+    baseGoal: 15000, // oro ganado en el territorio 1 para poder vender (con zonas el juego es más largo)
+    goalGrowth: 4.3, // cada territorio pide x4.3 más
     costGrowth: 2.4, // las mejoras cuestan x2.4 más por territorio (como sube la madera)
     multiplierPerSale: 0.5, // +0.5x permanente por cada venta
     treeHpGrowth: 1.7, // árboles x1.7 más duros por territorio
@@ -234,7 +234,7 @@ export const BALANCE = {
     minPlanks: 6,
     // Pedidos de tablones (se juntan en el ACOPIO). size = fracción de lo que entra en el acopio.
     smallPlanks: { size: 0.55, bonus: 1.5, baseSeconds: 25, secondsPerItem: 1.6 },
-    bigPlanks: { size: 1.0, bonus: 2.1, baseSeconds: 14, secondsPerItem: 0.9 },
+    bigPlanks: { size: 1.0, bonus: 2.4, baseSeconds: 8, secondsPerItem: 0.7 }, // paga mucho pero el tiempo es justo
     rushPlanks: { size: 0.35, bonus: 1.9, baseSeconds: 10, secondsPerItem: 1.0 }, // urgente: poco pero rápido
     // Pedidos de productos (se desvían de la cinta del muelle al camión del pedido)
     furniture: { base: 3, perLevel: 0.6, bonus: 1.8, baseSeconds: 25, secondsPerItem: 7 },

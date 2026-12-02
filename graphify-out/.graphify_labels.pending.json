@@ -1,5 +1,5 @@
 {
-  "0": "Game.ts",
+  "0": "balance.ts",
   "1": "models.ts",
   "2": "Game",
   "3": "package.json",
@@ -16,10 +16,8 @@
   "14": "deploy.yml",
   "15": "vite-env.d.ts",
   "16": "playtest.cjs",
-  "17": ".applyUpgrades",
+  "17": "Game.ts",
   "18": "HUD",
   "19": "HUD.ts",
-  "20": "CrazySDK.ts",
-  "21": ".constructor",
-  "22": "fmt"
+  "20": "missionsFor"
 }

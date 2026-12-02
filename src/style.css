@@ -296,3 +296,4 @@ html, body {
 @media (max-width: 600px) {
   .banner { white-space: normal; width: max-content; max-width: 92vw; }
 }
+.wlabel.cash { background: linear-gradient(#ffe14d, #f2a72e); color: #3b2405; text-shadow: none; animation: blink 0.9s infinite; }

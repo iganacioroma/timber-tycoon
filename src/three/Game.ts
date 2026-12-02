@@ -194,6 +194,16 @@ interface ActiveOrder extends OrderOffer {
   got: number;
   sum: number;
 }
+/** Pila de plata de las ventas: hay que ir a juntarla. */
+interface CashPile {
+  id: 'yard' | 'dock';
+  x: number;
+  z: number;
+  amount: number;
+  n: number; // monedas dibujadas
+  group: THREE.Group;
+  label: HTMLDivElement;
+}
 /** Camión especial que viene a buscar el pedido. */
 interface OrderTruck {
   group: THREE.Group;
@@ -367,6 +377,8 @@ function chainTier(level: number) {
 }
 const ORDER_LANE_Z = 1.35; // carril del camión de pedidos (entre los camiones de los lugares 1 y 3)
 const ORDER_PARK_X = 21;
+// dónde se apila la plata de las ventas (al costado de los camiones y al lado del muelle)
+const CASH_SPOTS = { yard: [16.5, 6.9], dock: [18.2, 10.4] } as const;
 
 export class Game {
   readonly renderer: THREE.WebGLRenderer;
@@ -427,6 +439,9 @@ export class Game {
   private flash = 0;
   private rain: THREE.LineSegments | null = null;
   private zonesBuilt = -1;
+  private piles: CashPile[] = [];
+  /** Plata generada por fuente (para el bot crítico). */
+  incomeBy: Record<string, number> = { camiones: 0, barco: 0, pedidos: 0 };
   private hvPro = false;
   // Árbol dorado
   private goldenCd: number = BALANCE.golden.everySeconds * 0.5;
@@ -714,6 +729,13 @@ export class Game {
     this.millLabel = this.label('wlabel');
     this.yardLabel = this.label('wlabel');
     this.zoneLabel = this.label('wlabel zone');
+    this.piles = (['yard', 'dock'] as const).map((id) => {
+      const [x, z] = CASH_SPOTS[id];
+      const group = new THREE.Group();
+      group.position.set(x, 0, z);
+      this.world.add(group);
+      return { id, x, z, amount: 0, n: 0, group, label: this.label('wlabel cash') };
+    });
     this.orderLabel = this.label('wlabel order');
     this.streakLabel = this.label('wlabel streak');
     this.bossLabel = this.label('wlabel boss');
@@ -1519,7 +1541,7 @@ export class Game {
           sh.n = 0;
           sh.loadV = 0;
           this.syncShipCargo();
-          GameState.addGold(value);
+          this.addCash('dock', value, 'barco');
           GameState.track('ship');
           Sound.coin();
           this.floatText(`${tr().shipSold} +${fmt(value)} 🪙`, new THREE.Vector3(sh.parkX, 3, LAYOUT.shipZ + 3.5));
@@ -1543,6 +1565,51 @@ export class Game {
     }
     this.applyUpgrades();
   }
+  // ---------- Plata para juntar ----------
+  /** Una venta deja la plata apilada en el piso (no llega sola al bolsillo). */
+  private addCash(id: 'yard' | 'dock', amount: number, src: string) {
+    const p = this.piles.find((q) => q.id === id)!;
+    p.amount += amount;
+    this.incomeBy[src] = (this.incomeBy[src] ?? 0) + amount;
+    this.syncPile(p);
+  }
+  private syncPile(p: CashPile) {
+    const unit = plankValue(GameState.data.territory, 0) * GameState.saleMult * 6;
+    const n = p.amount <= 0 ? 0 : Math.min(40, 2 + Math.floor(Math.log2(1 + p.amount / unit) * 4));
+    if (n === p.n) return;
+    const g = p.group;
+    while (g.children.length < n) {
+      const i = g.children.length;
+      // 4 columnas de monedas; las últimas son fajos de billetes
+      const col = i % 4;
+      const h = Math.floor(i / 4);
+      const cx = (col % 2) * 0.5 - 0.25;
+      const cz = Math.floor(col / 2) * 0.5 - 0.25;
+      const m = i >= 24 ? M.box(0.42, 0.12, 0.24, 0x5fae4a, cx, (h - 6) * 0.13 + 0.8, cz) : M.cyl(0.2, 0.1, 0xf2c230, cx, h * 0.11, cz, 10);
+      g.add(m);
+    }
+    while (g.children.length > n) g.remove(g.children[g.children.length - 1]);
+    p.n = n;
+  }
+  /** El jugador pasa cerca de una pila: se la lleva. */
+  private collectCash() {
+    for (const p of this.piles) {
+      if (p.amount <= 0 || Math.hypot(this.player.pos.x - p.x, this.player.pos.z - p.z) > 1.3) continue;
+      const v = p.amount;
+      p.amount = 0;
+      this.syncPile(p);
+      GameState.addGold(v);
+      Sound.coin();
+      this.floatText(`+${fmt(v)} 🪙`, new THREE.Vector3(p.x, 2, p.z));
+      this.dust(new THREE.Vector3(p.x, 0.8, p.z), 0xffe14d, 10);
+      if (GameState.data.tutorialStep === 3) this.setTutorial(4);
+    }
+  }
+  /** Plata esperando en las pilas. */
+  get cashWaiting() {
+    return this.piles.reduce((a, p) => a + p.amount, 0);
+  }
+
   /** Madera talada a mano: x2 (+ mejora permanente "Artesano"). */
   private handMadeMult() {
     return BALANCE.player.handMadeMult + GameState.data.perks.handMade * BALANCE.perkFx.handMade;
@@ -1635,7 +1702,7 @@ export class Game {
     const at = new THREE.Vector3(ORDER_PARK_X, 3, ORDER_LANE_Z);
     if (ok) {
       const value = o.sum * pv * o.bonus;
-      GameState.addGold(value);
+      this.addCash('yard', value, 'pedidos');
       GameState.track('orders');
       Sound.fanfare();
       Sound.coin();
@@ -1646,7 +1713,7 @@ export class Game {
       // los productos que ya se cargaron se pagan igual (sin bonus)
       if (o.sum > 0) {
         const value = o.sum * pv;
-        GameState.addGold(value);
+        this.addCash('yard', value, 'pedidos');
         this.floatText(`+${fmt(value)} 🪙`, at);
       }
       Bridge.hud?.banner(tr().orderFail);
@@ -2117,6 +2184,7 @@ export class Game {
       p.m.group.rotation.y = Math.atan2(dir.x, dir.z);
     }
     this.collide(p.pos);
+    this.collectCash();
 
     const cap = this.playerCap();
     // la racha se corta si dejás de talar un rato
@@ -2883,10 +2951,9 @@ export class Game {
           t.load = 0;
           t.loadV = 0;
           this.syncCargo(t);
-          GameState.addGold(value);
+          this.addCash('yard', value, 'camiones');
           Sound.coin();
           this.floatText(`+${fmt(value)} 🪙`, new THREE.Vector3(t.parkX, 2.5, t.z));
-          if (GameState.data.tutorialStep === 3) this.setTutorial(4);
         }
       }
     }
@@ -2976,7 +3043,7 @@ export class Game {
       const lvl = GameState.data.levels[id];
       // la cadena aparece de a un edificio: mueblería -> puerto -> papelera
       const L0 = GameState.data.levels;
-      const shown = id === 'port' ? L0.furniture > 0 : id === 'paper' ? L0.port > 0 : true;
+      const shown = id === 'port' ? L0.furniture > 0 : id === 'paper' ? L0.port > 0 : id === 'cart' ? L0.cart === 0 : true;
       pd.pad.mesh.visible = shown;
       if (!shown) continue;
       const u = BALANCE.upgrades[id];
@@ -3118,7 +3185,13 @@ export class Game {
       }
       if (!target && this.player.carry === 0) target = this.nearestTree(p, Infinity)?.pos ?? null;
     } else if (step === 2) target = this.nearestRing(p).ring.mesh.position;
-    else if (step === 3) target = this.trucks[0] ? new THREE.Vector3(this.trucks[0].parkX, 0, this.trucks[0].z) : null;
+    else if (step === 3) {
+      const pile = this.piles.find((q) => q.amount > 0);
+      if (pile) {
+        hint = L.hintCash;
+        target = new THREE.Vector3(pile.x, 0, pile.z);
+      } else target = this.trucks[0] ? new THREE.Vector3(this.trucks[0].parkX, 0, this.trucks[0].z) : null;
+    }
     else if (step === 4) {
       const can = this.pads.filter((pd) => pd.id !== 'send' && pd.id !== 'zone' && pd.pad.mesh.visible && GameState.canBuy(pd.id as UpgradeId));
       if (!can.length) hint = L.hintSave;
@@ -3134,7 +3207,11 @@ export class Game {
       // después del tutorial: avisar el cuello de botella
       const gold = this.trees.find((t) => t.golden > 0 && t.alive);
       const o = this.order;
-      if (gold) {
+      const bigPile = this.piles.filter((q) => q.amount > Math.max(20, d.gold)).sort((a, b) => b.amount - a.amount)[0];
+      if (bigPile) {
+        hint = L.hintCash;
+        target = new THREE.Vector3(bigPile.x, 0, bigPile.z);
+      } else if (gold) {
         hint = L.golden;
         target = gold.pos;
       } else if (this.boss && this.boss.alive) {
@@ -3202,6 +3279,13 @@ export class Game {
     for (const t of this.trucks) if (t.state === 'load') place(t.label, t.parkX, 2.4, t.z);
     if (this.orderTruck && this.order) place(this.orderLabel, this.orderTruck.x, 2.8, ORDER_LANE_Z);
     else this.orderLabel.style.display = 'none';
+    for (const pl of this.piles) {
+      pl.label.style.display = pl.amount > 0 ? '' : 'none';
+      if (pl.amount > 0) {
+        pl.label.textContent = `💰 ${fmt(pl.amount)}`;
+        place(pl.label, pl.x, 1.4 + pl.n * 0.03, pl.z);
+      }
+    }
     // racha del jugador
     if (this.streakN >= 2) {
       this.streakLabel.style.display = '';

@@ -37,3 +37,6 @@
 | 2026-12-02 | 13 mejoras permanentes en 3 ramas que se abren con ⭐ ganadas (0, 8, 20, 40) | Mejora 3: a los 60 min estaban todas al máximo. |
 | 2026-12-02 | Techos más altos (hacha/sierra/camión 25, acopio 30, taladora 20, cadena 20) y saltos visuales | Mejora 4: sierra láser, doble acoplado, grúa puente, cosechadoras pro, motosierra de oro/láser. |
 | 2026-12-02 | Árbol gigante (1 por territorio), tormenta, 3 misiones diarias y ropa para el equipo | Mejora 5: contenido nuevo. La ropa es sólo estética. |
+| 2026-12-02 | La plata de las ventas se apila al costado (camiones/pedidos y muelle) y el jugador la junta para comprar | Ignacio: que el jugador influya; ya no llega sola. |
+| 2026-12-02 | Cuatriciclo = compra única (+35% velocidad, +6 de carga) | Ignacio: subirle niveles no tenía sentido. |
+| 2026-12-02 | Pedido grande paga x2.4 pero con tiempo justo; meta 15K y x4.3 por territorio | El bot ganaba siempre con el grande y el ritmo se había acelerado. |
