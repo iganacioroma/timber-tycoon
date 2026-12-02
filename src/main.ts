@@ -44,7 +44,8 @@ async function start() {
             CrazySDK.midgameAd(() => {
               GameState.sellCompany();
               Bridge.game?.rebuild();
-              resume();
+              // después de vender: gastar las estrellas
+              hud.perksModal(() => Bridge.game?.refreshUpgrades(), resume);
             });
           },
         },
@@ -65,6 +66,10 @@ async function start() {
         },
         { label: tr().cancel, cls: 'primary', onClick: resume },
       ]);
+    },
+    perks() {
+      pause();
+      hud.perksModal(() => Bridge.game?.refreshUpgrades(), resume);
     },
     rewarded() {
       // Sólo aparece en la versión de CrazyGames y cuando el jugador lo pide.

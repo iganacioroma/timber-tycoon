@@ -69,6 +69,8 @@ export const BALANCE = {
       baseIntervalSeconds: 4.5, // segundos que tarda en cortar un árbol (nivel 1)
       intervalMultPerLevel: 0.86,
       minIntervalSeconds: 0.7,
+      levelsPerMachine: 4, // cada 4 niveles suma otra máquina (nivel 1, 5, 9, 13)
+      maxMachines: 4,
       baseLoad: 9, // troncos que lleva (nivel 1)
       loadPerLevel: 3,
       speed: 170, // px/s (nivel 1)
@@ -80,8 +82,8 @@ export const BALANCE = {
     saw: {
       name: 'Sierra',
       icon: '⚙️',
-      baseCost: 25,
-      growth: 1.6,
+      baseCost: 20,
+      growth: 1.5,
       maxLevel: 15,
       baseProcessSeconds: 1.6, // segundos por tronco
       processMultPerLevel: 0.88,
@@ -96,7 +98,7 @@ export const BALANCE = {
       icon: '👷',
       baseCost: 25,
       growth: 1.9,
-      maxLevel: 6, // nivel = cantidad de ayudantes
+      maxLevel: 10, // nivel = cantidad de ayudantes
       speed: 150, // px/s (el jugador va a 230)
       swingSeconds: 0.7,
       damageFactor: 0.6, // pegan 60% de lo que pega tu herramienta actual
@@ -115,7 +117,7 @@ export const BALANCE = {
     furniture: {
       name: 'Mueblería',
       icon: '🪑',
-      baseCost: 2500, // nivel 1 = la construís
+      baseCost: 1500, // nivel 1 = la construís
       growth: 1.75,
       maxLevel: 10,
       planksPerItem: 3, // tablones que usa para un mueble
@@ -128,7 +130,7 @@ export const BALANCE = {
     port: {
       name: 'Puerto',
       icon: '🚢',
-      baseCost: 5000,
+      baseCost: 3000,
       growth: 1.75,
       maxLevel: 10,
       baseShipCapacity: 10, // productos por viaje
@@ -143,7 +145,7 @@ export const BALANCE = {
     paper: {
       name: 'Papelera',
       icon: '📜',
-      baseCost: 9000,
+      baseCost: 5000,
       growth: 1.75,
       maxLevel: 10,
       logsPerRoll: 4, // aserrín de N troncos aserrados = 1 rollo de papel
@@ -173,7 +175,8 @@ export const BALANCE = {
   // ---------- Vender empresa / mudarse ----------
   prestige: {
     baseGoal: 12000, // oro ganado en el territorio 1 para poder vender (con zonas el juego es más largo)
-    goalGrowth: 3.2, // cada territorio pide x3.2 más
+    goalGrowth: 3.8, // cada territorio pide x3.8 más
+    costGrowth: 2.4, // las mejoras cuestan x2.4 más por territorio (como sube la madera)
     multiplierPerSale: 0.5, // +0.5x permanente por cada venta
     treeHpGrowth: 1.7, // árboles x1.7 más duros por territorio
     plankValueGrowth: 2.4, // madera x2.4 más cara por territorio
@@ -199,6 +202,51 @@ export const BALANCE = {
     { id: 'sequoia', icon: '🌲', cost: 40000, hpMult: 4.5, valueMult: 6, trees: 10 },
   ],
   zoneStageLevels: 4, // cada zona desbloqueada suma como 4 niveles para la etapa de la empresa
+
+  // ---------- Pedidos (se juntan tablones en el ACOPIO y pagan con bonus) ----------
+  orders: {
+    firstDelaySeconds: 40, // después del tutorial
+    cooldownSeconds: 60, // entre un pedido y el siguiente
+    minPlanks: 6,
+    sizeMin: 0.8, // el pedido pide entre 80% y 115% de lo que entra en el acopio
+    sizeMax: 1.15, // (si pide más de lo que entra, hay que agrandar el acopio a tiempo)
+    baseSeconds: 30, // tiempo para cumplirlo = base + por tablón
+    secondsPerPlank: 1.2,
+    bonus: 1.8, // paga x1.8 lo que valen esos tablones
+  },
+
+  // ---------- Árbol dorado (aparece de a ratos) ----------
+  golden: {
+    everySeconds: 80,
+    lastsSeconds: 35,
+    valueMult: 5, // sus troncos valen x5
+  },
+
+  // ---------- Estrellas y mejoras permanentes (al vender la empresa) ----------
+  stars: {
+    base: 3, // estrellas por vender
+    perTerritory: 2, // + por cada territorio avanzado
+    perExtraGoal: 1, // + 1 por cada meta extra que superaste (máx 5)
+    maxExtra: 5,
+  },
+  perks: [
+    { id: 'capital', icon: '💰', max: 5, baseCost: 1, costStep: 1 }, // empezás con oro
+    { id: 'sharp', icon: '🪓', max: 5, baseCost: 1, costStep: 1 }, // +15% daño
+    { id: 'boots', icon: '👟', max: 5, baseCost: 1, costStep: 1 }, // +8% velocidad
+    { id: 'contracts', icon: '🤝', max: 10, baseCost: 2, costStep: 1 }, // +10% a todas las ventas
+    { id: 'crew', icon: '👷', max: 3, baseCost: 2, costStep: 2 }, // empezás con ayudantes
+    { id: 'machine', icon: '🚜', max: 1, baseCost: 3, costStep: 0 }, // empezás con taladora
+    { id: 'vip', icon: '📋', max: 4, baseCost: 2, costStep: 1 }, // pedidos pagan +0.5x
+    { id: 'luck', icon: '✨', max: 3, baseCost: 2, costStep: 2 }, // más árboles dorados
+  ],
+  perkFx: {
+    capitalGold: 150, // oro inicial por nivel (x crecimiento de la madera por territorio)
+    sharpDamage: 0.15,
+    bootsSpeed: 0.08,
+    contractsValue: 0.1,
+    vipBonus: 0.25,
+    luckFaster: 0.3, // árbol dorado 30% más seguido por nivel
+  },
 
   // ---------- Cuadros de compra ----------
   pads: {
@@ -252,9 +300,10 @@ export function zeroLevels(): Record<UpgradeId, number> {
   return { axe: 0, helpers: 0, harvester: 0, saw: 0, storage: 0, truck: 0, furniture: 0, port: 0, paper: 0 };
 }
 
-export function upgradeCost(id: UpgradeId, level: number): number {
+/** Costo de una mejora. En territorios nuevos todo cuesta más (igual que sube el valor de la madera). */
+export function upgradeCost(id: UpgradeId, level: number, territory = 0): number {
   const u = BALANCE.upgrades[id];
-  return Math.ceil(u.baseCost * Math.pow(u.growth, level));
+  return Math.ceil(u.baseCost * Math.pow(u.growth, level) * Math.pow(BALANCE.prestige.costGrowth, territory));
 }
 
 export function axeDamage(level: number) {
@@ -294,6 +343,23 @@ export function harvesterInterval(level: number) {
   if (level <= 0) return Infinity;
   const h = BALANCE.upgrades.harvester;
   return Math.max(h.minIntervalSeconds, h.baseIntervalSeconds * Math.pow(h.intervalMultPerLevel, level - 1));
+}
+export function harvesterCount(level: number) {
+  const h = BALANCE.upgrades.harvester;
+  if (level <= 0) return 0;
+  return Math.min(h.maxMachines, 1 + Math.floor((level - 1) / h.levelsPerMachine));
+}
+export type PerkId = 'capital' | 'sharp' | 'boots' | 'contracts' | 'crew' | 'machine' | 'vip' | 'luck';
+export const PERK_IDS = BALANCE.perks.map((p) => p.id) as PerkId[];
+export function perkInfo(id: PerkId) {
+  return BALANCE.perks.find((p) => p.id === id)!;
+}
+export function perkCost(id: PerkId, level: number) {
+  const p = perkInfo(id);
+  return p.baseCost + level * p.costStep;
+}
+export function zeroPerks(): Record<PerkId, number> {
+  return { capital: 0, sharp: 0, boots: 0, contracts: 0, crew: 0, machine: 0, vip: 0, luck: 0 };
 }
 export function harvesterLoad(level: number) {
   const h = BALANCE.upgrades.harvester;

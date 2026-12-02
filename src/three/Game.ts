@@ -17,6 +17,7 @@ import {
   exportBonus,
   furnitureCraftSeconds,
   furnitureValueMult,
+  harvesterCount,
   harvesterLoad,
   harvesterSpeed,
   paperCraftSeconds,
@@ -133,6 +134,7 @@ interface TreeObj {
   shake: number;
   claimed: boolean;
   bar: HTMLDivElement;
+  golden: number; // segundos que le quedan de dorado (0 = normal)
   zone: number; // 0 = bosque inicial, 1.. = zonas nuevas
   hpMult: number;
 }
@@ -310,7 +312,7 @@ function effectText(id: UpgradeId, next: number): string {
     case 'helpers':
       return fx.helpers(next);
     case 'harvester':
-      return fx.harvester(harvesterInterval(next).toFixed(1), harvesterLoad(next));
+      return fx.harvester(harvesterCount(next), harvesterInterval(next).toFixed(1), harvesterLoad(next));
     case 'saw':
       return fx.saw(sawMouths(next), sawProcessSeconds(next).toFixed(2));
     case 'storage':
@@ -362,7 +364,12 @@ export class Game {
   private yardPlanks = new THREE.Group();
   private queuePile = new THREE.Group();
   private decor = new THREE.Group();
-  private hv: HarvesterBot | null = null;
+  private hvs: HarvesterBot[] = [];
+  // Pedidos
+  private order: { need: number; time: number; bonus: number } | null = null;
+  private orderCd: number = BALANCE.orders.firstDelaySeconds;
+  // Árbol dorado
+  private goldenCd: number = BALANCE.golden.everySeconds * 0.5;
   // Cadena de producción
   private chainGroup = new THREE.Group();
   private chainKey = '';
@@ -488,7 +495,10 @@ export class Game {
     this.millQ = [];
     this.storageV = [];
     this.incoming = 0;
-    this.hv = null;
+    this.hvs = [];
+    this.order = null;
+    this.orderCd = BALANCE.orders.firstDelaySeconds;
+    this.goldenCd = BALANCE.golden.everySeconds * 0.5;
     this.chainKey = '';
     this.plankOut = [];
     this.furnBuf = [];
@@ -693,6 +703,7 @@ export class Game {
       shake: 0,
       claimed: false,
       bar,
+      golden: 0,
       zone,
       hpMult,
     });
@@ -1047,14 +1058,15 @@ export class Game {
     // Cintas de las zonas + aros
     this.syncFeeders();
 
-    // Taladora (máquina que anda sola)
-    if (lv.harvester > 0 && !this.hv) {
+    // Taladoras (máquinas que andan solas; cada tantos niveles se suma otra)
+    while (this.hvs.length < harvesterCount(lv.harvester)) {
       const group = M.makeHarvester();
-      const pos = new THREE.Vector3(this.beltStartX + 0.6, 0, -1.7);
+      const pos = new THREE.Vector3(this.beltStartX + 0.6 - this.hvs.length * 1.2, 0, -1.7 - this.hvs.length * 0.8);
       group.position.copy(pos);
       this.world.add(group);
       this.pop(group);
-      this.hv = { group, pos, state: 'seek', tree: null, t: 0, load: [], dumpCd: 0, label: this.label('wlabel') };
+      if (!first && this.hvs.length > 0) Bridge.hud?.banner(`🚜 +1 ${upgradeName('harvester')}!`);
+      this.hvs.push({ group, pos, state: 'seek', tree: null, t: 0, load: [], dumpCd: 0, label: this.label('wlabel') });
     }
 
 
@@ -1257,7 +1269,7 @@ export class Game {
     if (lv.furniture > 0) {
       this.furnPullCd -= dt;
       const need = BU.furniture.planksPerItem * 2;
-      if (this.storage > 0 && this.furnBuf.length + this.plankOut.length < need && this.furnPullCd <= 0) {
+      if (this.storage > 0 && !this.orderHolds() && this.furnBuf.length + this.plankOut.length < need && this.furnPullCd <= 0) {
         this.furnPullCd = 0.12;
         const v = this.storageV.shift() ?? 1;
         this.syncYardPlanks();
@@ -1370,7 +1382,7 @@ export class Game {
         sh.group.visible = x < far - 1;
         if (k >= 1) {
           sh.state = 'dock';
-          const value = sh.loadV * plankValue(GameState.data.territory, lv.saw) * exportBonus(lv.port) * GameState.data.multiplier;
+          const value = sh.loadV * plankValue(GameState.data.territory, lv.saw) * exportBonus(lv.port) * GameState.saleMult;
           sh.n = 0;
           sh.loadV = 0;
           this.syncShipCargo();
@@ -1382,9 +1394,98 @@ export class Game {
     }
   }
 
+  // ---------- Mejoras permanentes ----------
+  private speedMult() {
+    return 1 + GameState.data.perks.boots * BALANCE.perkFx.bootsSpeed;
+  }
+  private dmgMult() {
+    return 1 + GameState.data.perks.sharp * BALANCE.perkFx.sharpDamage;
+  }
+  /** Se compró una mejora permanente: aplicar al mapa (ayudantes, taladora...). */
+  refreshUpgrades() {
+    this.applyUpgrades();
+  }
+
+  // ---------- Pedidos: se juntan tablones en el acopio ----------
+  /** Mientras hay pedido (y entra en el acopio), los tablones se guardan para el pedido. */
+  private orderHolds() {
+    return !!this.order && this.order.need <= storageCapacity(GameState.data.levels.storage);
+  }
+  private updateOrder(dt: number) {
+    const O = BALANCE.orders;
+    if (GameState.data.tutorialStep < 5) return;
+    const cap = storageCapacity(GameState.data.levels.storage);
+    if (!this.order) {
+      this.orderCd -= dt;
+      Bridge.hud?.setOrder(null);
+      if (this.orderCd > 0) return;
+      const need = Math.max(O.minPlanks, Math.round(cap * (O.sizeMin + Math.random() * (O.sizeMax - O.sizeMin))));
+      const bonus = O.bonus + GameState.data.perks.vip * BALANCE.perkFx.vipBonus;
+      this.order = { need, time: O.baseSeconds + need * O.secondsPerPlank, bonus };
+      Sound.horn();
+      Bridge.hud?.banner(tr().orderHint(this.order.need));
+    }
+    const o = this.order;
+    o.time -= dt;
+    Bridge.hud?.setOrder(tr().orderText(Math.min(this.storage, o.need), o.need, Math.ceil(Math.max(0, o.time)), o.bonus.toFixed(1)), this.storage / o.need);
+    if (this.storage >= o.need) {
+      let sum = 0;
+      for (let k = 0; k < o.need; k++) sum += this.storageV.shift() ?? 1;
+      this.syncYardPlanks();
+      const value = sum * plankValue(GameState.data.territory, GameState.data.levels.saw) * GameState.saleMult * o.bonus;
+      GameState.addGold(value);
+      Sound.fanfare();
+      Sound.coin();
+      const yx = LAYOUT.yardLeft + this.yard.w / 2;
+      for (let k = 0; k < 3; k++) this.dust(new THREE.Vector3(yx + (Math.random() - 0.5) * this.yard.w, 1, (Math.random() - 0.5) * this.yard.d), 0xffe14d, 10);
+      this.floatText(tr().orderDone(fmt(value)), new THREE.Vector3(yx, 3, 0));
+      this.order = null;
+      this.orderCd = O.cooldownSeconds;
+    } else if (o.time <= 0) {
+      Bridge.hud?.banner(tr().orderFail);
+      Sound.error();
+      this.order = null;
+      this.orderCd = O.cooldownSeconds;
+    }
+  }
+
+  // ---------- Árbol dorado ----------
+  private goldMat = new THREE.MeshLambertMaterial({ color: 0xffd24d, emissive: 0x7a5a00, flatShading: true });
+  private setGolden(t: TreeObj, on: boolean) {
+    t.golden = on ? BALANCE.golden.lastsSeconds : 0;
+    t.model.crown.traverse((c) => {
+      const m = c as THREE.Mesh;
+      if (!m.isMesh) return;
+      if (on) {
+        if (!m.userData.mat) m.userData.mat = m.material;
+        m.material = this.goldMat;
+      } else if (m.userData.mat) m.material = m.userData.mat as THREE.Material;
+    });
+  }
+  private updateGolden(dt: number) {
+    if (GameState.data.tutorialStep < 5) return;
+    const G = BALANCE.golden;
+    for (const t of this.trees) {
+      if (t.golden <= 0) continue;
+      t.golden -= dt;
+      if (Math.random() < dt * 5) this.dust(new THREE.Vector3(t.pos.x + (Math.random() - 0.5), 2 + Math.random() * 1.5, t.pos.z), 0xffe14d, 1);
+      if (t.golden <= 0) this.setGolden(t, false);
+    }
+    this.goldenCd -= dt;
+    if (this.goldenCd > 0) return;
+    this.goldenCd = G.everySeconds / (1 + GameState.data.perks.luck * BALANCE.perkFx.luckFaster);
+    const pool = this.trees.filter((t) => t.alive && t.growT >= 1 && this.treeOpen(t) && t.golden <= 0);
+    if (!pool.length) return;
+    // uno de los más cercanos al jugador, para que se vea
+    pool.sort((a, b) => dist2D(a.pos, this.player.pos) - dist2D(b.pos, this.player.pos));
+    const t = pool[Math.floor(Math.random() * Math.min(5, pool.length))];
+    this.setGolden(t, true);
+    Bridge.hud?.banner(tr().golden);
+  }
+
   /** La mueblería tiene prioridad sobre los camiones para llevarse tablones. */
   private furnHungry() {
-    if (GameState.data.levels.furniture <= 0 || this.exportItems.length >= 26) return false;
+    if (GameState.data.levels.furniture <= 0 || this.exportItems.length >= 26 || this.orderHolds()) return false;
     return this.furnBuf.length + this.plankOut.length < BALANCE.upgrades.furniture.planksPerItem * 2;
   }
 
@@ -1544,6 +1645,8 @@ export class Game {
     this.updateMill(dt);
     this.updateTrucks(dt);
     this.updateChain(dt);
+    this.updateOrder(dt);
+    this.updateGolden(dt);
     this.updatePads(dt);
     this.updateFx(dt);
     this.updateGuide();
@@ -1570,7 +1673,7 @@ export class Game {
       jy /= mag;
     }
     const dir = tmp.set(0, 0, 0).addScaledVector(SCREEN_RIGHT, jx).addScaledVector(SCREEN_DOWN, jy);
-    const speed = BALANCE.player.speed * PX;
+    const speed = BALANCE.player.speed * PX * this.speedMult();
     p.moving = dir.lengthSq() > 0.01;
     if (p.moving) {
       p.pos.addScaledVector(dir, speed * dt);
@@ -1584,7 +1687,7 @@ export class Game {
     const tree = this.nearestTree(p.pos, BALANCE.player.chopRange * PX + 0.5);
     if (tree && p.swingCd <= 0) {
       this.faceTo(p, tree.pos);
-      this.hitTree(tree, axeDamage(GameState.data.levels.axe), p);
+      this.hitTree(tree, axeDamage(GameState.data.levels.axe) * this.dmgMult(), p);
       p.swingCd = axeSwingSeconds(GameState.data.levels.axe);
     }
 
@@ -1732,7 +1835,7 @@ export class Game {
     const hb = BALANCE.upgrades.helpers;
     const axeLv = GameState.data.levels.axe;
     const cap = hb.carry + toolTier(axeLv) * BALANCE.player.carryPerToolTier;
-    const speed = hb.speed * PX;
+    const speed = hb.speed * PX * this.speedMult();
     const range = BALANCE.player.chopRange * PX + 0.3;
     let goal: THREE.Vector3 | null = null;
     h.swingCd -= dt;
@@ -1752,7 +1855,7 @@ export class Game {
         let bd = Infinity;
         for (const pass of [0, 1]) {
           for (const t of this.trees) {
-            if (!t.alive || t.claimed || t.growT < 1 || !this.treeOpen(t)) continue;
+            if (!t.alive || t.claimed || t.growT < 1 || !this.treeOpen(t) || t.golden > 0) continue; // el dorado es para el jugador
             if (pass === 0 && t.zone !== myZone) continue;
             const d = dist2D(t.pos, h.pos);
             if (d < bd) {
@@ -1796,7 +1899,7 @@ export class Game {
         if (h.swingCd <= 0) {
           const swing = hb.swingSeconds * (axeSwingSeconds(axeLv) / axeSwingSeconds(0));
           h.swingCd = swing;
-          const fell = this.hitTree(t, axeDamage(axeLv) * hb.damageFactor, h);
+          const fell = this.hitTree(t, axeDamage(axeLv) * hb.damageFactor * this.dmgMult(), h);
           if (fell) {
             t.claimed = false;
             h.collectAt.copy(t.pos);
@@ -1903,7 +2006,12 @@ export class Game {
     // cae para el lado contrario al que golpea
     t.model.group.userData.fallDir = Math.atan2(t.pos.x - from.x, t.pos.z - from.z);
     if (dist2D(t.pos, this.player.pos) < 12) Sound.treeFall();
-    const v = t.zone ? BALANCE.zones[t.zone - 1].valueMult : 1;
+    const v = (t.zone ? BALANCE.zones[t.zone - 1].valueMult : 1) * (t.golden > 0 ? BALANCE.golden.valueMult : 1);
+    if (t.golden > 0) {
+      this.setGolden(t, false);
+      this.dust(new THREE.Vector3(t.pos.x, 1.5, t.pos.z), 0xffe14d, 16);
+      Sound.fanfare();
+    }
     for (let i = 0; i < BALANCE.tree.logsDropped; i++) {
       if (collect) {
         collect.push(v);
@@ -2017,9 +2125,12 @@ export class Game {
 
   /** Taladora: va al mejor árbol abierto, lo corta, junta los troncos y los deja en el aro más cercano. */
   private updateHarvester(dt: number) {
+    for (const hv of this.hvs) this.updateMachine(hv, dt);
+  }
+
+  private updateMachine(hv: HarvesterBot, dt: number) {
     const lv = GameState.data.levels.harvester;
-    const hv = this.hv;
-    if (lv <= 0 || !hv) return;
+    if (lv <= 0) return;
     const cap = harvesterLoad(lv);
     const speed = harvesterSpeed(lv) * PX;
     let goal: THREE.Vector3 | null = null;
@@ -2032,7 +2143,7 @@ export class Game {
         let best: TreeObj | null = null;
         let bs = Infinity;
         for (const t of this.trees) {
-          if (!t.alive || t.claimed || t.growT < 1 || !this.treeOpen(t)) continue;
+          if (!t.alive || t.claimed || t.growT < 1 || !this.treeOpen(t) || t.golden > 0) continue;
           const sc = dist2D(t.pos, hv.pos) - t.zone * 10; // prefiere la madera más cara
           if (sc < bs) {
             bs = sc;
@@ -2249,7 +2360,8 @@ export class Game {
 
     // Cuellos de botella
     this.warnStorage = this.storage >= cap;
-    this.warnSaw = this.millQueue >= BALANCE.upgrades.saw.queueWarning;
+    // si el acopio está lleno, el problema es el acopio, no la sierra
+    this.warnSaw = this.millQueue >= BALANCE.upgrades.saw.queueWarning && !this.warnStorage;
     this.millLabel.textContent = this.warnSaw ? `${tr().sawBusy} · 🪵${this.millQueue}` : this.millQueue > 0 ? `🪵 ${this.millQueue}` : '';
     this.millLabel.classList.toggle('warn', this.warnSaw);
     this.millLabel.style.display = this.millLabel.textContent ? '' : 'none';
@@ -2265,7 +2377,7 @@ export class Game {
       if (t.state === 'load') {
         t.loadCd -= dt;
         let loaded = false;
-        if (t.load < cap && this.storage > 0 && !this.furnHungry() && t.loadCd <= 0) {
+        if (t.load < cap && this.storage > 0 && !this.orderHolds() && !this.furnHungry() && t.loadCd <= 0) {
           t.load++;
           t.loadV += this.storageV.shift() ?? 1;
           t.loadCd = LAYOUT.loadSeconds;
@@ -2300,7 +2412,7 @@ export class Game {
           t.state = 'load';
           t.group.position.x = t.parkX;
           t.group.visible = true;
-          const value = t.loadV * plankValue(GameState.data.territory, GameState.data.levels.saw) * GameState.data.multiplier;
+          const value = t.loadV * plankValue(GameState.data.territory, GameState.data.levels.saw) * GameState.saleMult;
           t.load = 0;
           t.loadV = 0;
           this.syncCargo(t);
@@ -2551,7 +2663,14 @@ export class Game {
       }
     } else {
       // después del tutorial: avisar el cuello de botella
-      if (this.warnStorage) hint = L.hintStorageFull;
+      const gold = this.trees.find((t) => t.golden > 0 && t.alive);
+      if (gold) {
+        hint = L.golden;
+        target = gold.pos;
+      } else if (this.order) {
+        hint = this.order.need > storageCapacity(d.levels.storage) ? L.orderTooBig : L.orderHint(this.order.need);
+        target = new THREE.Vector3(LAYOUT.yardLeft + this.yard.w / 2, 0, 0);
+      } else if (this.warnStorage) hint = L.hintStorageFull;
       else if (this.warnSaw) hint = L.hintSawBusy;
       else {
         const padAt = (id: string) => {
@@ -2619,8 +2738,7 @@ export class Game {
       sh.label.textContent = `🚢 ${sh.n}/${shipCapacity(GameState.data.levels.port)}`;
       if (sh.state === 'dock') place(sh.label, sh.parkX, 3, LAYOUT.shipZ + 3.5);
     }
-    const hv = this.hv;
-    if (hv) {
+    for (const hv of this.hvs) {
       hv.label.style.display = hv.load.length ? '' : 'none';
       hv.label.textContent = `🚜 ${hv.load.length}/${harvesterLoad(GameState.data.levels.harvester)}`;
       place(hv.label, hv.pos.x, 2.6, hv.pos.z);

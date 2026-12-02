@@ -134,7 +134,7 @@ html, body {
   .territory { font-size: 11px; }
   .territory .mult { font-size: 13px; }
   .icon { width: 36px; height: 36px; font-size: 17px; }
-  .hint { top: 96px; font-size: 13px; }
+  .hint { top: 170px; font-size: 13px; white-space: normal; width: max-content; max-width: 92vw; text-align: center; }
   .card .fx { display: none; }
   .card .ic { font-size: 22px; }
   .card .nm { font-size: 12px; }
@@ -206,3 +206,37 @@ html, body {
 .adBtn.show { display: block; }
 @media (max-width: 600px) { .adBtn { font-size: 12px; padding: 4px 9px; } }
 .icon.lang { font-size: 14px; font-weight: 900; }
+
+/* ===== Estrellas, pedidos y mejoras permanentes ===== */
+.stars {
+  display: none; margin-top: 4px; background: rgba(30, 20, 8, 0.75); color: #ffe14d; font-weight: 900;
+  font-size: 15px; padding: 4px 12px; border-radius: 10px; border: 2px solid #ffe14d !important;
+}
+.stars.show { display: inline-block; }
+.stars.glow { animation: pulse 0.9s infinite; }
+.order {
+  display: none; position: relative; margin-top: 6px; max-width: 260px; overflow: hidden;
+  background: rgba(30, 20, 8, 0.8); border: 2px solid #ffb84d; border-radius: 10px;
+  padding: 4px 10px; font-size: 13px; font-weight: 800;
+}
+.order.show { display: block; }
+.order span { position: relative; z-index: 1; }
+.order i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(255, 184, 77, 0.45); transition: width 0.3s; }
+.modal h2 .have { float: right; color: #c48a00; }
+.perks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; max-height: 52vh; overflow-y: auto; }
+.perk { display: flex; align-items: center; gap: 8px; background: #f3ead9; border-radius: 10px; padding: 6px 8px; }
+.perk.maxed { opacity: 0.6; }
+.perk .pi { font-size: 26px; }
+.perk .pt { flex: 1; font-size: 13px; line-height: 1.2; }
+.perk .pt small { color: #6b5a44; }
+.perk .lv { color: #c48a00; font-weight: 800; }
+.perk .pbuy {
+  background: linear-gradient(#ffd24d, #f2a72e); color: #3a2400; font-weight: 900; border-radius: 8px;
+  padding: 6px 8px; min-width: 52px; box-shadow: 0 3px 0 #a86f12;
+}
+.perk .pbuy:disabled { background: #d8cfbf; color: #8a7d68; box-shadow: none; cursor: default; }
+@media (max-width: 600px) {
+  .perks { grid-template-columns: 1fr; }
+  .order { font-size: 11px; max-width: 200px; }
+}
+.modal .box:has(.perks) { max-width: 620px; }

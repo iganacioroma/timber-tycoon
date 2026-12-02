@@ -9,7 +9,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "build:single": "npm run build && node scripts/single-file.mjs",
-    "build:crazygames": "tsc --noEmit && vite build --mode crazygames --outDir dist-crazygames && cd dist-crazygames && rm -f ../timber-tycoon-crazygames.zip && zip -qr ../timber-tycoon-crazygames.zip ."
+    "build:crazygames": "tsc --noEmit && vite build --mode crazygames --outDir dist-crazygames && cd dist-crazygames && rm -f ../timber-tycoon-crazygames.zip && zip -qr ../timber-tycoon-crazygames.zip .",
+    "playtest": "node tools/playtest.cjs"
   },
   "devDependencies": {
     "@types/three": "^0.170.0",

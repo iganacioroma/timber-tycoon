@@ -26,3 +26,9 @@
 | 2026-12-02 | Cadena de producción en una zona de fábricas abajo del predio: Mueblería (tablones → muebles), Puerto con barco (exporta), Papelera (aserrín del aserradero → papel) | Paso 2 del plan de Ignacio. Se construyen en orden (Mueblería → Puerto → Papelera) y crecen con los niveles. La Mueblería tiene prioridad sobre los camiones para tomar tablones. |
 | 2026-12-02 | Los ayudantes se reparten por zona (empezando por la madera más cara) | Ignacio: "los trabajadores no van a los mapas de los costados". |
 | 2026-12-02 | La Taladora pasa a ser una máquina que anda sola: va al mejor árbol abierto, lo corta y deja los troncos en el aro más cercano | Ignacio: "comprar taladora no tiene mucho sentido". Antes tiraba un tronco a la cinta cada tantos segundos. |
+| 2026-12-02 | Pedidos: piden 80–115% de lo que entra en el Acopio, pagan x1.8 y mientras duran los tablones se guardan para el pedido | Ignacio: el Acopio había perdido sentido. Ahora agrandarlo permite cumplir pedidos más grandes. |
+| 2026-12-02 | La Mueblería trae el muelle y un barco de regalo (Puerto nivel 1) | Ignacio: sin barco la madera se iba a la mueblería y no se juntaba plata. |
+| 2026-12-02 | Taladora: cada 4 niveles suma otra máquina (hasta 4) | Ignacio: las mejoras sólo alargaban la cinta. |
+| 2026-12-02 | Estrellas ⭐ al vender + 8 mejoras permanentes; las mejoras cuestan x2.4 por territorio y la meta crece x3.8 | Paso 3. El bot crítico mostró que sin esto los territorios 2+ se pasaban en 2–3 minutos. |
+| 2026-12-02 | Árbol dorado cada ~80 s (madera x5, sólo para el jugador) | Momento de sorpresa para que el jugador se mueva por el mapa. |
+| 2026-12-02 | Bot crítico `npm run playtest` (tools/playtest.cjs) | Juega solo 40 min simulados y escribe un informe de ritmo, cuellos de botella y errores. |

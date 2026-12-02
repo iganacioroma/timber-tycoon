@@ -4,7 +4,7 @@
  * "Local" = se reinicia al vender la empresa (oro, mejoras, progreso).
  * "Permanente" = se conserva para siempre (multiplicador, ventas, territorio).
  */
-import { BALANCE, UpgradeId, ZONE_COUNT, saleGoal, upgradeCost, zeroLevels, zoneCost } from '../config/balance';
+import { BALANCE, PerkId, UpgradeId, ZONE_COUNT, perkCost, perkInfo, saleGoal, upgradeCost, zeroLevels, zeroPerks, zoneCost } from '../config/balance';
 import { CrazySDK } from './CrazySDK';
 
 export interface SaveData {
@@ -19,6 +19,9 @@ export interface SaveData {
   multiplier: number;
   sales: number;
   lifetimeGold: number;
+  stars: number; // estrellas sin gastar
+  starsTotal: number;
+  perks: Record<PerkId, number>; // mejoras permanentes
   tutorialStep: number; // 0..5 (5 = terminado)
   muted: boolean;
 }
@@ -34,6 +37,9 @@ function freshSave(): SaveData {
     multiplier: 1,
     sales: 0,
     lifetimeGold: 0,
+    stars: 0,
+    starsTotal: 0,
+    perks: zeroPerks(),
     tutorialStep: 0,
     muted: false,
   };
@@ -59,7 +65,12 @@ class GameStateImpl {
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<SaveData>;
         const base = freshSave();
-        this.data = { ...base, ...parsed, levels: { ...base.levels, ...(parsed.levels ?? {}) } } as SaveData;
+        this.data = {
+          ...base,
+          ...parsed,
+          levels: { ...base.levels, ...(parsed.levels ?? {}) },
+          perks: { ...base.perks, ...(parsed.perks ?? {}) },
+        } as SaveData;
       }
     } catch {
       // localStorage bloqueado (modo incógnito, iframe, etc.): jugamos sin guardar.
@@ -101,7 +112,7 @@ class GameStateImpl {
 
   // ---------- Mejoras ----------
   costOf(id: UpgradeId) {
-    return upgradeCost(id, this.data.levels[id]);
+    return upgradeCost(id, this.data.levels[id], this.data.territory);
   }
   isMaxed(id: UpgradeId) {
     return this.data.levels[id] >= BALANCE.upgrades[id].maxLevel;
@@ -127,6 +138,8 @@ class GameStateImpl {
   levelUp(id: UpgradeId) {
     if (this.isMaxed(id)) return;
     this.data.levels[id] += 1;
+    // la Mueblería viene con un muelle y un barco de regalo (si no, no hay cómo vender los muebles)
+    if (id === 'furniture' && this.data.levels.port === 0) this.data.levels.port = 1;
     this.save();
     this.emit();
   }
@@ -142,6 +155,42 @@ class GameStateImpl {
     this.data.zones += 1;
     this.save();
     this.emit();
+  }
+
+  // ---------- Mejoras permanentes (estrellas) ----------
+  /** Multiplicador de TODAS las ventas (permanente x contratos). */
+  get saleMult() {
+    return this.data.multiplier * (1 + this.data.perks.contracts * BALANCE.perkFx.contractsValue);
+  }
+  perkCost(id: PerkId) {
+    return perkCost(id, this.data.perks[id]);
+  }
+  perkMaxed(id: PerkId) {
+    return this.data.perks[id] >= perkInfo(id).max;
+  }
+  canBuyPerk(id: PerkId) {
+    return !this.perkMaxed(id) && this.data.stars >= this.perkCost(id);
+  }
+  buyPerk(id: PerkId): boolean {
+    if (!this.canBuyPerk(id)) return false;
+    this.data.stars -= this.perkCost(id);
+    this.data.perks[id] += 1;
+    this.applyStartPerks();
+    this.save();
+    this.emit();
+    return true;
+  }
+  /** Estrellas que da vender ahora. */
+  get starsForSale() {
+    const s = BALANCE.stars;
+    const extra = Math.max(0, Math.min(s.maxExtra, Math.floor(this.data.earnedThisTerritory / this.goal) - 1));
+    return s.base + this.data.territory * s.perTerritory + extra * s.perExtraGoal;
+  }
+  /** Ayudantes y taladora "de arranque" (nunca bajan lo que ya tenés). */
+  private applyStartPerks() {
+    const d = this.data;
+    d.levels.helpers = Math.max(d.levels.helpers, Math.min(BALANCE.upgrades.helpers.maxLevel, d.perks.crew));
+    if (d.perks.machine > 0) d.levels.harvester = Math.max(d.levels.harvester, 1);
   }
 
   // ---------- Vender empresa ----------
@@ -160,12 +209,17 @@ class GameStateImpl {
     if (!this.canSell) return;
     const d = this.data;
     d.sales += 1;
+    const stars = this.starsForSale;
+    d.stars += stars;
+    d.starsTotal += stars;
     d.multiplier = Math.round((d.multiplier + BALANCE.prestige.multiplierPerSale) * 100) / 100;
     d.territory += 1;
     d.gold = BALANCE.economy.startingGold;
     d.earnedThisTerritory = 0;
     d.levels = zeroLevels();
     d.zones = 0;
+    d.gold += d.perks.capital * BALANCE.perkFx.capitalGold * Math.pow(BALANCE.prestige.plankValueGrowth, d.territory);
+    this.applyStartPerks();
     this.save();
     this.emit();
   }
