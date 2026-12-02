@@ -494,3 +494,101 @@ export class PadMesh {
     this.tex.needsUpdate = true;
   }
 }
+
+// ---------- Cadena de producción ----------
+/** Mueblería: taller que crece (galpón → fábrica de muebles). Entrada atrás (-Z), salida adelante (+Z). */
+export function makeFurnitureShop(tier: number) {
+  const g = new THREE.Group();
+  const w = 3.4 + tier * 0.6;
+  const h = 1.6 + tier * 0.35;
+  const wall = [0, 0xd9a066, 0xe8d6b8, 0xf1ece2][tier];
+  const roof = [0, 0x8c3b2e, 0x6b4a8c, 0x2c6fb7][tier];
+  g.add(box(w, h, 3, wall));
+  const r1 = box(w + 0.3, 0.14, 1.75, roof, 0, h + 0.35, -0.78);
+  r1.rotation.x = 0.42;
+  const r2 = box(w + 0.3, 0.14, 1.75, roof, 0, h + 0.35, 0.78);
+  r2.rotation.x = -0.42;
+  g.add(r1, r2);
+  g.add(box(1.2, 1.1, 0.05, 0x3d2a17, 0, 0, 1.51)); // puerta de salida
+  g.add(box(1.2, 1.1, 0.05, 0x3d2a17, 0, 0, -1.51)); // puerta de entrada
+  // cartel con una silla
+  const sign = new THREE.Group();
+  sign.add(box(0.5, 0.06, 0.5, 0xb07a45, 0, 0.5, 0), box(0.06, 0.5, 0.5, 0xb07a45, -0.22, 0.56, 0));
+  for (const [x, z] of [[-0.2, -0.2], [0.2, -0.2], [-0.2, 0.2], [0.2, 0.2]]) sign.add(box(0.06, 0.5, 0.06, 0x7a5232, x, 0, z));
+  sign.position.set(w / 2 - 0.6, h + 0.6, 0.9);
+  g.add(sign);
+  if (tier >= 2) g.add(cyl(0.22, 1.8, C.steel, -w / 2 + 0.5, h, -0.6));
+  if (tier >= 3) {
+    g.add(box(1.6, 1.2, 2.4, wall, w / 2 + 0.8, 0, 0));
+    g.add(box(1.7, 0.12, 2.5, roof, w / 2 + 0.8, 1.2, 0));
+  }
+  return shadowAll(g) as THREE.Group;
+}
+/** Papelera: galpón alto con chimenea y rollos de papel. */
+export function makePaperMill(tier: number) {
+  const g = new THREE.Group();
+  const w = 3.2 + tier * 0.5;
+  const h = 2.0 + tier * 0.4;
+  g.add(box(w, h, 3, 0xe9e4da));
+  g.add(box(w + 0.2, 0.3, 3.2, 0x37b37e, 0, h, 0));
+  g.add(cyl(0.3, 2.2 + tier * 0.5, 0xb9c2c9, w / 2 - 0.6, h, -0.8));
+  g.add(box(1.0, 1.1, 0.05, C.dark, 0, 0, 1.51));
+  for (let i = 0; i < tier + 1; i++) {
+    const roll = cyl(0.3, 0.7, 0xfafafa, -w / 2 - 0.5, 0, -1 + i * 0.7, 12);
+    roll.rotation.z = Math.PI / 2;
+    roll.position.y = 0.3;
+    g.add(roll);
+  }
+  if (tier >= 2) g.add(cyl(0.9, 1.4, 0xcfd6dc, -w / 2 + 0.9, h, 0.4, 12)); // tanque
+  return shadowAll(g) as THREE.Group;
+}
+/** Muelle de madera sobre el agua. */
+export function makeDock(tier: number) {
+  const g = new THREE.Group();
+  const L = 5 + tier;
+  g.add(box(L, 0.2, 4.2, 0xa0703f, L / 2, 0.15, 0));
+  for (let x = 0.3; x < L; x += 1.2) for (const z of [-1.9, 1.9]) g.add(cyl(0.12, 0.6, 0x6b4325, x, -0.2, z, 6));
+  if (tier >= 2) {
+    // grúa del puerto
+    g.add(box(0.4, 4, 0.4, C.yellow, L - 0.8, 0.35, -1.6));
+    g.add(box(3.2, 0.3, 0.3, C.yellow, L + 0.4, 4.2, -1.6));
+  }
+  return shadowAll(g) as THREE.Group;
+}
+/** Barco de carga (de lanchón a buque portacontenedores). Proa hacia +X. */
+export function makeShip(tier: number) {
+  const g = new THREE.Group();
+  const L = [5, 6.5, 8.5][tier - 1] ?? 5;
+  const hull = [0xd9443a, 0x2f7dd1, 0x2b3a55][tier - 1] ?? 0xd9443a;
+  g.add(box(L, 0.9, 2.4, hull, 0, -0.3, 0));
+  const bow = new THREE.Mesh(new THREE.ConeGeometry(1.2, 1.4, 4), mat(hull));
+  bow.rotation.z = -Math.PI / 2;
+  bow.rotation.x = Math.PI / 4;
+  bow.scale.set(1, 1, 0.55);
+  bow.position.set(L / 2 + 0.6, 0.15, 0);
+  g.add(bow);
+  g.add(box(L, 0.1, 2.4, 0xf5f0e0, 0, 0.6, 0));
+  g.add(box(1.2, 1.3, 1.8, 0xffffff, -L / 2 + 0.8, 0.6, 0));
+  g.add(box(1.3, 0.12, 1.9, hull, -L / 2 + 0.8, 1.9, 0));
+  g.add(cyl(0.18, 0.8, C.dark, -L / 2 + 0.6, 1.9, 0));
+  const cargo = new THREE.Group();
+  cargo.position.set(-L / 2 + 1.8, 0.7, 0);
+  g.add(cargo);
+  return { group: shadowAll(g) as THREE.Group, cargo, length: L };
+}
+/** Mueble empaquetado (caja de madera con una silla arriba). */
+export function makeFurnitureItem() {
+  const g = new THREE.Group();
+  g.add(box(0.5, 0.36, 0.5, 0xb07a45));
+  g.add(box(0.52, 0.04, 0.52, 0x7a5232, 0, 0.36, 0));
+  return shadowAll(g) as THREE.Group;
+}
+/** Rollo de papel. */
+export function makePaperRoll() {
+  const g = new THREE.Group();
+  const r = cyl(0.2, 0.5, 0xfafafa, 0, 0, 0, 12);
+  r.rotation.z = Math.PI / 2;
+  r.position.y = 0.2;
+  g.add(r);
+  return shadowAll(g) as THREE.Group;
+}

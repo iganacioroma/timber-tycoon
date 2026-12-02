@@ -12,7 +12,17 @@ import {
   BALANCE,
   COMPANY_STAGES,
   UPGRADE_IDS,
+  CHAIN_IDS,
   UpgradeId,
+  exportBonus,
+  furnitureCraftSeconds,
+  furnitureValueMult,
+  harvesterLoad,
+  harvesterSpeed,
+  paperCraftSeconds,
+  paperValueFrac,
+  shipCapacity,
+  shipTripSeconds,
   ZONE_COUNT,
   axeDamage,
   axeSwingSeconds,
@@ -49,7 +59,29 @@ const LAYOUT = {
   truckRear: 12.6, // donde estaciona la cola del camión
   bays: [0, -2.7, 2.7, -5.4], // lugares del patio (eje Z)
   padZ: 5.6, // fila de cuadros de compra
-  padX: { axe: -10.2, helpers: -7.6, harvester: -5, saw: -1.4, storage: 6.4, truck: 9.4, send: 13.6 } as Record<UpgradeId | 'send', number>,
+  padX: {
+    axe: -10.2,
+    helpers: -7.6,
+    harvester: -5,
+    saw: -1.4,
+    storage: 5.9,
+    truck: 10.1,
+    send: 13.6,
+    // fila de abajo: cadena de producción
+    paper: -1.5,
+    furniture: 8,
+    port: 15,
+  } as Record<UpgradeId | 'send', number>,
+  // Zona de fábricas (abajo del predio)
+  chainPadZ: 15.6,
+  bldZ: 10.5, // centro de Mueblería y Papelera
+  furnX: 8,
+  paperX: -1.5,
+  plankBeltEndZ: 9.0, // la cinta de tablones entra por atrás de la Mueblería
+  exportZ: 13.2, // cinta de productos hacia el muelle
+  dockX: 19.5, // empieza el agua
+  south: { x0: -4, x1: 19.3, z0: 7.4, z1: 17.5 },
+  shipZ: 13.2,
   beltPxPerUnit: 40,
   beltSpeed: 2.6,
   plankBeltSpeed: 2.4,
@@ -179,6 +211,31 @@ interface Truck {
   parkX: number;
   label: HTMLDivElement;
 }
+/** La taladora: máquina que anda sola cortando árboles. */
+interface HarvesterBot {
+  group: THREE.Group;
+  pos: THREE.Vector3;
+  state: 'seek' | 'toTree' | 'cut' | 'toRing';
+  tree: TreeObj | null;
+  t: number;
+  load: number[];
+  dumpCd: number;
+  label: HTMLDivElement;
+}
+interface Ship {
+  group: THREE.Group;
+  cargo: THREE.Group;
+  length: number;
+  tier: number;
+  state: 'dock' | 'trip';
+  n: number;
+  loadV: number;
+  loadCd: number;
+  idleT: number;
+  tripT: number;
+  parkX: number;
+  label: HTMLDivElement;
+}
 interface Pad {
   id: UpgradeId | 'send' | 'zone';
   pad: M.PadMesh;
@@ -253,14 +310,24 @@ function effectText(id: UpgradeId, next: number): string {
     case 'helpers':
       return fx.helpers(next);
     case 'harvester':
-      return fx.harvester(harvesterInterval(next).toFixed(1));
+      return fx.harvester(harvesterInterval(next).toFixed(1), harvesterLoad(next));
     case 'saw':
       return fx.saw(sawMouths(next), sawProcessSeconds(next).toFixed(2));
     case 'storage':
       return fx.storage(storageCapacity(next));
     case 'truck':
       return fx.truck(truckCount(next), truckCapacity(next));
+    case 'furniture':
+      return fx.furniture(furnitureCraftSeconds(next).toFixed(1), furnitureValueMult(next).toFixed(2).replace(/\.?0+$/, ''));
+    case 'port':
+      return fx.port(shipCapacity(next), shipTripSeconds(next).toFixed(0));
+    case 'paper':
+      return fx.paper(paperCraftSeconds(next).toFixed(1), String(Math.round(paperValueFrac(next) * 100)));
   }
+}
+/** Tamaño visual de los edificios de la cadena (0 = no construido, 1..3). */
+function chainTier(level: number) {
+  return level <= 0 ? 0 : level < 4 ? 1 : level < 8 ? 2 : 3;
 }
 
 export class Game {
@@ -295,7 +362,26 @@ export class Game {
   private yardPlanks = new THREE.Group();
   private queuePile = new THREE.Group();
   private decor = new THREE.Group();
-  private harvester: THREE.Group | null = null;
+  private hv: HarvesterBot | null = null;
+  // Cadena de producción
+  private chainGroup = new THREE.Group();
+  private chainKey = '';
+  private plankOut: MovingItem[] = []; // tablones yendo del acopio a la mueblería (x = posición en Z)
+  private furnBuf: number[] = [];
+  private furnT = 0;
+  private furnBusy = false;
+  private furnV = 0;
+  private furnPullCd = 0;
+  private sawdust: number[] = [];
+  private paperT = 0;
+  private paperBusy = false;
+  private paperV = 0;
+  private exportItems: MovingItem[] = [];
+  private dockQ: number[] = [];
+  private dockPile = new THREE.Group();
+  private ship: Ship | null = null;
+  private dockLabel!: HTMLDivElement;
+  private warnDock = false;
   private depositRing!: THREE.Mesh;
   private rings: Ring[] = [];
   private feeders: Feeder[] = [];
@@ -319,7 +405,6 @@ export class Game {
   private millQ: number[] = []; // troncos esperando en el aserradero (valor de cada uno)
   private storageV: number[] = []; // tablones en el acopio (valor de cada uno)
   private incoming = 0;
-  private harvesterT = 0;
   private sendInside = false;
   private saveT = 0;
   private time = 0;
@@ -403,7 +488,16 @@ export class Game {
     this.millQ = [];
     this.storageV = [];
     this.incoming = 0;
-    this.harvester = null;
+    this.hv = null;
+    this.chainKey = '';
+    this.plankOut = [];
+    this.furnBuf = [];
+    this.furnBusy = false;
+    this.sawdust = [];
+    this.paperBusy = false;
+    this.exportItems = [];
+    this.dockQ = [];
+    this.ship = null;
     this.rings = [];
     this.feeders = [];
     this.feederKey = '';
@@ -519,7 +613,7 @@ export class Game {
       }
     });
 
-    this.world.add(this.beltGroup, this.millGroup, this.yardGroup, this.queuePile, this.decor, this.feederGroup, this.zoneGroup);
+    this.world.add(this.beltGroup, this.millGroup, this.yardGroup, this.queuePile, this.decor, this.feederGroup, this.zoneGroup, this.chainGroup);
     this.yardGroup.add(this.yardPlanks);
 
     // Círculo de entrega (el principal; las zonas suman los suyos)
@@ -544,14 +638,29 @@ export class Game {
     this.player = this.makeWorker(false, new THREE.Vector3(-5.5, 0, 3));
     this.player.label = this.label('wlabel carry');
 
-    // Cuadros de compra
+    // Cuadros de compra (la cadena de producción va en la fila de abajo)
     for (const id of [...UPGRADE_IDS, 'send'] as (UpgradeId | 'send')[]) {
       const pad = new M.PadMesh(2.3);
       const x = LAYOUT.padX[id];
-      pad.mesh.position.set(x, 0.05, LAYOUT.padZ);
+      const z = CHAIN_IDS.includes(id as UpgradeId) ? LAYOUT.chainPadZ : LAYOUT.padZ;
+      pad.mesh.position.set(x, 0.05, z);
       this.world.add(pad.mesh);
-      this.pads.push({ id, pad, x, z: LAYOUT.padZ, paid: 0, bump: 0, inside: false, warn: false });
+      this.pads.push({ id, pad, x, z, paid: 0, bump: 0, inside: false, warn: false });
     }
+
+    // Zona de fábricas: piso, mar y muelle
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(120, 90), new THREE.MeshLambertMaterial({ color: 0x3f8fd0 }));
+    sea.rotation.x = -Math.PI / 2;
+    sea.position.set(LAYOUT.dockX + 60, 0.03, 6.5 + 45);
+    sea.receiveShadow = true;
+    this.world.add(sea);
+    const sand = M.box(1.2, 0.05, 90, 0xe8d49a, LAYOUT.dockX - 0.3, 0, 6.5 + 45);
+    sand.castShadow = false;
+    this.world.add(sand);
+    const sand2 = M.box(120, 0.05, 1.2, 0xe8d49a, LAYOUT.dockX + 60, 0, 6.2);
+    sand2.castShadow = false;
+    this.world.add(sand2);
+    this.dockLabel = this.label('wlabel');
 
     this.stage = companyStage(d.levels, d.zones);
     this.buildZones();
@@ -608,7 +717,7 @@ export class Game {
   /** Lugares por donde se puede caminar: el predio + las zonas abiertas. */
   private walkRects(): Rect[] {
     const b = this.bounds;
-    const out: Rect[] = [{ x0: b.minX, x1: b.maxX, z0: b.minZ, z1: b.maxZ }];
+    const out: Rect[] = [{ x0: b.minX, x1: b.maxX, z0: b.minZ, z1: b.maxZ }, LAYOUT.south];
     zoneLayout(this.F).forEach((z, i) => {
       if (i < GameState.data.zones) out.push(z.rect);
     });
@@ -938,16 +1047,16 @@ export class Game {
     // Cintas de las zonas + aros
     this.syncFeeders();
 
-    // Taladora
-    if (lv.harvester > 0) {
-      if (!this.harvester) {
-        this.harvester = M.makeHarvester();
-        this.world.add(this.harvester);
-        this.pop(this.harvester);
-      }
-      this.harvester.position.set(this.beltStartX + 0.6, 0, -1.7);
-      this.harvester.rotation.y = Math.PI;
+    // Taladora (máquina que anda sola)
+    if (lv.harvester > 0 && !this.hv) {
+      const group = M.makeHarvester();
+      const pos = new THREE.Vector3(this.beltStartX + 0.6, 0, -1.7);
+      group.position.copy(pos);
+      this.world.add(group);
+      this.pop(group);
+      this.hv = { group, pos, state: 'seek', tree: null, t: 0, load: [], dumpCd: 0, label: this.label('wlabel') };
     }
+
 
     // Acopio
     const yt = storageTier(lv.storage);
@@ -983,6 +1092,9 @@ export class Game {
       this.pop(h.m.group);
     }
 
+    // Mueblería, Papelera, Puerto
+    this.syncChain();
+
     // Etapa de la empresa
     const st = companyStage(lv, GameState.data.zones);
     if (st !== this.stage || first) {
@@ -997,6 +1109,290 @@ export class Game {
       }
       this.resize();
     }
+  }
+
+  /** Arma (o agranda) los edificios de la cadena según los niveles. */
+  private syncChain() {
+    const lv = GameState.data.levels;
+    const ft = chainTier(lv.furniture);
+    const pt = chainTier(lv.port);
+    const qt = chainTier(lv.paper);
+    const key = [ft, pt, qt, this.yard.d.toFixed(2), this.millRight.toFixed(2)].join('|');
+    if (key === this.chainKey) return;
+    const prev = this.chainKey.split('|').map(Number);
+    this.chainKey = key;
+    this.world.remove(this.chainGroup);
+    disposeTree(this.chainGroup);
+    this.chainGroup = new THREE.Group();
+    const L = LAYOUT;
+    const grown = (i: number, t: number) => t > 0 && prev.length > 1 && prev[i] !== t;
+
+    if (ft > 0) {
+      // piso de la zona de fábricas
+      const S = L.south;
+      const lotS = M.box(S.x1 - S.x0, 0.03, S.z1 - S.z0 - 0.3, 0xcdbf9e, (S.x0 + S.x1) / 2, 0, (S.z0 + S.z1) / 2 + 0.15);
+      lotS.castShadow = false;
+      this.chainGroup.add(lotS);
+      const shop = M.makeFurnitureShop(ft);
+      shop.position.set(L.furnX, 0, L.bldZ);
+      this.chainGroup.add(shop);
+      if (grown(0, ft)) this.pop(shop);
+      // cinta de tablones: acopio -> mueblería
+      const z0 = this.yard.d / 2 + 0.1;
+      const len = L.plankBeltEndZ - z0;
+      const pb = M.makeBelt();
+      pb.scale.set(len, 1, 0.8);
+      pb.rotation.y = Math.PI / 2;
+      pb.position.set(L.furnX, 0, z0 + len / 2);
+      this.chainGroup.add(pb);
+    }
+    if (ft > 0 || qt > 0) {
+      // cinta de productos -> muelle
+      const x0 = L.paperX;
+      const len = L.dockX + 0.6 - x0;
+      const eb = M.makeBelt();
+      eb.scale.x = len;
+      eb.position.set(x0 + len / 2, 0, L.exportZ);
+      this.chainGroup.add(eb);
+      for (let x = x0 + 0.3; x < L.dockX; x += 1.6) {
+        const post = M.makePost();
+        post.position.set(x, 0, L.exportZ);
+        this.chainGroup.add(post);
+      }
+    }
+    if (qt > 0) {
+      const pm = M.makePaperMill(qt);
+      pm.position.set(L.paperX, 0, L.bldZ);
+      this.chainGroup.add(pm);
+      if (grown(2, qt)) this.pop(pm);
+      // caño de aserrín: del techo del aserradero a la papelera
+      const mc = (L.millLeft + this.millRight) / 2;
+      const y = 3.9;
+      const pipe = (x0: number, z0: number, x1: number, z1: number) => {
+        const len = Math.hypot(x1 - x0, z1 - z0);
+        const c = M.box(x1 === x0 ? 0.36 : len, 0.36, x1 === x0 ? len : 0.36, 0xb9c2c9, (x0 + x1) / 2, y, (z0 + z1) / 2);
+        this.chainGroup.add(c);
+      };
+      pipe(mc, 0, mc, L.bldZ);
+      if (Math.abs(mc - L.paperX) > 0.05) pipe(Math.min(mc, L.paperX) - 0.18, L.bldZ, Math.max(mc, L.paperX) + 0.18, L.bldZ);
+      this.chainGroup.add(M.box(0.36, y, 0.36, 0x9aa5b1, mc, 0, 0.2));
+    }
+    if (pt > 0) {
+      const dock = M.makeDock(pt);
+      dock.position.set(L.dockX, 0, L.shipZ);
+      this.chainGroup.add(dock);
+      if (grown(1, pt)) this.pop(dock);
+      this.dockPile = new THREE.Group();
+      this.dockPile.position.set(L.dockX + 1.2, 0.3, L.shipZ - 1.0);
+      this.chainGroup.add(this.dockPile);
+      this.syncDockPile(true);
+      // barco
+      if (!this.ship || this.ship.tier !== pt) {
+        const old = this.ship;
+        const sh = M.makeShip(pt);
+        const parkX = L.dockX + 1.2 + sh.length / 2; // amarrado al costado del muelle
+        sh.group.position.set(parkX, 0, L.shipZ + 3.5);
+        if (old) {
+          this.world.remove(old.group);
+          disposeTree(old.group);
+          old.label.remove();
+        }
+        this.world.add(sh.group);
+        this.ship = {
+          group: sh.group,
+          cargo: sh.cargo,
+          length: sh.length,
+          tier: pt,
+          state: old?.state ?? 'dock',
+          n: old?.n ?? 0,
+          loadV: old?.loadV ?? 0,
+          loadCd: 0,
+          idleT: 0,
+          tripT: old?.tripT ?? 0,
+          parkX,
+          label: this.label('wlabel'),
+        };
+        this.syncShipCargo();
+        if (old) this.pop(sh.group);
+      }
+    }
+    this.world.add(this.chainGroup);
+  }
+
+  private syncDockPile(rebuild = false) {
+    const g = this.dockPile;
+    if (rebuild) g.clear();
+    const want = Math.min(this.dockQ.length, 40);
+    while (g.children.length < want) {
+      const i = g.children.length;
+      const c = M.box(0.5, 0.36, 0.5, 0xb07a45, (i % 4) * 0.6, Math.floor(i / 8) * 0.38, (Math.floor(i / 4) % 2) * 0.6);
+      g.add(c);
+    }
+    while (g.children.length > want) g.remove(g.children[g.children.length - 1]);
+  }
+
+  private syncShipCargo() {
+    const sh = this.ship;
+    if (!sh) return;
+    const g = sh.cargo;
+    const perRow = sh.tier + 2;
+    const want = Math.min(sh.n, 60);
+    const colors = [0xd9443a, 0x2f7dd1, 0x37b37e, 0xf2c230];
+    while (g.children.length < want) {
+      const i = g.children.length;
+      const col = i % perRow;
+      const layer = Math.floor(i / (perRow * 2));
+      const row = Math.floor(i / perRow) % 2;
+      g.add(M.box(0.75, 0.45, 0.85, colors[Math.floor(i / 3) % colors.length], col * 0.8, layer * 0.47, -0.45 + row * 0.9));
+    }
+    while (g.children.length > want) g.remove(g.children[g.children.length - 1]);
+  }
+
+  /** Mueblería, papelera, cinta al muelle y barco. */
+  private updateChain(dt: number) {
+    const lv = GameState.data.levels;
+    const L = LAYOUT;
+    const BU = BALANCE.upgrades;
+    // --- Mueblería: saca tablones del acopio ---
+    if (lv.furniture > 0) {
+      this.furnPullCd -= dt;
+      const need = BU.furniture.planksPerItem * 2;
+      if (this.storage > 0 && this.furnBuf.length + this.plankOut.length < need && this.furnPullCd <= 0) {
+        this.furnPullCd = 0.12;
+        const v = this.storageV.shift() ?? 1;
+        this.syncYardPlanks();
+        const mesh = M.makePlank();
+        const z0 = this.yard.d / 2 + 0.2;
+        mesh.position.set(L.furnX, 0.55, z0);
+        this.world.add(mesh);
+        this.plankOut.push({ mesh, x: z0, v });
+      }
+      for (let i = this.plankOut.length - 1; i >= 0; i--) {
+        const it = this.plankOut[i];
+        it.x += LAYOUT.plankBeltSpeed * dt;
+        it.mesh.position.z = it.x;
+        if (it.x >= L.plankBeltEndZ) {
+          this.world.remove(it.mesh);
+          this.plankOut.splice(i, 1);
+          this.furnBuf.push(it.v);
+        }
+      }
+      if (!this.furnBusy && this.furnBuf.length >= BU.furniture.planksPerItem) {
+        let sum = 0;
+        for (let k = 0; k < BU.furniture.planksPerItem; k++) sum += this.furnBuf.shift()!;
+        this.furnBusy = true;
+        this.furnT = furnitureCraftSeconds(lv.furniture);
+        this.furnV = sum * furnitureValueMult(lv.furniture);
+      }
+      if (this.furnBusy) {
+        this.furnT -= dt;
+        if (Math.random() < dt * 6) this.dust(new THREE.Vector3(L.furnX + (Math.random() - 0.5) * 2, 2.2, L.bldZ), M.C.woodEnd, 1);
+        if (this.furnT <= 0 && this.exportItems.length < 26) {
+          this.furnBusy = false;
+          this.spawnProduct(M.makeFurnitureItem(), L.furnX, this.furnV);
+        }
+      }
+    }
+    // --- Papelera: aserrín -> rollos ---
+    if (lv.paper > 0) {
+      const n = BU.paper.logsPerRoll;
+      if (!this.paperBusy && this.sawdust.length >= n) {
+        let sum = 0;
+        for (let k = 0; k < n; k++) sum += this.sawdust.shift()!;
+        this.paperBusy = true;
+        this.paperT = paperCraftSeconds(lv.paper);
+        this.paperV = sum * paperValueFrac(lv.paper);
+      }
+      if (this.paperBusy) {
+        this.paperT -= dt;
+        if (Math.random() < dt * 4) this.dust(new THREE.Vector3(L.paperX + 1.5, 4.5, L.bldZ - 0.8), 0xe8eef2, 1);
+        if (this.paperT <= 0 && this.exportItems.length < 26) {
+          this.paperBusy = false;
+          this.spawnProduct(M.makePaperRoll(), L.paperX + 0.4, this.paperV);
+        }
+      }
+      if (this.sawdust.length > 200) this.sawdust.splice(0, this.sawdust.length - 200);
+    }
+    // --- Cinta de productos -> muelle ---
+    const end = L.dockX + 0.2;
+    const canDock = lv.port > 0 && this.dockQ.length < BU.port.dockWaitMax;
+    this.exportItems.sort((a, b) => b.x - a.x);
+    let last = Infinity;
+    for (const it of this.exportItems) {
+      it.x = Math.min(it.x + LAYOUT.beltSpeed * dt, last - 0.62, end);
+      it.mesh.position.x = it.x;
+      last = it.x;
+    }
+    while (canDock && this.exportItems.length && this.exportItems[0].x >= end - 0.01 && this.dockQ.length < BU.port.dockWaitMax) {
+      const it = this.exportItems.shift()!;
+      this.world.remove(it.mesh);
+      this.dockQ.push(it.v);
+      this.syncDockPile();
+    }
+    this.warnDock = lv.port > 0 && this.dockQ.length >= BU.port.dockWaitMax;
+    // --- Barco ---
+    const sh = this.ship;
+    if (sh && lv.port > 0) {
+      const cap = shipCapacity(lv.port);
+      if (sh.state === 'dock') {
+        sh.loadCd -= dt;
+        let loaded = false;
+        if (sh.n < cap && this.dockQ.length && sh.loadCd <= 0) {
+          sh.n++;
+          sh.loadV += this.dockQ.shift()!;
+          sh.loadCd = 0.12;
+          loaded = true;
+          this.syncDockPile();
+          this.syncShipCargo();
+        }
+        if (loaded) sh.idleT = 0;
+        else if (sh.n > 0) sh.idleT += dt;
+        if (sh.n >= cap || (sh.n > 0 && sh.idleT >= BU.port.idleDepartSeconds)) {
+          sh.state = 'trip';
+          sh.tripT = 0;
+          Sound.horn();
+        }
+        sh.group.position.x = sh.parkX;
+        sh.group.position.y = Math.sin(this.time * 1.6) * 0.05;
+        sh.group.visible = true;
+      } else {
+        sh.tripT += dt;
+        const k = sh.tripT / shipTripSeconds(lv.port);
+        const far = sh.parkX + 60;
+        let x: number;
+        if (k < 0.4) x = sh.parkX + (far - sh.parkX) * Math.pow(k / 0.4, 2);
+        else if (k < 0.6) x = far;
+        else {
+          const e = Math.min(1, (k - 0.6) / 0.4);
+          x = far + (sh.parkX - far) * (1 - (1 - e) * (1 - e));
+        }
+        sh.group.position.x = x;
+        sh.group.visible = x < far - 1;
+        if (k >= 1) {
+          sh.state = 'dock';
+          const value = sh.loadV * plankValue(GameState.data.territory, lv.saw) * exportBonus(lv.port) * GameState.data.multiplier;
+          sh.n = 0;
+          sh.loadV = 0;
+          this.syncShipCargo();
+          GameState.addGold(value);
+          Sound.coin();
+          this.floatText(`${tr().shipSold} +${fmt(value)} 🪙`, new THREE.Vector3(sh.parkX, 3, LAYOUT.shipZ + 3.5));
+        }
+      }
+    }
+  }
+
+  /** La mueblería tiene prioridad sobre los camiones para llevarse tablones. */
+  private furnHungry() {
+    if (GameState.data.levels.furniture <= 0 || this.exportItems.length >= 26) return false;
+    return this.furnBuf.length + this.plankOut.length < BALANCE.upgrades.furniture.planksPerItem * 2;
+  }
+
+  private spawnProduct(mesh: THREE.Group, x: number, v: number) {
+    mesh.position.set(x, 0.5, LAYOUT.exportZ);
+    this.world.add(mesh);
+    this.exportItems.push({ mesh, x, v });
+    this.pop(mesh);
   }
 
   private addTruck(bay: number, model: number, animate: boolean) {
@@ -1147,6 +1543,7 @@ export class Game {
     this.updateBelts(dt);
     this.updateMill(dt);
     this.updateTrucks(dt);
+    this.updateChain(dt);
     this.updatePads(dt);
     this.updateFx(dt);
     this.updateGuide();
@@ -1263,6 +1660,9 @@ export class Game {
       { x0: LAYOUT.millLeft, x1: this.millRight, z0: -this.millDepth / 2, z1: this.millDepth / 2 },
       { x0: LAYOUT.yardLeft, x1: LAYOUT.yardLeft + this.yard.w, z0: -this.yard.d / 2, z1: this.yard.d / 2 },
     ];
+    const lvc = GameState.data.levels;
+    if (lvc.furniture > 0) rects.push({ x0: LAYOUT.furnX - 2.3, x1: LAYOUT.furnX + 2.3, z0: LAYOUT.bldZ - 1.5, z1: LAYOUT.bldZ + 1.5 });
+    if (lvc.paper > 0) rects.push({ x0: LAYOUT.paperX - 2.2, x1: LAYOUT.paperX + 2.2, z0: LAYOUT.bldZ - 1.5, z1: LAYOUT.bldZ + 1.5 });
     for (const t of this.trucks) {
       if (t.state === 'load') rects.push({ x0: t.parkX - t.length / 2 - 0.2, x1: t.parkX + t.length / 2 + 1.3, z0: t.z - 0.75, z1: t.z + 0.75 });
     }
@@ -1344,15 +1744,23 @@ export class Game {
           h.state = 'toBelt';
           break;
         }
+        // cada ayudante trabaja en una zona: se reparten empezando por la madera más cara
+        const open = GameState.data.zones;
+        const idx = Math.max(0, this.helpers.indexOf(h));
+        const myZone = open - (idx % (open + 1));
         let best: TreeObj | null = null;
         let bd = Infinity;
-        for (const t of this.trees) {
-          if (!t.alive || t.claimed || t.growT < 1 || !this.treeOpen(t)) continue;
-          const d = dist2D(t.pos, h.pos);
-          if (d < bd) {
-            bd = d;
-            best = t;
+        for (const pass of [0, 1]) {
+          for (const t of this.trees) {
+            if (!t.alive || t.claimed || t.growT < 1 || !this.treeOpen(t)) continue;
+            if (pass === 0 && t.zone !== myZone) continue;
+            const d = dist2D(t.pos, h.pos);
+            if (d < bd) {
+              bd = d;
+              best = t;
+            }
           }
+          if (best) break;
         }
         if (best) {
           best.claimed = true;
@@ -1477,24 +1885,36 @@ export class Game {
     if (!by.helper || dist2D(by.pos, this.player.pos) < 8) Sound.chop();
     this.dust(new THREE.Vector3(t.pos.x, 0.8, t.pos.z), M.C.woodEnd, 4);
     if (t.hp <= 0) {
-      t.alive = false;
-      t.fallT = 0;
-      t.regrowT = BALANCE.tree.respawnSeconds;
-      // cae para el lado contrario al que golpea
-      t.model.group.userData.fallDir = Math.atan2(t.pos.x - by.pos.x, t.pos.z - by.pos.z);
-      Sound.treeFall();
-      const v = t.zone ? BALANCE.zones[t.zone - 1].valueMult : 1;
-      for (let i = 0; i < BALANCE.tree.logsDropped; i++) {
-        const a = Math.random() * Math.PI * 2;
-        const r = 0.9 + Math.random() * 0.9;
-        const to = new THREE.Vector3(t.pos.x + Math.cos(a) * r, 0.17, t.pos.z + Math.sin(a) * r);
-        this.collide(to);
-        this.spawnGroundLog(new THREE.Vector3(t.pos.x, 1.2, t.pos.z), to, v);
-      }
+      this.fellTree(t, by.pos);
       if (!by.helper && GameState.data.tutorialStep === 0) this.setTutorial(1);
       return true;
     }
     return false;
+  }
+
+  /**
+   * Voltea un árbol. Si viene `collect`, los troncos van directo ahí (la taladora);
+   * si no, caen al piso.
+   */
+  private fellTree(t: TreeObj, from: THREE.Vector3, collect?: number[]) {
+    t.alive = false;
+    t.fallT = 0;
+    t.regrowT = BALANCE.tree.respawnSeconds;
+    // cae para el lado contrario al que golpea
+    t.model.group.userData.fallDir = Math.atan2(t.pos.x - from.x, t.pos.z - from.z);
+    if (dist2D(t.pos, this.player.pos) < 12) Sound.treeFall();
+    const v = t.zone ? BALANCE.zones[t.zone - 1].valueMult : 1;
+    for (let i = 0; i < BALANCE.tree.logsDropped; i++) {
+      if (collect) {
+        collect.push(v);
+        continue;
+      }
+      const a = Math.random() * Math.PI * 2;
+      const r = 0.9 + Math.random() * 0.9;
+      const to = new THREE.Vector3(t.pos.x + Math.cos(a) * r, 0.17, t.pos.z + Math.sin(a) * r);
+      this.collide(to);
+      this.spawnGroundLog(new THREE.Vector3(t.pos.x, 1.2, t.pos.z), to, v);
+    }
   }
 
   private updateTrees(dt: number) {
@@ -1595,18 +2015,98 @@ export class Game {
     this.beltLogs.push({ mesh, x: this.beltStartX + 0.3, v });
   }
 
+  /** Taladora: va al mejor árbol abierto, lo corta, junta los troncos y los deja en el aro más cercano. */
   private updateHarvester(dt: number) {
     const lv = GameState.data.levels.harvester;
-    if (lv <= 0 || !this.harvester) return;
-    this.harvesterT += dt;
-    const iv = harvesterInterval(lv);
-    const k = this.harvesterT / iv;
-    this.harvester.position.y = Math.abs(Math.sin(this.time * 9)) * 0.04;
-    if (k >= 1) {
-      this.harvesterT = 0;
-      this.spawnBeltLog(1);
-      this.dust(new THREE.Vector3(this.beltStartX + 0.4, 0.8, -1), M.C.woodEnd, 3);
+    const hv = this.hv;
+    if (lv <= 0 || !hv) return;
+    const cap = harvesterLoad(lv);
+    const speed = harvesterSpeed(lv) * PX;
+    let goal: THREE.Vector3 | null = null;
+    switch (hv.state) {
+      case 'seek': {
+        if (hv.load.length >= cap) {
+          hv.state = 'toRing';
+          break;
+        }
+        let best: TreeObj | null = null;
+        let bs = Infinity;
+        for (const t of this.trees) {
+          if (!t.alive || t.claimed || t.growT < 1 || !this.treeOpen(t)) continue;
+          const sc = dist2D(t.pos, hv.pos) - t.zone * 10; // prefiere la madera más cara
+          if (sc < bs) {
+            bs = sc;
+            best = t;
+          }
+        }
+        if (best) {
+          best.claimed = true;
+          hv.tree = best;
+          hv.state = 'toTree';
+        } else if (hv.load.length) hv.state = 'toRing';
+        break;
+      }
+      case 'toTree': {
+        const t = hv.tree;
+        if (!t || !t.alive) {
+          if (t) t.claimed = false;
+          hv.tree = null;
+          hv.state = 'seek';
+          break;
+        }
+        if (dist2D(t.pos, hv.pos) < 1.6) {
+          hv.state = 'cut';
+          hv.t = harvesterInterval(lv);
+        } else goal = t.pos;
+        break;
+      }
+      case 'cut': {
+        const t = hv.tree;
+        if (!t || !t.alive) {
+          if (t) t.claimed = false;
+          hv.tree = null;
+          hv.state = 'seek';
+          break;
+        }
+        hv.t -= dt;
+        t.shake = Math.max(t.shake, 0.6);
+        if (Math.random() < dt * 10) this.dust(new THREE.Vector3(t.pos.x, 0.6, t.pos.z), M.C.woodEnd, 1);
+        hv.group.rotation.y = Math.atan2(-(t.pos.z - hv.pos.z), t.pos.x - hv.pos.x);
+        if (hv.t <= 0) {
+          t.claimed = false;
+          hv.tree = null;
+          this.fellTree(t, hv.pos, hv.load);
+          hv.state = 'seek';
+        }
+        break;
+      }
+      case 'toRing': {
+        const { ring, d } = this.nearestRing(hv.pos);
+        if (d < 1.3) {
+          hv.dumpCd -= dt;
+          if (hv.load.length && hv.dumpCd <= 0) {
+            hv.dumpCd = 0.07;
+            this.depositAt(ring, hv.load.pop()!);
+          }
+          if (!hv.load.length) hv.state = 'seek';
+        } else goal = ring.mesh.position;
+        break;
+      }
     }
+    let moving = false;
+    if (goal) {
+      const dx = goal.x - hv.pos.x;
+      const dz = goal.z - hv.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 0.05) {
+        const step = Math.min(d, speed * dt);
+        hv.pos.x += (dx / d) * step;
+        hv.pos.z += (dz / d) * step;
+        hv.group.rotation.y = Math.atan2(-dz, dx);
+        moving = true;
+      }
+    }
+    hv.group.position.set(hv.pos.x, moving || hv.state === 'cut' ? Math.abs(Math.sin(this.time * 9)) * 0.05 : 0, hv.pos.z);
   }
 
   private updateBelts(dt: number) {
@@ -1733,6 +2233,7 @@ export class Game {
           plank.rotation.y = Math.PI / 2;
           this.world.add(plank);
           this.beltPlanks.push({ mesh: plank, x: this.millRight + 0.1, v: m.v });
+          if (GameState.data.levels.paper > 0) this.sawdust.push(m.v);
           if (dist2D(this.player.pos, new THREE.Vector3(0, 0, 0)) < 10) Sound.saw();
         }
       } else if (this.millQueue > 0 && this.storage + this.incoming < cap) {
@@ -1764,7 +2265,7 @@ export class Game {
       if (t.state === 'load') {
         t.loadCd -= dt;
         let loaded = false;
-        if (t.load < cap && this.storage > 0 && t.loadCd <= 0) {
+        if (t.load < cap && this.storage > 0 && !this.furnHungry() && t.loadCd <= 0) {
           t.load++;
           t.loadV += this.storageV.shift() ?? 1;
           t.loadCd = LAYOUT.loadSeconds;
@@ -1893,6 +2394,11 @@ export class Game {
 
       const id = pd.id;
       const lvl = GameState.data.levels[id];
+      // la cadena aparece de a un edificio: mueblería -> puerto -> papelera
+      const L0 = GameState.data.levels;
+      const shown = id === 'port' ? L0.furniture > 0 : id === 'paper' ? L0.port > 0 : true;
+      pd.pad.mesh.visible = shown;
+      if (!shown) continue;
       const u = BALANCE.upgrades[id];
       const maxed = GameState.isMaxed(id);
       const price = maxed ? 0 : GameState.costOf(id);
@@ -1914,7 +2420,10 @@ export class Game {
         }
       }
       pd.inside = inside;
-      pd.warn = (id === 'saw' && this.warnSaw) || ((id === 'storage' || id === 'truck') && this.warnStorage);
+      pd.warn =
+        (id === 'saw' && this.warnSaw) ||
+        ((id === 'storage' || id === 'truck') && this.warnStorage) ||
+        (id === 'port' && (this.warnDock || (lvl === 0 && this.exportItems.length > 4)));
 
       let name: string = upgradeName(id);
       let icon: string = u.icon;
@@ -1923,8 +2432,9 @@ export class Game {
         name = toolName(toolTier(lvl));
         icon = tier.icon;
       }
-      const isNew = (id === 'harvester' || id === 'helpers') && lvl === 0;
-      const title = isNew ? `${tr().buy} ${name}` : `${name} ${tr().lv} ${lvl}`;
+      const isNew = (id === 'harvester' || id === 'helpers' || CHAIN_IDS.includes(id)) && lvl === 0;
+      const verb = CHAIN_IDS.includes(id) ? tr().build : tr().buy;
+      const title = isNew ? `${verb} ${name}` : `${name} ${tr().lv} ${lvl}`;
       const sub = maxed ? tr().maxLevel : effectText(id, lvl + 1);
       const afford = !maxed && gold + pd.paid >= price;
       const cost = maxed ? 'MAX' : `🪙 ${fmt(price - pd.paid)}`;
@@ -2029,7 +2539,7 @@ export class Game {
     } else if (step === 2) target = this.nearestRing(p).ring.mesh.position;
     else if (step === 3) target = this.trucks[0] ? new THREE.Vector3(this.trucks[0].parkX, 0, this.trucks[0].z) : null;
     else if (step === 4) {
-      const can = this.pads.filter((pd) => pd.id !== 'send' && pd.id !== 'zone' && GameState.canBuy(pd.id as UpgradeId));
+      const can = this.pads.filter((pd) => pd.id !== 'send' && pd.id !== 'zone' && pd.pad.mesh.visible && GameState.canBuy(pd.id as UpgradeId));
       if (!can.length) hint = L.hintSave;
       let bd = Infinity;
       for (const pd of can) {
@@ -2044,12 +2554,24 @@ export class Game {
       if (this.warnStorage) hint = L.hintStorageFull;
       else if (this.warnSaw) hint = L.hintSawBusy;
       else {
-        // ¿alcanza para la próxima zona?
+        const padAt = (id: string) => {
+          const pd = this.pads.find((q) => q.id === id);
+          return pd ? new THREE.Vector3(pd.x, 0, pd.z) : null;
+        };
+        // ¿alcanza para la próxima zona? ¿para la cadena de producción?
         const zc = GameState.nextZoneCost;
-        const gate = this.pads.find((pd) => pd.id === 'zone');
-        if (zc !== null && gate && d.gold >= zc) {
+        if (d.levels.furniture > 0 && d.levels.port === 0 && this.exportItems.length > 4) {
+          hint = L.hintPort;
+          target = padAt('port');
+        } else if (zc !== null && d.gold >= zc) {
           hint = L.hintZone(zoneName(d.zones));
-          target = new THREE.Vector3(gate.x, 0, gate.z);
+          target = padAt('zone');
+        } else if (d.levels.furniture === 0 && GameState.canBuy('furniture')) {
+          hint = L.hintFurniture;
+          target = padAt('furniture');
+        } else if (d.levels.port > 0 && d.levels.paper === 0 && GameState.canBuy('paper')) {
+          hint = L.hintPaper;
+          target = padAt('paper');
         }
       }
     }
@@ -2083,6 +2605,26 @@ export class Game {
     place(this.millLabel, (LAYOUT.millLeft + this.millRight) / 2, 4.2, 0);
     place(this.yardLabel, LAYOUT.yardLeft + this.yard.w / 2, 2.6, 0);
     for (const t of this.trucks) if (t.state === 'load') place(t.label, t.parkX, 2.4, t.z);
+    // muelle y barco
+    if (GameState.data.levels.port > 0) {
+      const max = BALANCE.upgrades.port.dockWaitMax;
+      this.dockLabel.textContent = this.warnDock ? `${tr().dockFull} ${this.dockQ.length}/${max}` : `📦 ${this.dockQ.length}/${max}`;
+      this.dockLabel.classList.toggle('warn', this.warnDock);
+      this.dockLabel.style.display = '';
+      place(this.dockLabel, LAYOUT.dockX + 2, 2, LAYOUT.shipZ - 1);
+    } else this.dockLabel.style.display = 'none';
+    const sh = this.ship;
+    if (sh) {
+      sh.label.style.display = sh.state === 'dock' ? '' : 'none';
+      sh.label.textContent = `🚢 ${sh.n}/${shipCapacity(GameState.data.levels.port)}`;
+      if (sh.state === 'dock') place(sh.label, sh.parkX, 3, LAYOUT.shipZ + 3.5);
+    }
+    const hv = this.hv;
+    if (hv) {
+      hv.label.style.display = hv.load.length ? '' : 'none';
+      hv.label.textContent = `🚜 ${hv.load.length}/${harvesterLoad(GameState.data.levels.harvester)}`;
+      place(hv.label, hv.pos.x, 2.6, hv.pos.z);
+    }
     // cartel de la próxima zona cerrada
     const zi = GameState.data.zones;
     if (zi < ZONE_COUNT) {

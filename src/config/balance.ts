@@ -64,9 +64,15 @@ export const BALANCE = {
       baseCost: 40, // nivel 1 = la comprás por primera vez
       growth: 1.6,
       maxLevel: 15,
-      baseIntervalSeconds: 4.5, // segundos entre troncos automáticos (nivel 1)
+      // La taladora es una máquina que anda sola: va al mejor árbol abierto, lo corta,
+      // junta los troncos y los deja en el aro más cercano.
+      baseIntervalSeconds: 4.5, // segundos que tarda en cortar un árbol (nivel 1)
       intervalMultPerLevel: 0.86,
-      minIntervalSeconds: 0.5,
+      minIntervalSeconds: 0.7,
+      baseLoad: 9, // troncos que lleva (nivel 1)
+      loadPerLevel: 3,
+      speed: 170, // px/s (nivel 1)
+      speedPerLevel: 8,
       // La cinta crece hacia el bosque: el lugar para dejar troncos queda más cerca
       beltBaseLength: 130, // largo de la cinta sin taladora (px)
       beltPerLevel: 70, // cuánto crece por nivel
@@ -104,6 +110,48 @@ export const BALANCE = {
       maxLevel: 15,
       baseCapacity: 8, // tablones que entran en el acopio
       capacityPerLevel: 6,
+    },
+    // ---------- Cadena de producción (zona de fábricas, abajo del predio) ----------
+    furniture: {
+      name: 'Mueblería',
+      icon: '🪑',
+      baseCost: 2500, // nivel 1 = la construís
+      growth: 1.75,
+      maxLevel: 10,
+      planksPerItem: 3, // tablones que usa para un mueble
+      baseCraftSeconds: 3.2,
+      craftMultPerLevel: 0.88,
+      minCraftSeconds: 0.6,
+      baseValueMult: 2.0, // un mueble vale (suma de sus tablones) x esto
+      valueMultPerLevel: 0.15,
+    },
+    port: {
+      name: 'Puerto',
+      icon: '🚢',
+      baseCost: 5000,
+      growth: 1.75,
+      maxLevel: 10,
+      baseShipCapacity: 10, // productos por viaje
+      shipCapacityPerLevel: 5,
+      baseTripSeconds: 18,
+      tripMultPerLevel: 0.92,
+      minTripSeconds: 7,
+      exportBonusPerLevel: 0.1, // +10% por nivel sobre el valor de muebles y papel
+      idleDepartSeconds: 8,
+      dockWaitMax: 40, // productos que entran en el muelle esperando barco
+    },
+    paper: {
+      name: 'Papelera',
+      icon: '📜',
+      baseCost: 9000,
+      growth: 1.75,
+      maxLevel: 10,
+      logsPerRoll: 4, // aserrín de N troncos aserrados = 1 rollo de papel
+      baseCraftSeconds: 2.6,
+      craftMultPerLevel: 0.88,
+      minCraftSeconds: 0.5,
+      baseValueFrac: 0.6, // rollo vale (suma de esos troncos) x esto: es plata extra del aserrín
+      valueFracPerLevel: 0.1,
     },
     truck: {
       name: 'Camión',
@@ -196,8 +244,13 @@ export const TERRITORIES = [
 
 // ---------- Fórmulas (usan los números de arriba) ----------
 
-export type UpgradeId = 'axe' | 'helpers' | 'harvester' | 'saw' | 'storage' | 'truck';
-export const UPGRADE_IDS: UpgradeId[] = ['axe', 'helpers', 'harvester', 'saw', 'storage', 'truck'];
+export type UpgradeId = 'axe' | 'helpers' | 'harvester' | 'saw' | 'storage' | 'truck' | 'furniture' | 'port' | 'paper';
+export const UPGRADE_IDS: UpgradeId[] = ['axe', 'helpers', 'harvester', 'saw', 'storage', 'truck', 'furniture', 'port', 'paper'];
+/** Mejoras de la cadena de producción (se construyen en la zona de fábricas). */
+export const CHAIN_IDS: UpgradeId[] = ['furniture', 'port', 'paper'];
+export function zeroLevels(): Record<UpgradeId, number> {
+  return { axe: 0, helpers: 0, harvester: 0, saw: 0, storage: 0, truck: 0, furniture: 0, port: 0, paper: 0 };
+}
 
 export function upgradeCost(id: UpgradeId, level: number): number {
   const u = BALANCE.upgrades[id];
@@ -241,6 +294,41 @@ export function harvesterInterval(level: number) {
   if (level <= 0) return Infinity;
   const h = BALANCE.upgrades.harvester;
   return Math.max(h.minIntervalSeconds, h.baseIntervalSeconds * Math.pow(h.intervalMultPerLevel, level - 1));
+}
+export function harvesterLoad(level: number) {
+  const h = BALANCE.upgrades.harvester;
+  return h.baseLoad + Math.max(0, level - 1) * h.loadPerLevel;
+}
+export function harvesterSpeed(level: number) {
+  const h = BALANCE.upgrades.harvester;
+  return h.speed + Math.max(0, level - 1) * h.speedPerLevel;
+}
+export function furnitureCraftSeconds(level: number) {
+  const f = BALANCE.upgrades.furniture;
+  return Math.max(f.minCraftSeconds, f.baseCraftSeconds * Math.pow(f.craftMultPerLevel, Math.max(0, level - 1)));
+}
+export function furnitureValueMult(level: number) {
+  const f = BALANCE.upgrades.furniture;
+  return f.baseValueMult + Math.max(0, level - 1) * f.valueMultPerLevel;
+}
+export function paperCraftSeconds(level: number) {
+  const p = BALANCE.upgrades.paper;
+  return Math.max(p.minCraftSeconds, p.baseCraftSeconds * Math.pow(p.craftMultPerLevel, Math.max(0, level - 1)));
+}
+export function paperValueFrac(level: number) {
+  const p = BALANCE.upgrades.paper;
+  return p.baseValueFrac + Math.max(0, level - 1) * p.valueFracPerLevel;
+}
+export function shipCapacity(level: number) {
+  const p = BALANCE.upgrades.port;
+  return p.baseShipCapacity + Math.max(0, level - 1) * p.shipCapacityPerLevel;
+}
+export function shipTripSeconds(level: number) {
+  const p = BALANCE.upgrades.port;
+  return Math.max(p.minTripSeconds, p.baseTripSeconds * Math.pow(p.tripMultPerLevel, Math.max(0, level - 1)));
+}
+export function exportBonus(level: number) {
+  return 1 + Math.max(0, level - 1) * BALANCE.upgrades.port.exportBonusPerLevel;
 }
 export function sawProcessSeconds(level: number) {
   const s = BALANCE.upgrades.saw;

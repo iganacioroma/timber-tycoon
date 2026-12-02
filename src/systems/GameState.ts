@@ -4,7 +4,7 @@
  * "Local" = se reinicia al vender la empresa (oro, mejoras, progreso).
  * "Permanente" = se conserva para siempre (multiplicador, ventas, territorio).
  */
-import { BALANCE, UpgradeId, ZONE_COUNT, saleGoal, upgradeCost, zoneCost } from '../config/balance';
+import { BALANCE, UpgradeId, ZONE_COUNT, saleGoal, upgradeCost, zeroLevels, zoneCost } from '../config/balance';
 import { CrazySDK } from './CrazySDK';
 
 export interface SaveData {
@@ -28,7 +28,7 @@ function freshSave(): SaveData {
     version: 1,
     gold: BALANCE.economy.startingGold,
     earnedThisTerritory: 0,
-    levels: { axe: 0, helpers: 0, harvester: 0, saw: 0, storage: 0, truck: 0 },
+    levels: zeroLevels(),
     zones: 0,
     territory: 0,
     multiplier: 1,
@@ -164,7 +164,7 @@ class GameStateImpl {
     d.territory += 1;
     d.gold = BALANCE.economy.startingGold;
     d.earnedThisTerritory = 0;
-    d.levels = { axe: 0, helpers: 0, harvester: 0, saw: 0, storage: 0, truck: 0 };
+    d.levels = zeroLevels();
     d.zones = 0;
     this.save();
     this.emit();
