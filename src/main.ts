@@ -71,6 +71,20 @@ async function start() {
       pause();
       hud.perksModal(() => Bridge.game?.refreshUpgrades(), resume);
     },
+    orders() {
+      const g = Bridge.game;
+      if (!g || !g.orderOffers.length) return;
+      pause();
+      hud.ordersModal(g.orderOffers, (i) => g.acceptOrder(i), resume);
+    },
+    missions() {
+      pause();
+      hud.missionsModal(resume);
+    },
+    looks() {
+      pause();
+      hud.looksModal(() => Bridge.game?.applyLooks(), resume);
+    },
     rewarded() {
       // Sólo aparece en la versión de CrazyGames y cuando el jugador lo pide.
       if (!CrazySDK.active || adCooldown > 0) return;
@@ -104,6 +118,11 @@ async function start() {
     updateAdButton();
   }, 1000);
   Bridge.hud = hud;
+  // Misión diaria cumplida: cartel + sonido
+  GameState.onMission((m) => {
+    Sound.fanfare();
+    hud.banner(tr().missionDone(tr().missionNames[m.id](GameState.missions.find((x) => x.id === m.id)?.target ?? 0), m.stars));
+  });
 
   const game = new Game(document.getElementById('game')!);
   Bridge.game = game;

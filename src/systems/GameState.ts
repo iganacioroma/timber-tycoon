@@ -4,7 +4,23 @@
  * "Local" = se reinicia al vender la empresa (oro, mejoras, progreso).
  * "Permanente" = se conserva para siempre (multiplicador, ventas, territorio).
  */
-import { BALANCE, PerkId, UpgradeId, ZONE_COUNT, perkCost, perkInfo, saleGoal, upgradeCost, zeroLevels, zeroPerks, zoneCost } from '../config/balance';
+import {
+  BALANCE,
+  LookNeed,
+  MissionId,
+  PerkId,
+  UpgradeId,
+  ZONE_COUNT,
+  missionsFor,
+  perkCost,
+  perkInfo,
+  saleGoal,
+  todayKey,
+  upgradeCost,
+  zeroLevels,
+  zeroPerks,
+  zoneCost,
+} from '../config/balance';
 import { CrazySDK } from './CrazySDK';
 
 export interface SaveData {
@@ -14,6 +30,7 @@ export interface SaveData {
   earnedThisTerritory: number;
   levels: Record<UpgradeId, number>;
   zones: number; // zonas del mapa desbloqueadas (0 = sólo el bosque inicial)
+  bossDone: boolean; // ya se taló el árbol gigante de este territorio
   // Permanente
   territory: number;
   multiplier: number;
@@ -22,6 +39,10 @@ export interface SaveData {
   stars: number; // estrellas sin gastar
   starsTotal: number;
   perks: Record<PerkId, number>; // mejoras permanentes
+  bosses: number; // árboles gigantes talados (total)
+  missionsDone: number; // misiones diarias cumplidas (total)
+  daily: { day: string; prog: number[]; done: boolean[] };
+  look: { hat: string; shirt: string; crewHat: string; crewShirt: string };
   tutorialStep: number; // 0..5 (5 = terminado)
   muted: boolean;
 }
@@ -33,6 +54,7 @@ function freshSave(): SaveData {
     earnedThisTerritory: 0,
     levels: zeroLevels(),
     zones: 0,
+    bossDone: false,
     territory: 0,
     multiplier: 1,
     sales: 0,
@@ -40,16 +62,25 @@ function freshSave(): SaveData {
     stars: 0,
     starsTotal: 0,
     perks: zeroPerks(),
+    bosses: 0,
+    missionsDone: 0,
+    daily: { day: '', prog: [0, 0, 0], done: [false, false, false] },
+    look: { hat: 'helmet', shirt: 'red', crewHat: 'helmet', crewShirt: 'blue' },
     tutorialStep: 0,
     muted: false,
   };
 }
 
 type Listener = () => void;
+export interface MissionDone {
+  id: MissionId;
+  stars: number;
+}
 
 class GameStateImpl {
   data: SaveData = freshSave();
   private listeners: Listener[] = [];
+  private missionListeners: ((m: MissionDone) => void)[] = [];
 
   /** Cualquier parte del juego puede escuchar cambios (el HUD lo usa). */
   onChange(fn: Listener) {
@@ -70,6 +101,8 @@ class GameStateImpl {
           ...parsed,
           levels: { ...base.levels, ...(parsed.levels ?? {}) },
           perks: { ...base.perks, ...(parsed.perks ?? {}) },
+          look: { ...base.look, ...(parsed.look ?? {}) },
+          daily: { ...base.daily, ...(parsed.daily ?? {}) },
         } as SaveData;
       }
     } catch {
@@ -157,6 +190,53 @@ class GameStateImpl {
     this.emit();
   }
 
+  // ---------- Misiones diarias ----------
+  onMission(fn: (m: MissionDone) => void) {
+    this.missionListeners.push(fn);
+  }
+  /** Las 3 misiones de hoy (si cambió el día, arranca de cero). */
+  get missions() {
+    const day = todayKey();
+    const d = this.data;
+    if (d.daily.day !== day) d.daily = { day, prog: [0, 0, 0], done: [false, false, false] };
+    return missionsFor(day).map((m, i) => ({ ...m, prog: Math.min(m.target, d.daily.prog[i] ?? 0), done: !!d.daily.done[i] }));
+  }
+  /** Suma progreso a una misión ("max" = guarda el mejor valor, para la racha). */
+  track(id: MissionId, amount = 1, max = false) {
+    const list = this.missions;
+    list.forEach((m, i) => {
+      if (m.id !== id || m.done) return;
+      const d = this.data.daily;
+      d.prog[i] = max ? Math.max(d.prog[i] ?? 0, amount) : (d.prog[i] ?? 0) + amount;
+      if (d.prog[i] >= m.target) {
+        d.done[i] = true;
+        this.data.stars += m.stars;
+        this.data.starsTotal += m.stars;
+        this.data.missionsDone += 1;
+        this.save();
+        for (const fn of this.missionListeners) fn({ id: m.id, stars: m.stars });
+        this.emit();
+      }
+    });
+  }
+
+  // ---------- Ropa ----------
+  lookUnlocked(need: LookNeed) {
+    if (!need) return true;
+    const d = this.data;
+    return (
+      d.sales >= (need.sales ?? 0) &&
+      d.starsTotal >= (need.starsTotal ?? 0) &&
+      d.missionsDone >= (need.missions ?? 0) &&
+      d.bosses >= (need.bosses ?? 0)
+    );
+  }
+  setLook(key: keyof SaveData['look'], id: string) {
+    this.data.look[key] = id;
+    this.save();
+    this.emit();
+  }
+
   // ---------- Mejoras permanentes (estrellas) ----------
   /** Multiplicador de TODAS las ventas (permanente x contratos). */
   get saleMult() {
@@ -168,8 +248,12 @@ class GameStateImpl {
   perkMaxed(id: PerkId) {
     return this.data.perks[id] >= perkInfo(id).max;
   }
+  /** Las ramas nuevas se abren al juntar estrellas en total. */
+  perkUnlocked(id: PerkId) {
+    return this.data.starsTotal >= perkInfo(id).unlock;
+  }
   canBuyPerk(id: PerkId) {
-    return !this.perkMaxed(id) && this.data.stars >= this.perkCost(id);
+    return this.perkUnlocked(id) && !this.perkMaxed(id) && this.data.stars >= this.perkCost(id);
   }
   buyPerk(id: PerkId): boolean {
     if (!this.canBuyPerk(id)) return false;
@@ -191,6 +275,7 @@ class GameStateImpl {
     const d = this.data;
     d.levels.helpers = Math.max(d.levels.helpers, Math.min(BALANCE.upgrades.helpers.maxLevel, d.perks.crew));
     if (d.perks.machine > 0) d.levels.harvester = Math.max(d.levels.harvester, 1);
+    d.zones = Math.max(d.zones, Math.min(ZONE_COUNT, d.perks.startZone));
   }
 
   // ---------- Vender empresa ----------
@@ -218,6 +303,7 @@ class GameStateImpl {
     d.earnedThisTerritory = 0;
     d.levels = zeroLevels();
     d.zones = 0;
+    d.bossDone = false;
     d.gold += d.perks.capital * BALANCE.perkFx.capitalGold * Math.pow(BALANCE.prestige.plankValueGrowth, d.territory);
     this.applyStartPerks();
     this.save();

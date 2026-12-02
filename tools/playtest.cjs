@@ -47,12 +47,16 @@ const URL = process.env.URL || 'http://localhost:4173/';
     let actor = 'jugador';
     const wrapGold = (name, key) => { const f = g[name].bind(g); g[name] = (dt) => { const b = GS.data.lifetimeGold; f(dt); income[key] += GS.data.lifetimeGold - b; }; };
     wrapGold('updateTrucks', 'camiones'); wrapGold('updateOrder', 'pedidos');
+    const extra = { gigantes: 0, tormentas: 0, misiones: 0, estrellasMisiones: 0, rachaMax: 0, troncosTormentaJuntados: 0, pedidosPorTipo: {} };
+    GS.onMission((mm) => { extra.misiones++; extra.estrellasMisiones += mm.stars; });
+    { const f = g.onBossDown.bind(g); g.onBossDown = (t) => { extra.gigantes++; log(0, 'gigante talado'); return f(t); }; }
+    { const f = g.acceptOrder.bind(g); g.acceptOrder = (i) => { const o = g.orderOffers[i]; if (o) extra.pedidosPorTipo[o.size] = (extra.pedidosPorTipo[o.size] || 0) + 1; return f(i); }; }
     { const f = g.updateChain.bind(g); g.updateChain = (dt) => { const b = GS.data.lifetimeGold; f(dt); const d = GS.data.lifetimeGold - b; income.barco += d; if (d > 0) counts.viajesBarco++; }; }
     const wrapActor = (name, who) => { const f = g[name].bind(g); g[name] = (...a) => { const prev = actor; actor = who; try { return f(...a); } finally { actor = prev; } }; };
     wrapActor('updatePlayer', 'jugador'); wrapActor('updateHelper', 'ayudantes'); wrapActor('updateMachine', 'taladoras');
     { const f = g.depositAt.bind(g); g.depositAt = (ring, v) => { deposits[actor]++; depositsV[actor] += v; return f(ring, v); }; }
-    { const f = g.fellTree.bind(g); g.fellTree = (t, from, col) => { cutsBy[actor]++; cutsByZone[t.zone] = (cutsByZone[t.zone] || 0) + 1; return f(t, from, col); }; }
-    { const f = g.spawnProduct.bind(g); g.spawnProduct = (mesh, x, v) => { if (x === 8) counts.muebles++; else counts.papel++; return f(mesh, x, v); }; }
+    { const f = g.fellTree.bind(g); g.fellTree = (t, ...a) => { const who = g.stormT > 0 && actor === 'jugador' && !a[2] && !a[1] ? 'tormenta' : actor; cutsBy[who] = (cutsBy[who] || 0) + 1; cutsByZone[t.zone] = (cutsByZone[t.zone] || 0) + 1; return f(t, ...a); }; }
+    { const f = g.spawnProduct.bind(g); g.spawnProduct = (mesh, x, v, k) => { if (k === 'furniture') counts.muebles++; else counts.papel++; return f(mesh, x, v, k); }; }
     { const f = g.dispatch.bind(g); g.dispatch = (t) => { if (t.state === 'load' && t.load > 0) counts.viajesCamion++; return f(t); }; }
     const act = { caminando: 0, quieto: 0 };
     const territoryTimes = [];
@@ -60,7 +64,7 @@ const URL = process.env.URL || 'http://localhost:4173/';
       const p = g.player.pos;
       const south = (zz) => zz > 7.5;
       if (south(z) !== south(p.z)) {
-        if (Math.abs(p.x - 3) > 0.5) { z = south(p.z) ? 13 : 6.8; x = 3; if (south(p.z) && p.z < 12.5) { x = p.x; z = 13; } }
+        if (Math.abs(p.x - 3) > 0.5) { z = south(p.z) ? 13 : 7.0; x = 3; if (south(p.z) && p.z < 12.5) { x = p.x; z = 13; } }
         else { z = south(z) ? 13.5 : 6.6; x = 3; }
       } else if (south(z) && p.z < 12.5 && Math.abs(x - p.x) > 1.5) { x = p.x; z = 13; }
       if (((p.z < -1.6 && z > -1.6) || (p.z > 1.6 && z < 1.6)) && Math.max(p.x, x) > -5) { if (p.x > -6.4) { x = -6.9; z = p.z; } }
@@ -78,14 +82,14 @@ const URL = process.env.URL || 'http://localhost:4173/';
       // 1) cuello de botella primero
       const want = [];
       if (g.warnSaw) want.push('saw');
-      if (g.order && g.order.need > 0 && g.storage < g.order.need) want.push('storage');
+      if (g.order && g.order.kind === 'plank' && g.storage < g.order.need) want.push('storage');
       if (g.warnStorage) want.push('truck', 'storage');
       if (g.warnDock) want.push('port');
       for (const id of want) if (vis(id) && GS.canBuy(id)) return id;
       if (zc !== null && gold >= zc) return 'zone';
       // ahorrar para la zona si falta poco
       const saving = zc !== null && gold > zc * 0.6;
-      const ids = ['furniture', 'port', 'paper', 'helpers', 'harvester', 'axe', 'saw', 'truck', 'storage'];
+      const ids = ['furniture', 'port', 'paper', 'helpers', 'harvester', 'axe', 'saw', 'cart', 'truck', 'storage'];
       let best = null, bc = Infinity;
       for (const id of ids) {
         if (!vis(id) || !GS.canBuy(id)) continue;
@@ -114,20 +118,27 @@ const URL = process.env.URL || 'http://localhost:4173/';
         } else if (GS.data.gold < 1) target = null;
         return;
       }
-      const cap = 10 + Math.floor(L().axe / 4) * 5;
+      // elegir pedido del tablero: el que más paga y se pueda cumplir
+      if (g.orderOffers.length && !g.order) {
+        const cap0 = g.storage + 0; const sc = (o) => o.kind === 'plank' && o.need > 0 && o.time < 20 ? 0 : o.est;
+        let bi = 0, bv = -1; g.orderOffers.forEach((o, i) => { const v = sc(o); if (v > bv) { bv = v; bi = i; } });
+        g.acceptOrder(bi);
+      }
+      const cap = g.playerCap();
       const ring = g.nearestRing(p.pos).ring.mesh.position;
       if (p.carry >= cap) { steer(ring.x, ring.z); return; }
-      const gold = g.trees.find((t) => t.golden > 0 && t.alive);
-      if (gold) { if (Math.hypot(gold.pos.x - p.pos.x, gold.pos.z - p.pos.z) > 1.4) steer(gold.pos.x, gold.pos.z); else { J.x = 0; J.y = 0; } return; }
+      const gold = g.trees.find((t) => (t.golden > 0 || t.boss) && t.alive && t.growT >= 1);
+      if (gold) { if (Math.hypot(gold.pos.x - p.pos.x, gold.pos.z - p.pos.z) > (gold.boss ? 1.8 : 1.4)) steer(gold.pos.x, gold.pos.z); else { J.x = 0; J.y = 0; } return; }
       let best = null, bd = 1e9;
       for (const l of g.logs) { if (l.flyTo) continue; const d = Math.hypot(l.to.x - p.pos.x, l.to.z - p.pos.z); if (d < bd) { bd = d; best = l; } }
-      if (best && bd < 6) { steer(best.to.x, best.to.z); return; }
+      if (best && bd < (g.stormT > 0 ? 12 : 6)) { steer(best.to.x, best.to.z); return; }
       let t = null, td = 1e9;
       for (const tr of g.trees) { if (!tr.alive || tr.growT < 1 || !g.treeOpen(tr)) continue; const d = Math.hypot(tr.pos.x - p.pos.x, tr.pos.z - p.pos.z) - tr.zone * 6; if (d < td) { td = d; t = tr; } }
       if (t) { if (Math.hypot(t.pos.x - p.pos.x, t.pos.z - p.pos.z) > 1.6) steer(t.pos.x, t.pos.z); else { J.x = 0; J.y = 0; } }
       else if (p.carry > 0) steer(ring.x, ring.z);
     }
     // ---- loop ----
+    let prevStorm = false;
     let sellableAt = null, prevOrder = null, prevGolden = new Set(), earnedPrev = 0, nextMin = 60;
     let lastAffordT = 0;
     const tStart = performance.now();
@@ -145,7 +156,10 @@ const URL = process.env.URL || 'http://localhost:4173/';
       else if (g.time - lastAffordT > 75 && (!m.noAfford.length || m.noAfford[m.noAfford.length - 1].end < lastAffordT)) m.noAfford.push({ start: lastAffordT, end: g.time });
       else if (m.noAfford.length && m.noAfford[m.noAfford.length - 1].start === lastAffordT) m.noAfford[m.noAfford.length - 1].end = g.time;
       if (g.order && !prevOrder) m.orders.offered++;
-      if (!g.order && prevOrder) { if (prevOrder.time <= 0.05) m.orders.failed++; else m.orders.done++; }
+      if (!g.order && prevOrder) { if (prevOrder.left <= 0.05) m.orders.failed++; else m.orders.done++; }
+      if (g.stormT > 0 && !prevStorm) extra.tormentas++;
+      prevStorm = g.stormT > 0;
+      extra.rachaMax = Math.max(extra.rachaMax, g.streakN);
       prevOrder = g.order ? { ...g.order } : null;
       const goldNow = new Set(g.trees.filter((t) => t.golden > 0).map((t) => t));
       for (const t of goldNow) if (!prevGolden.has(t)) m.golden.seen++;
@@ -165,8 +179,8 @@ const URL = process.env.URL || 'http://localhost:4173/';
         g.rebuild();
         g.paused = true;
         // gastar estrellas: lo más barato primero
-        for (let k = 0; k < 20; k++) {
-          const ids = ['contracts', 'capital', 'sharp', 'boots', 'crew', 'vip', 'machine', 'luck'].filter((id) => GS.canBuyPerk(id));
+        for (let k = 0; k < 40; k++) {
+          const ids = ['contracts', 'capital', 'sharp', 'boots', 'handMade', 'crew', 'vip', 'orderTime', 'machine', 'luck', 'startZone', 'shipFast', 'goldenValue'].filter((id) => GS.canBuyPerk(id));
           if (!ids.length) break;
           ids.sort((a, b) => GS.perkCost(a) - GS.perkCost(b));
           GS.buyPerk(ids[0]);
@@ -178,6 +192,7 @@ const URL = process.env.URL || 'http://localhost:4173/';
     // reparto de ayudantes por zona (foto final)
     for (const h of g.helpers) { const z = h.tree ? h.tree.zone : -1; m.helpersByZone[z] = (m.helpersByZone[z] || 0) + 1; }
     m.income = income; m.deposits = deposits; m.depositsV = depositsV; m.cutsBy = cutsBy; m.cutsByZone = cutsByZone; m.counts = counts; m.act = act;
+    m.extra = extra; m.missionsList = GS.missions; m.starsTotal = GS.data.starsTotal;
     m.perks = GS.data.perks; m.finalLevels = GS.data.levels; m.zonesFinal = GS.data.zones;
     return { m, ev: ev.slice(0, 30), final: { time: g.time, data: GS.data }, realMs: performance.now() - tStart };
   }, MIN);
@@ -243,6 +258,18 @@ const URL = process.env.URL || 'http://localhost:4173/';
   out.push(`- Muebles: ${m.counts.muebles}, rollos de papel: ${m.counts.papel}, viajes de barco: ${m.counts.viajesBarco}, viajes de camión: ${m.counts.viajesCamion}`);
   out.push(`- Jugador caminando ${Math.round((m.act.caminando / (m.act.caminando + m.act.quieto)) * 100)}% del tiempo`);
   out.push(`- Mejoras permanentes al final: ${JSON.stringify(m.perks)}`);
+  out.push('');
+  out.push('## Contenido nuevo');
+  const x = m.extra;
+  out.push(`- Pedidos elegidos por tipo: ${JSON.stringify(x.pedidosPorTipo)}`);
+  out.push(`- Árboles gigantes talados: ${x.gigantes} · tormentas: ${x.tormentas}`);
+  out.push(`- Racha más larga del jugador: ${x.rachaMax} árboles seguidos`);
+  out.push(`- Misiones del día cumplidas: ${x.misiones} (+${x.estrellasMisiones}⭐) · ${m.missionsList.map((q) => `${q.id} ${q.prog}/${q.target}`).join(', ')}`);
+  out.push(`- Estrellas ganadas en total: ${m.starsTotal}`);
+  const locked = Object.entries(m.perks).filter(([, v]) => v === 0).map(([k]) => k);
+  out.push(`- Mejoras permanentes sin tocar: ${locked.join(', ') || 'ninguna'}`);
+  if (!x.gigantes) issues.push('👑 El bot no taló ningún árbol gigante.');
+  if (x.rachaMax < 5) issues.push('🔥 La racha casi no crece: conviene alargar el tiempo para seguir talando.');
   out.push('');
   out.push('## Errores');
   out.push(errors.length ? errors.slice(0, 10).map((e) => '- ' + e).join('\n') : '- Ninguno en consola');

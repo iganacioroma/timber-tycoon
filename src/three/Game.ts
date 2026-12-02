@@ -29,7 +29,10 @@ import {
   axeSwingSeconds,
   beltLength,
   carryCapacity,
+  cartSpeed,
   companyStage,
+  shirtColor,
+  streakMult,
   harvesterInterval,
   plankValue,
   sawMouths,
@@ -68,6 +71,7 @@ const LAYOUT = {
     storage: 5.9,
     truck: 10.1,
     send: 13.6,
+    cart: 2.3,
     // fila de abajo: cadena de producción
     paper: -1.5,
     furniture: 8,
@@ -137,6 +141,7 @@ interface TreeObj {
   golden: number; // segundos que le quedan de dorado (0 = normal)
   zone: number; // 0 = bosque inicial, 1.. = zonas nuevas
   hpMult: number;
+  boss?: boolean; // árbol gigante (sólo lo tala el jugador)
 }
 interface GroundLog {
   mesh: THREE.Group;
@@ -166,11 +171,38 @@ interface Worker {
   depositCd: number;
   collectAt: THREE.Vector3;
   label: HTMLDivElement | null;
+  quad: { group: THREE.Group; wheels: THREE.Mesh[] } | null; // cuatriciclo (sólo el jugador)
 }
 interface MovingItem {
   mesh: THREE.Object3D;
   x: number; // posición en la cinta (en las cintas de zona: distancia recorrida)
   v: number;
+  kind?: 'furniture' | 'paper'; // productos de la cadena
+}
+type OrderKind = 'plank' | 'furniture' | 'paper';
+/** Pedido del tablero (para elegir) o activo. */
+export interface OrderOffer {
+  kind: OrderKind;
+  size: 'small' | 'big' | 'rush' | 'furniture' | 'paper';
+  need: number;
+  time: number;
+  bonus: number;
+  est: number; // oro estimado
+}
+interface ActiveOrder extends OrderOffer {
+  left: number;
+  got: number;
+  sum: number;
+}
+/** Camión especial que viene a buscar el pedido. */
+interface OrderTruck {
+  group: THREE.Group;
+  cargo: THREE.Group;
+  state: 'in' | 'wait' | 'out';
+  t: number;
+  x: number;
+  n: number;
+  kind: OrderKind;
 }
 interface Mouth {
   busy: boolean;
@@ -325,18 +357,24 @@ function effectText(id: UpgradeId, next: number): string {
       return fx.port(shipCapacity(next), shipTripSeconds(next).toFixed(0));
     case 'paper':
       return fx.paper(paperCraftSeconds(next).toFixed(1), String(Math.round(paperValueFrac(next) * 100)));
+    case 'cart':
+      return fx.cart(Math.round((cartSpeed(next) - 1) * 100), next * BALANCE.upgrades.cart.carryPerLevel);
   }
 }
-/** Tamaño visual de los edificios de la cadena (0 = no construido, 1..3). */
+/** Tamaño visual de los edificios de la cadena (0 = no construido, 1..4). */
 function chainTier(level: number) {
-  return level <= 0 ? 0 : level < 4 ? 1 : level < 8 ? 2 : 3;
+  return level <= 0 ? 0 : level < 4 ? 1 : level < 8 ? 2 : level < 14 ? 3 : 4;
 }
+const ORDER_LANE_Z = 1.35; // carril del camión de pedidos (entre los camiones de los lugares 1 y 3)
+const ORDER_PARK_X = 21;
 
 export class Game {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
   private sun = new THREE.DirectionalLight(0xfff2d8, 2.2);
+  private hemi = new THREE.HemisphereLight(0xffffff, 0x88aa66, 1.4);
+  private bgBase = new THREE.Color();
   private camTarget = new THREE.Vector3();
   private clock = new THREE.Clock();
   private labelsRoot: HTMLDivElement;
@@ -365,9 +403,31 @@ export class Game {
   private queuePile = new THREE.Group();
   private decor = new THREE.Group();
   private hvs: HarvesterBot[] = [];
-  // Pedidos
-  private order: { need: number; time: number; bonus: number } | null = null;
+  // Pedidos (tablero de 3 para elegir + camión especial)
+  private offers: OrderOffer[] = [];
+  private order: ActiveOrder | null = null;
   private orderCd: number = BALANCE.orders.firstDelaySeconds;
+  private orderTruck: OrderTruck | null = null;
+  private orderLabel!: HTMLDivElement;
+  // Racha del jugador
+  private streakN = 0;
+  private lastHitT = -99;
+  private streakLabel!: HTMLDivElement;
+  // Árbol gigante
+  private bossT: number = BALANCE.boss.appearSeconds;
+  private boss: TreeObj | null = null;
+  private bossHidden: TreeObj[] = [];
+  private bossLabel!: HTMLDivElement;
+  // Tormenta
+  private stormCd: number = BALANCE.storm.firstSeconds;
+  private stormT = 0;
+  private stormDown = 0;
+  private stormFellCd = 0;
+  private dark = 0;
+  private flash = 0;
+  private rain: THREE.LineSegments | null = null;
+  private zonesBuilt = -1;
+  private hvPro = false;
   // Árbol dorado
   private goldenCd: number = BALANCE.golden.everySeconds * 0.5;
   // Cadena de producción
@@ -443,7 +503,7 @@ export class Game {
     this.labelsRoot.id = 'labels';
     document.getElementById('hud')!.prepend(this.labelsRoot);
 
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x88aa66, 1.4));
+    this.scene.add(this.hemi);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     const s = this.sun.shadow.camera;
@@ -497,7 +557,17 @@ export class Game {
     this.incoming = 0;
     this.hvs = [];
     this.order = null;
+    this.offers = [];
+    this.orderTruck = null;
     this.orderCd = BALANCE.orders.firstDelaySeconds;
+    Bridge.hud?.setOrderBoard(0);
+    this.streakN = 0;
+    this.boss = null;
+    this.bossHidden = [];
+    this.bossT = BALANCE.boss.appearSeconds;
+    this.stormT = 0;
+    this.stormDown = 0;
+    this.hvPro = false;
     this.goldenCd = BALANCE.golden.everySeconds * 0.5;
     this.chainKey = '';
     this.plankOut = [];
@@ -523,7 +593,8 @@ export class Game {
     const ws = worldSize(d.territory);
     const forestLen = Math.max(12, Math.min(30, ws.width * PX - 28));
     this.bounds = { minX: LAYOUT.forestRight - forestLen, maxX: 17, minZ: -LAYOUT.forestHalfDepth, maxZ: 7.4 };
-    this.scene.background = new THREE.Color(terr.grassDark);
+    this.bgBase.setHex(terr.grassDark);
+    this.scene.background = this.bgBase.clone();
 
     // Piso
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(220, 220), M.mat(terr.grass));
@@ -643,6 +714,9 @@ export class Game {
     this.millLabel = this.label('wlabel');
     this.yardLabel = this.label('wlabel');
     this.zoneLabel = this.label('wlabel zone');
+    this.orderLabel = this.label('wlabel order');
+    this.streakLabel = this.label('wlabel streak');
+    this.bossLabel = this.label('wlabel boss');
 
     // Jugador
     this.player = this.makeWorker(false, new THREE.Vector3(-5.5, 0, 3));
@@ -688,7 +762,7 @@ export class Game {
     this.world.add(model.group);
     const hpMult = zone ? BALANCE.zones[zone - 1].hpMult : 1;
     const hp = treeHp(GameState.data.territory) * hpMult;
-    const bar = this.label('hpbar');
+    const bar = this.label(zone === -1 ? 'hpbar boss' : 'hpbar');
     bar.innerHTML = '<i></i>';
     this.trees.push({
       model,
@@ -744,6 +818,7 @@ export class Game {
     disposeTree(this.zoneGroup);
     this.zoneGroup = new THREE.Group();
     const open = GameState.data.zones;
+    this.zonesBuilt = open;
     this.walk = this.walkRects();
     const fence: THREE.Object3D[] = [];
     const ground: THREE.Object3D[] = [];
@@ -954,9 +1029,28 @@ export class Game {
       depositCd: 0,
       collectAt: pos.clone(),
       label: null,
+      quad: null,
     };
     this.setWorkerTool(w, this.teamTier);
+    this.applyLook(w);
     return w;
+  }
+
+  /** Ropa elegida (sombrero y remera) para el jugador o la cuadrilla. */
+  private applyLook(w: Worker) {
+    const lk = GameState.data.look;
+    if (w.helper) {
+      M.setHat(w.m, lk.crewHat, M.C.yellow);
+      M.setShirt(w.m, shirtColor(lk.crewShirt));
+    } else {
+      M.setHat(w.m, lk.hat, 0xffffff);
+      M.setShirt(w.m, shirtColor(lk.shirt));
+    }
+  }
+  /** Se cambió la ropa en el menú: repintar a todos sin rearmar el mapa. */
+  applyLooks() {
+    this.applyLook(this.player);
+    for (const h of this.helpers) this.applyLook(h);
   }
 
   private setWorkerTool(w: Worker, tier: number) {
@@ -1007,7 +1101,7 @@ export class Game {
       this.world.add(this.millGroup);
       const oldMouths = this.mouths;
       this.mouths = mill.mouths.map((p, i) => {
-        const blade = M.makeBlade();
+        const blade = M.makeBlade(mt >= 5);
         blade.position.copy(p).add(new THREE.Vector3(0, 0.1, 0.05));
         this.millGroup.add(blade);
         const old = oldMouths[i];
@@ -1059,8 +1153,21 @@ export class Game {
     this.syncFeeders();
 
     // Taladoras (máquinas que andan solas; cada tantos niveles se suma otra)
+    const pro = lv.harvester >= BALANCE.upgrades.harvester.proLevel;
+    if (pro !== this.hvPro) {
+      this.hvPro = pro;
+      for (const hv of this.hvs) {
+        this.world.remove(hv.group);
+        disposeTree(hv.group);
+        hv.group = M.makeHarvester(pro);
+        hv.group.position.copy(hv.pos);
+        this.world.add(hv.group);
+        this.pop(hv.group);
+      }
+      if (pro && !first) Bridge.hud?.banner(`🚜 ${tr().harvesterPro}`);
+    }
     while (this.hvs.length < harvesterCount(lv.harvester)) {
-      const group = M.makeHarvester();
+      const group = M.makeHarvester(pro);
       const pos = new THREE.Vector3(this.beltStartX + 0.6 - this.hvs.length * 1.2, 0, -1.7 - this.hvs.length * 0.8);
       group.position.copy(pos);
       this.world.add(group);
@@ -1095,6 +1202,19 @@ export class Game {
     for (const t of this.trucks) {
       t.tripDur = truckTripSeconds(lv.truck);
       if (t.model !== model && t.state === 'load' && t.load === 0) this.replaceTruckModel(t, model);
+    }
+
+    // Cuatriciclo del jugador
+    if (lv.cart > 0 && !this.player.quad) {
+      const q = M.makeQuad();
+      this.player.m.group.add(q.group);
+      this.player.quad = q;
+      this.player.m.legL.position.y += 0.34;
+      this.player.m.legR.position.y += 0.34;
+      if (!first) {
+        this.pop(q.group);
+        Bridge.hud?.banner(`${BALANCE.upgrades.cart.icon} ${upgradeName('cart')}!`);
+      }
     }
 
     // Ayudantes
@@ -1301,7 +1421,7 @@ export class Game {
         if (Math.random() < dt * 6) this.dust(new THREE.Vector3(L.furnX + (Math.random() - 0.5) * 2, 2.2, L.bldZ), M.C.woodEnd, 1);
         if (this.furnT <= 0 && this.exportItems.length < 26) {
           this.furnBusy = false;
-          this.spawnProduct(M.makeFurnitureItem(), L.furnX, this.furnV);
+          this.spawnProduct(M.makeFurnitureItem(), L.furnX, this.furnV, 'furniture');
         }
       }
     }
@@ -1320,7 +1440,7 @@ export class Game {
         if (Math.random() < dt * 4) this.dust(new THREE.Vector3(L.paperX + 1.5, 4.5, L.bldZ - 0.8), 0xe8eef2, 1);
         if (this.paperT <= 0 && this.exportItems.length < 26) {
           this.paperBusy = false;
-          this.spawnProduct(M.makePaperRoll(), L.paperX + 0.4, this.paperV);
+          this.spawnProduct(M.makePaperRoll(), L.paperX + 0.4, this.paperV, 'paper');
         }
       }
       if (this.sawdust.length > 200) this.sawdust.splice(0, this.sawdust.length - 200);
@@ -1335,8 +1455,21 @@ export class Game {
       it.mesh.position.x = it.x;
       last = it.x;
     }
-    while (canDock && this.exportItems.length && this.exportItems[0].x >= end - 0.01 && this.dockQ.length < BU.port.dockWaitMax) {
-      const it = this.exportItems.shift()!;
+    while (this.exportItems.length && this.exportItems[0].x >= end - 0.01) {
+      const it = this.exportItems[0];
+      const o = this.order;
+      if (o && o.kind === it.kind && o.got < o.need) {
+        // este producto va para el camión del pedido
+        this.exportItems.shift();
+        this.world.remove(it.mesh);
+        o.got++;
+        o.sum += it.v;
+        this.floatText('📋 +1', new THREE.Vector3(end, 1.4, L.exportZ));
+        if (this.orderTruck) this.syncOrderCargo();
+        continue;
+      }
+      if (!canDock || this.dockQ.length >= BU.port.dockWaitMax) break;
+      this.exportItems.shift();
       this.world.remove(it.mesh);
       this.dockQ.push(it.v);
       this.syncDockPile();
@@ -1369,7 +1502,7 @@ export class Game {
         sh.group.visible = true;
       } else {
         sh.tripT += dt;
-        const k = sh.tripT / shipTripSeconds(lv.port);
+        const k = sh.tripT / shipTripSeconds(lv.port, GameState.data.perks.shipFast);
         const far = sh.parkX + 60;
         let x: number;
         if (k < 0.4) x = sh.parkX + (far - sh.parkX) * Math.pow(k / 0.4, 2);
@@ -1387,6 +1520,7 @@ export class Game {
           sh.loadV = 0;
           this.syncShipCargo();
           GameState.addGold(value);
+          GameState.track('ship');
           Sound.coin();
           this.floatText(`${tr().shipSold} +${fmt(value)} 🪙`, new THREE.Vector3(sh.parkX, 3, LAYOUT.shipZ + 3.5));
         }
@@ -1403,50 +1537,185 @@ export class Game {
   }
   /** Se compró una mejora permanente: aplicar al mapa (ayudantes, taladora...). */
   refreshUpgrades() {
+    if (this.zonesBuilt !== GameState.data.zones) {
+      this.buildZones();
+      this.resize();
+    }
     this.applyUpgrades();
   }
-
-  // ---------- Pedidos: se juntan tablones en el acopio ----------
-  /** Mientras hay pedido (y entra en el acopio), los tablones se guardan para el pedido. */
-  private orderHolds() {
-    return !!this.order && this.order.need <= storageCapacity(GameState.data.levels.storage);
+  /** Madera talada a mano: x2 (+ mejora permanente "Artesano"). */
+  private handMadeMult() {
+    return BALANCE.player.handMadeMult + GameState.data.perks.handMade * BALANCE.perkFx.handMade;
   }
-  private updateOrder(dt: number) {
-    const O = BALANCE.orders;
-    if (GameState.data.tutorialStep < 5) return;
-    const cap = storageCapacity(GameState.data.levels.storage);
-    if (!this.order) {
-      this.orderCd -= dt;
-      Bridge.hud?.setOrder(null);
-      if (this.orderCd > 0) return;
-      const need = Math.max(O.minPlanks, Math.round(cap * (O.sizeMin + Math.random() * (O.sizeMax - O.sizeMin))));
-      const bonus = O.bonus + GameState.data.perks.vip * BALANCE.perkFx.vipBonus;
-      this.order = { need, time: O.baseSeconds + need * O.secondsPerPlank, bonus };
-      Sound.horn();
-      Bridge.hud?.banner(tr().orderHint(this.order.need));
-    }
+  /** Cuántos troncos lleva el jugador (herramienta + cuatriciclo). */
+  playerCap() {
+    const lv = GameState.data.levels;
+    return carryCapacity(lv.axe, lv.cart);
+  }
+
+  // ---------- Pedidos: tablero con 3 para elegir ----------
+  /** Mientras hay pedido de tablones (y entra en el acopio), los tablones se guardan para el pedido. */
+  private orderHolds() {
     const o = this.order;
-    o.time -= dt;
-    Bridge.hud?.setOrder(tr().orderText(Math.min(this.storage, o.need), o.need, Math.ceil(Math.max(0, o.time)), o.bonus.toFixed(1)), this.storage / o.need);
-    if (this.storage >= o.need) {
-      let sum = 0;
-      for (let k = 0; k < o.need; k++) sum += this.storageV.shift() ?? 1;
-      this.syncYardPlanks();
-      const value = sum * plankValue(GameState.data.territory, GameState.data.levels.saw) * GameState.saleMult * o.bonus;
+    return !!o && o.kind === 'plank' && o.need <= storageCapacity(GameState.data.levels.storage);
+  }
+  /** Pedidos para elegir (el HUD los muestra en el tablero). */
+  get orderOffers(): OrderOffer[] {
+    return this.offers;
+  }
+  /** Arma el tablero: chico, grande y uno de productos (o urgente si todavía no hay fábricas). */
+  private makeOffers() {
+    const O = BALANCE.orders;
+    const d = GameState.data;
+    const lv = d.levels;
+    const cap = storageCapacity(lv.storage);
+    const timeMult = 1 + d.perks.orderTime * BALANCE.perkFx.orderTime;
+    const vip = d.perks.vip * BALANCE.perkFx.vipBonus;
+    const pv = plankValue(d.territory, lv.saw) * GameState.saleMult;
+    // valor promedio de los troncos que se están talando (zonas más caras = pedidos que pagan más)
+    const avgV = this.storageV.length ? this.storageV.reduce((a, b) => a + b, 0) / this.storageV.length : 1 + d.zones * 0.4;
+    const plank = (size: 'small' | 'big' | 'rush', c: { size: number; bonus: number; baseSeconds: number; secondsPerItem: number }): OrderOffer => {
+      const need = Math.min(cap, Math.max(O.minPlanks, Math.round(cap * c.size)));
+      const bonus = c.bonus + vip;
+      return { kind: 'plank', size, need, time: (c.baseSeconds + need * c.secondsPerItem) * timeMult, bonus, est: need * avgV * pv * bonus };
+    };
+    const offers = [plank('small', O.smallPlanks), plank('big', O.bigPlanks)];
+    const prod: OrderOffer[] = [];
+    if (lv.furniture > 0) {
+      const c = O.furniture;
+      const need = Math.round(c.base + lv.furniture * c.perLevel);
+      const unit = BALANCE.upgrades.furniture.planksPerItem * avgV * furnitureValueMult(lv.furniture);
+      prod.push({ kind: 'furniture', size: 'furniture', need, time: (c.baseSeconds + need * c.secondsPerItem) * timeMult, bonus: c.bonus + vip, est: need * unit * pv * (c.bonus + vip) });
+    }
+    if (lv.paper > 0) {
+      const c = O.paper;
+      const need = Math.round(c.base + lv.paper * c.perLevel);
+      const unit = BALANCE.upgrades.paper.logsPerRoll * avgV * paperValueFrac(lv.paper);
+      prod.push({ kind: 'paper', size: 'paper', need, time: (c.baseSeconds + need * c.secondsPerItem) * timeMult, bonus: c.bonus + vip, est: need * unit * pv * (c.bonus + vip) });
+    }
+    offers.push(prod.length ? prod[Math.floor(Math.random() * prod.length)] : plank('rush', O.rushPlanks));
+    this.offers = offers;
+    Sound.horn();
+    Bridge.hud?.banner(tr().orderNew);
+  }
+  /** El jugador eligió un pedido del tablero. */
+  acceptOrder(i: number) {
+    const o = this.offers[i];
+    if (!o || this.order) return;
+    this.order = { ...o, left: o.time, got: 0, sum: 0 };
+    this.offers = [];
+    Bridge.hud?.setOrderBoard(0);
+    // viene el camión del pedido
+    const t = M.makeTruck(1, 0xf2c230);
+    t.group.position.set(LAYOUT.roadEnd + 4, 0, ORDER_LANE_Z);
+    this.world.add(t.group);
+    if (this.orderTruck) this.world.remove(this.orderTruck.group);
+    this.orderTruck = { group: t.group, cargo: t.cargo, state: 'in', t: 0, x: LAYOUT.roadEnd + 4, n: 0, kind: o.kind };
+    Sound.horn();
+  }
+  private syncOrderCargo() {
+    const ot = this.orderTruck;
+    const o = this.order;
+    if (!ot) return;
+    ot.n = o ? Math.min(o.got, 18) : ot.n;
+    const g = ot.cargo;
+    while (g.children.length < ot.n) {
+      const i = g.children.length;
+      const c =
+        ot.kind === 'plank'
+          ? M.box(1.0, 0.11, 0.36, M.C.plank, -1.6 + 0.6 + (i % 3) * 1.05, Math.floor(i / 3) * 0.12, ((Math.floor(i / 3) % 2) - 0.5) * 0.4)
+          : M.box(0.5, 0.36, 0.5, ot.kind === 'paper' ? 0xfafafa : 0xb07a45, -1.6 + 0.4 + (i % 5) * 0.58, Math.floor(i / 10) * 0.38, (Math.floor(i / 5) % 2) * 0.58 - 0.29);
+      g.add(c);
+    }
+    while (g.children.length > ot.n) g.remove(g.children[g.children.length - 1]);
+  }
+  private endOrder(ok: boolean) {
+    const o = this.order!;
+    const pv = plankValue(GameState.data.territory, GameState.data.levels.saw) * GameState.saleMult;
+    const at = new THREE.Vector3(ORDER_PARK_X, 3, ORDER_LANE_Z);
+    if (ok) {
+      const value = o.sum * pv * o.bonus;
       GameState.addGold(value);
+      GameState.track('orders');
       Sound.fanfare();
       Sound.coin();
-      const yx = LAYOUT.yardLeft + this.yard.w / 2;
-      for (let k = 0; k < 3; k++) this.dust(new THREE.Vector3(yx + (Math.random() - 0.5) * this.yard.w, 1, (Math.random() - 0.5) * this.yard.d), 0xffe14d, 10);
-      this.floatText(tr().orderDone(fmt(value)), new THREE.Vector3(yx, 3, 0));
-      this.order = null;
-      this.orderCd = O.cooldownSeconds;
-    } else if (o.time <= 0) {
+      this.floatText(tr().orderDone(fmt(value)), at);
+      Bridge.hud?.banner(tr().orderDone(fmt(value)));
+      this.dust(at.clone().setY(1.5), 0xffe14d, 14);
+    } else {
+      // los productos que ya se cargaron se pagan igual (sin bonus)
+      if (o.sum > 0) {
+        const value = o.sum * pv;
+        GameState.addGold(value);
+        this.floatText(`+${fmt(value)} 🪙`, at);
+      }
       Bridge.hud?.banner(tr().orderFail);
       Sound.error();
-      this.order = null;
-      this.orderCd = O.cooldownSeconds;
     }
+    this.order = null;
+    this.orderCd = BALANCE.orders.cooldownSeconds;
+    if (this.orderTruck) {
+      this.orderTruck.state = 'out';
+      this.orderTruck.t = 0;
+    }
+    Bridge.hud?.setOrder(null);
+  }
+  private updateOrder(dt: number) {
+    if (GameState.data.tutorialStep < 5) return;
+    // camión del pedido: llega, espera y se va
+    const ot = this.orderTruck;
+    if (ot) {
+      ot.t += dt;
+      const far = LAYOUT.roadEnd + 4;
+      if (ot.state === 'in') {
+        const k = Math.min(1, ot.t / 2);
+        ot.x = far + (ORDER_PARK_X - far) * (1 - (1 - k) * (1 - k));
+        if (k >= 1) ot.state = 'wait';
+      } else if (ot.state === 'out') {
+        const k = Math.min(1, ot.t / 2.4);
+        ot.x = ORDER_PARK_X + (far + 2 - ORDER_PARK_X) * k * k;
+        if (k >= 1) {
+          this.world.remove(ot.group);
+          disposeTree(ot.group);
+          this.orderTruck = null;
+        }
+      }
+      ot.group.position.x = ot.x;
+    }
+    const o = this.order;
+    if (!o) {
+      this.orderLabel.style.display = 'none';
+      Bridge.hud?.setOrder(null);
+      if (!this.offers.length) {
+        this.orderCd -= dt;
+        if (this.orderCd <= 0) this.makeOffers();
+      }
+      Bridge.hud?.setOrderBoard(this.offers.length);
+      return;
+    }
+    o.left -= dt;
+    const kindName = tr().orderKinds[o.kind];
+    if (o.kind === 'plank') {
+      const have = Math.min(this.storage, o.need);
+      if (this.orderTruck && this.orderTruck.n !== Math.min(have, 18)) {
+        this.orderTruck.n = Math.min(have, 18);
+        // los tablones del acopio "se ven" en el camión a medida que se juntan
+        o.got = have;
+        this.syncOrderCargo();
+      }
+      o.got = have;
+    }
+    Bridge.hud?.setOrder(tr().orderText(o.got, o.need, kindName, Math.ceil(Math.max(0, o.left)), o.bonus.toFixed(1)), o.got / o.need);
+    this.orderLabel.textContent = `📋 ${o.got}/${o.need} · ⏱ ${Math.ceil(Math.max(0, o.left))}s`;
+    this.orderLabel.style.display = '';
+    if (o.kind === 'plank' && this.storage >= o.need) {
+      let sum = 0;
+      for (let k = 0; k < o.need; k++) sum += this.storageV.shift() ?? 1;
+      o.sum = sum;
+      this.syncYardPlanks();
+      this.endOrder(true);
+    } else if (o.kind !== 'plank' && o.got >= o.need) this.endOrder(true);
+    else if (o.left <= 0) this.endOrder(false);
   }
 
   // ---------- Árbol dorado ----------
@@ -1474,7 +1743,7 @@ export class Game {
     this.goldenCd -= dt;
     if (this.goldenCd > 0) return;
     this.goldenCd = G.everySeconds / (1 + GameState.data.perks.luck * BALANCE.perkFx.luckFaster);
-    const pool = this.trees.filter((t) => t.alive && t.growT >= 1 && this.treeOpen(t) && t.golden <= 0);
+    const pool = this.trees.filter((t) => t.alive && t.growT >= 1 && this.treeOpen(t) && t.golden <= 0 && !t.boss);
     if (!pool.length) return;
     // uno de los más cercanos al jugador, para que se vea
     pool.sort((a, b) => dist2D(a.pos, this.player.pos) - dist2D(b.pos, this.player.pos));
@@ -1483,16 +1752,182 @@ export class Game {
     Bridge.hud?.banner(tr().golden);
   }
 
+  // ---------- Árbol gigante (uno por territorio) ----------
+  private updateBoss(dt: number) {
+    const d = GameState.data;
+    if (d.tutorialStep < 5 || d.bossDone || this.boss) return;
+    this.bossT -= dt;
+    if (this.bossT <= 0) this.spawnBoss();
+  }
+  /** Convierte un árbol del bosque inicial en el gigante y despeja alrededor. */
+  private spawnBoss() {
+    const B = BALANCE.boss;
+    const spot = new THREE.Vector3((this.F + LAYOUT.forestRight) / 2, 0, -5.5);
+    let best: TreeObj | null = null;
+    let bd = Infinity;
+    for (const t of this.trees) {
+      if (t.zone !== 0 || t.golden > 0) continue;
+      const dd = dist2D(t.pos, spot);
+      if (dd < bd) {
+        bd = dd;
+        best = t;
+      }
+    }
+    if (!best) return;
+    const t = best;
+    // nadie más lo puede estar talando
+    for (const h of this.helpers) if (h.tree && dist2D(h.tree.pos, t.pos) < 2.8) {
+      h.tree.claimed = false;
+      h.tree = null;
+      h.state = 'idle';
+    }
+    for (const hv of this.hvs) if (hv.tree && dist2D(hv.tree.pos, t.pos) < 2.8) {
+      hv.tree.claimed = false;
+      hv.tree = null;
+      hv.state = 'seek';
+    }
+    // los árboles de al lado se esconden hasta que caiga el gigante
+    this.bossHidden = [];
+    for (const o of this.trees) {
+      if (o === t || dist2D(o.pos, t.pos) > 2.8) continue;
+      o.alive = false;
+      o.fallT = -1;
+      o.regrowT = Infinity;
+      o.claimed = false;
+      o.model.group.visible = false;
+      this.bossHidden.push(o);
+    }
+    const terr = territoryInfo(GameState.data.territory);
+    this.world.remove(t.model.group);
+    disposeTree(t.model.group);
+    t.model = M.makeTreeKind('oak', B.scale, terr.leaf, terr.leafLight);
+    t.model.group.position.copy(t.pos);
+    this.world.add(t.model.group);
+    t.scale = B.scale;
+    t.boss = true;
+    t.hpMult = B.hpMult;
+    t.hp = t.maxHp = treeHp(GameState.data.territory) * B.hpMult;
+    t.alive = true;
+    t.fallT = -1;
+    t.growT = 0;
+    t.claimed = false;
+    t.golden = 0;
+    t.bar.classList.add('boss');
+    this.boss = t;
+    Sound.fanfare();
+    Bridge.hud?.banner(tr().bossAppear);
+    this.dust(new THREE.Vector3(t.pos.x, 2, t.pos.z), 0xffe14d, 20);
+  }
+  private onBossDown(t: TreeObj) {
+    const d = GameState.data;
+    d.bossDone = true;
+    d.bosses += 1;
+    GameState.save();
+    GameState.track('boss');
+    Bridge.hud?.banner(tr().bossDown);
+    Sound.fanfare();
+    this.dust(new THREE.Vector3(t.pos.x, 2.5, t.pos.z), 0xffe14d, 30);
+    for (const o of this.bossHidden) {
+      o.model.group.visible = true;
+      o.model.crown.visible = o.model.trunk.visible = false;
+      o.model.stump.visible = false;
+      o.regrowT = 3 + Math.random() * 5;
+    }
+    this.bossHidden = [];
+  }
+
+  // ---------- Tormenta ----------
+  private updateStorm(dt: number) {
+    const S = BALANCE.storm;
+    const on = this.stormT > 0;
+    if (GameState.data.tutorialStep >= 5) {
+      if (on) {
+        this.stormT -= dt;
+        // el viento tira árboles de a uno (cerca del jugador, para que se vean)
+        this.stormFellCd -= dt;
+        if (this.stormDown > 0 && this.stormFellCd <= 0) {
+          this.stormFellCd = S.lastsSeconds / (S.treesDown + 1);
+          const pool = this.trees.filter((t) => t.alive && t.growT >= 1 && this.treeOpen(t) && !t.boss && t.golden <= 0 && !t.claimed);
+          pool.sort((a, b) => dist2D(a.pos, this.player.pos) - dist2D(b.pos, this.player.pos));
+          const t = pool[Math.floor(Math.random() * Math.min(8, pool.length))];
+          if (t) {
+            this.stormDown--;
+            const a = Math.random() * Math.PI * 2;
+            this.fellTree(t, new THREE.Vector3(t.pos.x + Math.cos(a), 0, t.pos.z + Math.sin(a)));
+            this.flash = 1;
+          }
+        }
+        if (Math.random() < dt * 0.25) this.flash = 1;
+        if (this.stormT <= 0) Bridge.hud?.banner(tr().stormEnd);
+      } else {
+        this.stormCd -= dt;
+        if (this.stormCd <= 0) {
+          this.stormCd = S.everySeconds;
+          this.stormT = S.lastsSeconds;
+          this.stormDown = S.treesDown;
+          this.stormFellCd = 1.5;
+          Sound.treeFall();
+          Bridge.hud?.banner(tr().stormStart);
+        }
+      }
+    }
+    // luz: se oscurece de a poco, con relámpagos
+    const want = this.stormT > 0 ? 1 : 0;
+    this.dark += (want - this.dark) * Math.min(1, dt * 1.5);
+    this.flash = Math.max(0, this.flash - dt * 4);
+    const k = this.dark * S.darken;
+    this.hemi.intensity = 1.4 * (1 - k) + this.flash * 1.2;
+    this.sun.intensity = 2.2 * (1 - k * 1.4) + this.flash * 1.5;
+    (this.scene.background as THREE.Color).copy(this.bgBase).lerp(new THREE.Color(0x2c3440), k * 1.2);
+    this.updateRain(dt);
+  }
+  /** Lluvia: rayitas que caen alrededor de la cámara. */
+  private updateRain(dt: number) {
+    const N = 260;
+    if (this.dark < 0.03) {
+      if (this.rain) this.rain.visible = false;
+      return;
+    }
+    if (!this.rain) {
+      const pos = new Float32Array(N * 6);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      this.rain = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xbfd6f0, transparent: true, opacity: 0.6 }));
+      this.rain.frustumCulled = false;
+      for (let i = 0; i < N; i++) pos[i * 6 + 1] = -1; // arrancan "abajo" para repartirse
+      this.scene.add(this.rain);
+    }
+    this.rain.visible = true;
+    (this.rain.material as THREE.LineBasicMaterial).opacity = 0.6 * this.dark;
+    const attr = this.rain.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const a = attr.array as Float32Array;
+    const c = this.camTarget;
+    for (let i = 0; i < N; i++) {
+      const o = i * 6;
+      let y = a[o + 1] - dt * 22;
+      if (y < 0) {
+        a[o] = c.x + (Math.random() - 0.5) * 40;
+        a[o + 2] = c.z + (Math.random() - 0.5) * 40;
+        y = 4 + Math.random() * 14;
+      }
+      a[o + 1] = y;
+      a[o + 3] = a[o] + 0.25;
+      a[o + 4] = y + 0.9;
+      a[o + 5] = a[o + 2] + 0.25;
+    }
+    attr.needsUpdate = true;
+  }
+
   /** La mueblería tiene prioridad sobre los camiones para llevarse tablones. */
   private furnHungry() {
     if (GameState.data.levels.furniture <= 0 || this.exportItems.length >= 26 || this.orderHolds()) return false;
     return this.furnBuf.length + this.plankOut.length < BALANCE.upgrades.furniture.planksPerItem * 2;
   }
 
-  private spawnProduct(mesh: THREE.Group, x: number, v: number) {
+  private spawnProduct(mesh: THREE.Group, x: number, v: number, kind?: 'furniture' | 'paper') {
     mesh.position.set(x, 0.5, LAYOUT.exportZ);
     this.world.add(mesh);
-    this.exportItems.push({ mesh, x, v });
+    this.exportItems.push({ mesh, x, v, kind });
     this.pop(mesh);
   }
 
@@ -1647,6 +2082,8 @@ export class Game {
     this.updateChain(dt);
     this.updateOrder(dt);
     this.updateGolden(dt);
+    this.updateBoss(dt);
+    this.updateStorm(dt);
     this.updatePads(dt);
     this.updateFx(dt);
     this.updateGuide();
@@ -1673,7 +2110,7 @@ export class Game {
       jy /= mag;
     }
     const dir = tmp.set(0, 0, 0).addScaledVector(SCREEN_RIGHT, jx).addScaledVector(SCREEN_DOWN, jy);
-    const speed = BALANCE.player.speed * PX * this.speedMult();
+    const speed = BALANCE.player.speed * PX * this.speedMult() * cartSpeed(GameState.data.levels.cart);
     p.moving = dir.lengthSq() > 0.01;
     if (p.moving) {
       p.pos.addScaledVector(dir, speed * dt);
@@ -1681,7 +2118,9 @@ export class Game {
     }
     this.collide(p.pos);
 
-    const cap = carryCapacity(GameState.data.levels.axe);
+    const cap = this.playerCap();
+    // la racha se corta si dejás de talar un rato
+    if (this.streakN > 0 && this.time - this.lastHitT > BALANCE.streak.windowSeconds) this.streakN = 0;
     // Talar el árbol más cercano (automático)
     p.swingCd -= dt;
     const tree = this.nearestTree(p.pos, BALANCE.player.chopRange * PX + 0.5);
@@ -1764,8 +2203,15 @@ export class Game {
       { x0: LAYOUT.yardLeft, x1: LAYOUT.yardLeft + this.yard.w, z0: -this.yard.d / 2, z1: this.yard.d / 2 },
     ];
     const lvc = GameState.data.levels;
-    if (lvc.furniture > 0) rects.push({ x0: LAYOUT.furnX - 2.3, x1: LAYOUT.furnX + 2.3, z0: LAYOUT.bldZ - 1.5, z1: LAYOUT.bldZ + 1.5 });
-    if (lvc.paper > 0) rects.push({ x0: LAYOUT.paperX - 2.2, x1: LAYOUT.paperX + 2.2, z0: LAYOUT.bldZ - 1.5, z1: LAYOUT.bldZ + 1.5 });
+    if (lvc.furniture > 0) {
+      const ft = chainTier(lvc.furniture);
+      const half = (3.4 + ft * 0.6) / 2;
+      rects.push({ x0: LAYOUT.furnX - half, x1: LAYOUT.furnX + half + (ft >= 3 ? 1.6 : 0), z0: LAYOUT.bldZ - 1.5, z1: LAYOUT.bldZ + 1.5 });
+    }
+    if (lvc.paper > 0) {
+      const half = (3.2 + chainTier(lvc.paper) * 0.5) / 2;
+      rects.push({ x0: LAYOUT.paperX - half, x1: LAYOUT.paperX + half, z0: LAYOUT.bldZ - 1.5, z1: LAYOUT.bldZ + 1.5 });
+    }
     for (const t of this.trucks) {
       if (t.state === 'load') rects.push({ x0: t.parkX - t.length / 2 - 0.2, x1: t.parkX + t.length / 2 + 1.3, z0: t.z - 0.75, z1: t.z + 0.75 });
     }
@@ -1788,16 +2234,23 @@ export class Game {
       const dx = pos.x - t.pos.x;
       const dz = pos.z - t.pos.z;
       const d = Math.hypot(dx, dz);
-      if (d < 0.6 && d > 0.0001) {
-        pos.x = t.pos.x + (dx / d) * 0.6;
-        pos.z = t.pos.z + (dz / d) * 0.6;
+      const rr = t.boss ? 1.1 : 0.6;
+      if (d < rr && d > 0.0001) {
+        pos.x = t.pos.x + (dx / d) * rr;
+        pos.z = t.pos.z + (dz / d) * rr;
       }
     }
   }
 
   private animateWorker(w: Worker, dt: number) {
     w.m.group.position.set(w.pos.x, 0, w.pos.z);
-    if (w.moving) {
+    if (w.quad) {
+      // arriba del cuatriciclo: piernas quietas, ruedas girando
+      const base = 0.34;
+      w.m.legL.rotation.x = w.m.legR.rotation.x = -0.5;
+      w.m.body.position.y = base + (w.moving ? Math.abs(Math.sin(this.time * 18)) * 0.03 : 0);
+      if (w.moving) for (const wh of w.quad.wheels) wh.rotation.x += dt * 14;
+    } else if (w.moving) {
       w.walk += dt * 12;
       const s = Math.sin(w.walk);
       w.m.legL.rotation.x = s * 0.6;
@@ -1855,7 +2308,7 @@ export class Game {
         let bd = Infinity;
         for (const pass of [0, 1]) {
           for (const t of this.trees) {
-            if (!t.alive || t.claimed || t.growT < 1 || !this.treeOpen(t) || t.golden > 0) continue; // el dorado es para el jugador
+            if (!t.alive || t.claimed || t.growT < 1 || !this.treeOpen(t) || t.golden > 0 || t.boss) continue; // el dorado y el gigante son para el jugador
             if (pass === 0 && t.zone !== myZone) continue;
             const d = dist2D(t.pos, h.pos);
             if (d < bd) {
@@ -1985,11 +2438,22 @@ export class Game {
     by.swingAnim = 1;
     t.hp -= dmg;
     t.shake = 1;
+    if (!by.helper) this.lastHitT = this.time;
     if (!by.helper || dist2D(by.pos, this.player.pos) < 8) Sound.chop();
     this.dust(new THREE.Vector3(t.pos.x, 0.8, t.pos.z), M.C.woodEnd, 4);
     if (t.hp <= 0) {
-      this.fellTree(t, by.pos);
-      if (!by.helper && GameState.data.tutorialStep === 0) this.setTutorial(1);
+      if (by.helper) this.fellTree(t, by.pos);
+      else {
+        // talado a mano: vale más, y suma a la racha
+        this.streakN++;
+        const mult = this.handMadeMult() * streakMult(this.streakN);
+        if (t.golden > 0) GameState.track('golden');
+        this.fellTree(t, by.pos, undefined, mult);
+        GameState.track('chop');
+        GameState.track('streak', this.streakN, true);
+        this.floatText(`${tr().handMade}${mult.toFixed(1).replace(/\.0$/, '')}`, new THREE.Vector3(t.pos.x, 2.4, t.pos.z));
+        if (GameState.data.tutorialStep === 0) this.setTutorial(1);
+      }
       return true;
     }
     return false;
@@ -1999,26 +2463,29 @@ export class Game {
    * Voltea un árbol. Si viene `collect`, los troncos van directo ahí (la taladora);
    * si no, caen al piso.
    */
-  private fellTree(t: TreeObj, from: THREE.Vector3, collect?: number[]) {
+  private fellTree(t: TreeObj, from: THREE.Vector3, collect?: number[], mult = 1) {
     t.alive = false;
     t.fallT = 0;
-    t.regrowT = BALANCE.tree.respawnSeconds;
+    t.regrowT = t.boss ? Infinity : BALANCE.tree.respawnSeconds;
     // cae para el lado contrario al que golpea
     t.model.group.userData.fallDir = Math.atan2(t.pos.x - from.x, t.pos.z - from.z);
     if (dist2D(t.pos, this.player.pos) < 12) Sound.treeFall();
-    const v = (t.zone ? BALANCE.zones[t.zone - 1].valueMult : 1) * (t.golden > 0 ? BALANCE.golden.valueMult : 1);
+    const goldV = BALANCE.golden.valueMult + GameState.data.perks.goldenValue * BALANCE.perkFx.goldenValue;
+    const v = (t.zone ? BALANCE.zones[t.zone - 1].valueMult : 1) * (t.golden > 0 ? goldV : 1) * (t.boss ? BALANCE.boss.valueMult : 1) * mult;
+    if (t.boss) this.onBossDown(t);
     if (t.golden > 0) {
       this.setGolden(t, false);
       this.dust(new THREE.Vector3(t.pos.x, 1.5, t.pos.z), 0xffe14d, 16);
       Sound.fanfare();
     }
-    for (let i = 0; i < BALANCE.tree.logsDropped; i++) {
+    const n = t.boss ? BALANCE.boss.logs : BALANCE.tree.logsDropped;
+    for (let i = 0; i < n; i++) {
       if (collect) {
         collect.push(v);
         continue;
       }
       const a = Math.random() * Math.PI * 2;
-      const r = 0.9 + Math.random() * 0.9;
+      const r = t.boss ? 1.4 + Math.random() * 2.2 : 0.9 + Math.random() * 0.9;
       const to = new THREE.Vector3(t.pos.x + Math.cos(a) * r, 0.17, t.pos.z + Math.sin(a) * r);
       this.collide(to);
       this.spawnGroundLog(new THREE.Vector3(t.pos.x, 1.2, t.pos.z), to, v);
@@ -2143,7 +2610,7 @@ export class Game {
         let best: TreeObj | null = null;
         let bs = Infinity;
         for (const t of this.trees) {
-          if (!t.alive || t.claimed || t.growT < 1 || !this.treeOpen(t) || t.golden > 0) continue;
+          if (!t.alive || t.claimed || t.growT < 1 || !this.treeOpen(t) || t.golden > 0 || t.boss) continue;
           const sc = dist2D(t.pos, hv.pos) - t.zone * 10; // prefiere la madera más cara
           if (sc < bs) {
             bs = sc;
@@ -2435,7 +2902,7 @@ export class Game {
 
   private syncCargo(t: Truck) {
     const g = t.cargo;
-    const perRow = t.model === 0 ? 2 : t.model === 1 ? 3 : 4;
+    const perRow = [2, 3, 4, 5][t.model] ?? 4;
     while (g.children.length < t.load) {
       const i = g.children.length;
       const col = i % perRow;
@@ -2469,6 +2936,7 @@ export class Game {
           if (pd.paid >= zprice - 0.001) {
             pd.paid = 0;
             GameState.unlockZone();
+            GameState.track('zone');
             this.zoneUnlockPending = true;
           }
         }
@@ -2524,6 +2992,7 @@ export class Game {
         if (pd.paid >= price - 0.001) {
           pd.paid = 0;
           GameState.levelUp(id);
+          GameState.track('upgrades');
           Sound.upgrade();
           pd.bump = 1;
           this.applyUpgrades();
@@ -2664,13 +3133,20 @@ export class Game {
     } else {
       // después del tutorial: avisar el cuello de botella
       const gold = this.trees.find((t) => t.golden > 0 && t.alive);
+      const o = this.order;
       if (gold) {
         hint = L.golden;
         target = gold.pos;
-      } else if (this.order) {
-        hint = this.order.need > storageCapacity(d.levels.storage) ? L.orderTooBig : L.orderHint(this.order.need);
-        target = new THREE.Vector3(LAYOUT.yardLeft + this.yard.w / 2, 0, 0);
-      } else if (this.warnStorage) hint = L.hintStorageFull;
+      } else if (this.boss && this.boss.alive) {
+        hint = L.bossAppear;
+        target = this.boss.pos;
+      } else if (o) {
+        if (o.kind === 'plank') {
+          hint = o.need > storageCapacity(d.levels.storage) ? L.orderTooBig : L.orderHint(o.need);
+          target = new THREE.Vector3(LAYOUT.yardLeft + this.yard.w / 2, 0, 0);
+        } else hint = L.orderHintProduct(o.need, L.orderKinds[o.kind]);
+      } else if (this.offers.length) hint = L.orderNew;
+      else if (this.warnStorage) hint = L.hintStorageFull;
       else if (this.warnSaw) hint = L.hintSawBusy;
       else {
         const padAt = (id: string) => {
@@ -2724,6 +3200,22 @@ export class Game {
     place(this.millLabel, (LAYOUT.millLeft + this.millRight) / 2, 4.2, 0);
     place(this.yardLabel, LAYOUT.yardLeft + this.yard.w / 2, 2.6, 0);
     for (const t of this.trucks) if (t.state === 'load') place(t.label, t.parkX, 2.4, t.z);
+    if (this.orderTruck && this.order) place(this.orderLabel, this.orderTruck.x, 2.8, ORDER_LANE_Z);
+    else this.orderLabel.style.display = 'none';
+    // racha del jugador
+    if (this.streakN >= 2) {
+      this.streakLabel.style.display = '';
+      const txt = tr().streak(streakMult(this.streakN).toFixed(1));
+      if (this.streakLabel.textContent !== txt) this.streakLabel.textContent = txt;
+      place(this.streakLabel, this.player.pos.x, 2.6 + Math.ceil(this.player.carry / 2) * 0.27 + (this.player.carry > 0 ? 0.55 : 0), this.player.pos.z);
+    } else this.streakLabel.style.display = 'none';
+    // árbol gigante
+    const b = this.boss;
+    if (b && b.alive && b.growT >= 1) {
+      this.bossLabel.style.display = '';
+      this.bossLabel.textContent = tr().bossLabel;
+      place(this.bossLabel, b.pos.x, 3.4 * b.scale + 0.7, b.pos.z);
+    } else this.bossLabel.style.display = 'none';
     // muelle y barco
     if (GameState.data.levels.port > 0) {
       const max = BALANCE.upgrades.port.dockWaitMax;

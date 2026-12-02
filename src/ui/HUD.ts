@@ -3,7 +3,8 @@
  * barra de venta, sonido, reinicio, mensajes guía y ventanas.
  * Las mejoras NO están acá: se compran pisando cuadros en el piso.
  */
-import { BALANCE, COMPANY_STAGES, PERK_IDS, companyStage, perkInfo, plankValue, saleGoal } from '../config/balance';
+import { BALANCE, COMPANY_STAGES, LookNeed, PERK_IDS, companyStage, perkInfo, plankValue, saleGoal } from '../config/balance';
+import type { OrderOffer } from '../three/Game';
 import { GameState, fmt } from '../systems/GameState';
 import { Sound } from '../systems/Sound';
 import { lang, onLangChange, setLang, stageName, territoryName, tr } from '../i18n';
@@ -15,6 +16,12 @@ export interface HUDHandlers {
   rewarded(): void;
   /** Abrir mejoras permanentes (⭐). */
   perks(): void;
+  /** Abrir el tablero de pedidos (📋). */
+  orders(): void;
+  /** Misiones del día (🎯). */
+  missions(): void;
+  /** Ropa (👕). */
+  looks(): void;
 }
 
 const $ = <T extends HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;
@@ -30,6 +37,7 @@ export class HUD {
           <div class="gold" id="gold">🪙 <span>0</span></div>
           <div class="stage" id="stage"></div>
           <button class="stars" id="starsBtn"></button>
+          <button class="ordersBtn" id="ordersBtn"></button>
           <div class="order" id="order"><span></span><i></i></div>
           <button class="adBtn" id="adBtn">📺 Oro gratis</button>
         </div>
@@ -39,6 +47,8 @@ export class HUD {
           <button class="sell" id="sellBtn">💼 ¡Vender Empresa!</button>
         </div>
         <div class="right">
+          <button class="icon" id="missionsBtn" title="Missions"><span>🎯</span><b class="badge" id="missionsBadge"></b></button>
+          <button class="icon" id="looksBtn" title="Clothes">👕</button>
           <button class="icon lang" id="langBtn" title="Language / Idioma"></button>
           <button class="icon" id="muteBtn" title="Sound">🔊</button>
           <button class="icon" id="resetBtn" title="Reiniciar partida">↺</button>
@@ -51,6 +61,9 @@ export class HUD {
     $('#resetBtn', this.root).addEventListener('click', () => this.handlers.reset());
     $('#adBtn', this.root).addEventListener('click', () => this.handlers.rewarded());
     $('#starsBtn', this.root).addEventListener('click', () => this.handlers.perks());
+    $('#ordersBtn', this.root).addEventListener('click', () => this.handlers.orders());
+    $('#missionsBtn', this.root).addEventListener('click', () => this.handlers.missions());
+    $('#looksBtn', this.root).addEventListener('click', () => this.handlers.looks());
     $('#langBtn', this.root).addEventListener('click', () => setLang(lang === 'en' ? 'es' : 'en'));
     onLangChange(() => this.refresh());
     $('#muteBtn', this.root).addEventListener('click', () => {
@@ -85,6 +98,103 @@ export class HUD {
     sb.textContent = L.starsBtn(d.stars);
     sb.classList.toggle('show', d.starsTotal > 0);
     sb.classList.toggle('glow', PERK_IDS.some((id) => GameState.canBuyPerk(id)));
+    const ms = GameState.missions;
+    const done = ms.filter((m) => m.done).length;
+    $('#missionsBadge', this.root).textContent = `${done}/${ms.length}`;
+    $('#missionsBtn', this.root).classList.toggle('alldone', done === ms.length);
+    if (this.boardN) $('#ordersBtn', this.root).textContent = L.ordersBtn(this.boardN);
+  }
+
+  private boardN = 0;
+  /** Botón del tablero de pedidos (n = pedidos para elegir; 0 = oculto). */
+  setOrderBoard(n: number) {
+    if (n === this.boardN) return;
+    this.boardN = n;
+    const b = $('#ordersBtn', this.root);
+    b.classList.toggle('show', n > 0);
+    if (n) b.textContent = tr().ordersBtn(n);
+  }
+
+  /** Tablero de pedidos: elegís uno. */
+  ordersModal(offers: OrderOffer[], onPick: (i: number) => void, onClose: () => void) {
+    const L = tr();
+    const icon = { plank: '🪵', furniture: '🪑', paper: '📜' };
+    const cards = offers
+      .map(
+        (o, i) => `<div class="ocard">
+          <div class="pi">${icon[o.kind]}</div>
+          <div class="pt"><b>${L.orderSize[o.size]}</b> · ${o.need} ${L.orderKinds[o.kind]}<br>
+            <small>${L.orderWhere[o.kind]} · ⏱ ${Math.round(o.time)}s · x${o.bonus.toFixed(1)}</small><br>
+            <span class="est">~🪙 ${fmt(o.est)}</span></div>
+          <button class="pbuy" data-i="${i}">${L.orderTake}</button>
+        </div>`,
+      )
+      .join('');
+    this.modal(`<h2>${L.ordersTitle}</h2><p class="small">${L.ordersText}</p><div class="perks orders">${cards}</div>`, [
+      { label: L.orderLater, onClick: onClose },
+    ]);
+    this.root.querySelectorAll<HTMLButtonElement>('.ocard .pbuy').forEach((b) =>
+      b.addEventListener('click', () => {
+        $('#modal', this.root).classList.add('hidden');
+        Sound.upgrade();
+        onPick(Number(b.dataset.i));
+        onClose();
+      }),
+    );
+  }
+
+  /** Misiones del día. */
+  missionsModal(onClose: () => void) {
+    const L = tr();
+    const rows = GameState.missions
+      .map((m) => {
+        const name = L.missionNames[m.id](m.target);
+        const pct = Math.min(100, (m.prog / m.target) * 100).toFixed(0);
+        return `<div class="mission ${m.done ? 'done' : ''}">
+          <div class="pt"><b>${m.done ? '✅ ' : ''}${name}</b><div class="mbar"><i style="width:${pct}%"></i></div><small>${m.prog}/${m.target}</small></div>
+          <div class="reward">+⭐ ${m.stars}</div>
+        </div>`;
+      })
+      .join('');
+    this.modal(`<h2>${L.missionsTitle}</h2><p class="small">${L.missionsText}</p><div class="missions">${rows}</div>`, [
+      { label: L.close, cls: 'primary', onClick: onClose },
+    ]);
+  }
+
+  /** Ropa: sombrero y remera para vos y para la cuadrilla. */
+  looksModal(onChange: () => void, onClose: () => void) {
+    const L = tr();
+    const render = () => {
+      const lk = GameState.data.look;
+      const chips = (kind: 'hat' | 'shirt', key: 'hat' | 'shirt' | 'crewHat' | 'crewShirt') => {
+        const list = (kind === 'hat' ? BALANCE.looks.hats : BALANCE.looks.shirts) as readonly { id: string; need: LookNeed; icon?: string; color?: number }[];
+        return list
+          .map((it) => {
+            const ok = GameState.lookUnlocked(it.need);
+            const sel = lk[key] === it.id;
+            const face = kind === 'hat' ? it.icon : `<i class="sw" style="background:#${(it.color ?? 0).toString(16).padStart(6, '0')}"></i>`;
+            const name = kind === 'hat' ? L.hats[it.id] : L.shirts[it.id];
+            const title = ok ? name : `🔒 ${L.needText(it.need ?? {})}`;
+            return `<button class="chip ${sel ? 'sel' : ''}" data-key="${key}" data-id="${it.id}" ${ok ? '' : 'disabled'} title="${title}">${face}<small>${ok ? name : '🔒 ' + L.needText(it.need ?? {})}</small></button>`;
+          })
+          .join('');
+      };
+      return `<h2>${L.looksTitle}</h2>
+        <h3>${L.looksYou}</h3><div class="chips">${chips('hat', 'hat')}</div><div class="chips">${chips('shirt', 'shirt')}</div>
+        <h3>${L.looksCrew}</h3><div class="chips">${chips('hat', 'crewHat')}</div><div class="chips">${chips('shirt', 'crewShirt')}</div>`;
+    };
+    const open = () => {
+      this.modal(render(), [{ label: L.close, cls: 'primary', onClick: onClose }]);
+      this.root.querySelectorAll<HTMLButtonElement>('.chip').forEach((b) =>
+        b.addEventListener('click', () => {
+          GameState.setLook(b.dataset.key as 'hat', b.dataset.id!);
+          Sound.pickup();
+          onChange();
+          open();
+        }),
+      );
+    };
+    open();
   }
 
   /** Pedido activo (o null para ocultarlo). */
@@ -108,6 +218,8 @@ export class HUD {
         const [name, desc] = L.perks[id];
         const maxed = GameState.perkMaxed(id);
         const cost = GameState.perkCost(id);
+        if (!GameState.perkUnlocked(id))
+          return `<div class="perk locked"><div class="pi">🔒</div><div class="pt"><b>${name}</b><br><small>${L.perkLocked(info.unlock)}</small></div></div>`;
         return `<div class="perk ${maxed ? 'maxed' : ''}">
           <div class="pi">${info.icon}</div>
           <div class="pt"><b>${name}</b> <span class="lv">${lv}/${info.max}</span><br><small>${desc(Math.max(1, lv + (maxed ? 0 : 1)))}</small></div>
@@ -148,8 +260,16 @@ export class HUD {
 
   /** Cartel grande en el centro (ej: "¡Nueva etapa!"). */
   banner(text: string) {
+    // si ya hay carteles en pantalla, el nuevo va más abajo (no se pisan)
+    const live = Array.from(this.root.querySelectorAll<HTMLElement>('.banner'));
+    if (live.some((x) => x.textContent === text)) return;
+    const used = new Set(live.map((x) => Number(x.dataset.slot)));
+    let slot = 0;
+    while (used.has(slot)) slot++;
     const b = document.createElement('div');
     b.className = 'banner';
+    b.dataset.slot = String(slot);
+    b.style.top = `calc(34% + ${slot * 64}px)`;
     b.textContent = text;
     this.root.appendChild(b);
     setTimeout(() => b.remove(), 2600);

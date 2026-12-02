@@ -32,3 +32,8 @@
 | 2026-12-02 | Estrellas ⭐ al vender + 8 mejoras permanentes; las mejoras cuestan x2.4 por territorio y la meta crece x3.8 | Paso 3. El bot crítico mostró que sin esto los territorios 2+ se pasaban en 2–3 minutos. |
 | 2026-12-02 | Árbol dorado cada ~80 s (madera x5, sólo para el jugador) | Momento de sorpresa para que el jugador se mueva por el mapa. |
 | 2026-12-02 | Bot crítico `npm run playtest` (tools/playtest.cjs) | Juega solo 40 min simulados y escribe un informe de ritmo, cuellos de botella y errores. |
+| 2026-12-02 | Madera talada a mano vale x2 + racha (hasta x2.5) + Cuatriciclo (más velocidad y carga) | Mejora 1 del bot: el jugador aportaba sólo 5% del valor. |
+| 2026-12-02 | Tablero de pedidos: 3 para elegir (chico/grande/urgente o muebles/papel) con camión especial | Mejora 2: el pedido único salía siempre igual. |
+| 2026-12-02 | 13 mejoras permanentes en 3 ramas que se abren con ⭐ ganadas (0, 8, 20, 40) | Mejora 3: a los 60 min estaban todas al máximo. |
+| 2026-12-02 | Techos más altos (hacha/sierra/camión 25, acopio 30, taladora 20, cadena 20) y saltos visuales | Mejora 4: sierra láser, doble acoplado, grúa puente, cosechadoras pro, motosierra de oro/láser. |
+| 2026-12-02 | Árbol gigante (1 por territorio), tormenta, 3 misiones diarias y ropa para el equipo | Mejora 5: contenido nuevo. La ropa es sólo estética. |

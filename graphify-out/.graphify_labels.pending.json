@@ -7,7 +7,7 @@
   "5": "GameStateImpl",
   "6": "CrazySDKImpl",
   "7": "compilerOptions",
-  "8": "HUD.ts",
+  "8": "GameState.ts",
   "9": "🌲 Timber Tycoon: Exit & Expand",
   "10": "Visión del juego",
   "11": "single-file.mjs",
@@ -15,5 +15,11 @@
   "13": "DECISIONS.md",
   "14": "deploy.yml",
   "15": "vite-env.d.ts",
-  "16": "playtest.cjs"
+  "16": "playtest.cjs",
+  "17": ".applyUpgrades",
+  "18": "HUD",
+  "19": "HUD.ts",
+  "20": "CrazySDK.ts",
+  "21": ".constructor",
+  "22": "fmt"
 }

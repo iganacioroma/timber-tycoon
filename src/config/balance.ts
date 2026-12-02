@@ -20,6 +20,15 @@ export const BALANCE = {
     carryPerToolTier: 5, // +5 troncos por cada herramienta nueva
     chopRange: 70, // distancia para talar automáticamente
     pickupRange: 80, // distancia para levantar troncos del piso (efecto imán)
+    handMadeMult: 2, // la madera que talás VOS vale x2 ("hecha a mano")
+  },
+
+  // ---------- Racha: talar seguido sin parar ----------
+  // Cada árbol que tirás sin dejar de talar más de `windowSeconds` suma a la racha.
+  streak: {
+    windowSeconds: 3.5, // si no golpeás nada en este tiempo, la racha se corta
+    perTree: 0.1, // +10% de valor por cada árbol seguido
+    maxBonus: 1.5, // tope: +150% (racha x2.5)
   },
 
   // ---------- Árboles ----------
@@ -41,8 +50,8 @@ export const BALANCE = {
       name: 'Hacha',
       icon: '🪓',
       baseCost: 10,
-      growth: 1.55,
-      maxLevel: 15,
+      growth: 1.5,
+      maxLevel: 25,
       // efecto por nivel
       baseDamage: 1,
       damagePerLevel: 0.6, // daño = baseDamage + nivel * damagePerLevel
@@ -56,14 +65,16 @@ export const BALANCE = {
         { name: 'Hacha doble', icon: '🪓' },
         { name: 'Motosierra', icon: '🪚' },
         { name: 'Motosierra Pro', icon: '🪚' },
+        { name: 'Motosierra de oro', icon: '🪚' },
+        { name: 'Sierra láser', icon: '⚡' },
       ],
     },
     harvester: {
       name: 'Taladora',
       icon: '🚜',
       baseCost: 40, // nivel 1 = la comprás por primera vez
-      growth: 1.6,
-      maxLevel: 15,
+      growth: 1.55,
+      maxLevel: 20,
       // La taladora es una máquina que anda sola: va al mejor árbol abierto, lo corta,
       // junta los troncos y los deja en el aro más cercano.
       baseIntervalSeconds: 4.5, // segundos que tarda en cortar un árbol (nivel 1)
@@ -71,6 +82,7 @@ export const BALANCE = {
       minIntervalSeconds: 0.7,
       levelsPerMachine: 4, // cada 4 niveles suma otra máquina (nivel 1, 5, 9, 13)
       maxMachines: 4,
+      proLevel: 12, // desde este nivel las máquinas son "Cosechadoras Pro" (más grandes)
       baseLoad: 9, // troncos que lleva (nivel 1)
       loadPerLevel: 3,
       speed: 170, // px/s (nivel 1)
@@ -83,14 +95,14 @@ export const BALANCE = {
       name: 'Sierra',
       icon: '⚙️',
       baseCost: 20,
-      growth: 1.5,
-      maxLevel: 15,
+      growth: 1.45,
+      maxLevel: 25,
       baseProcessSeconds: 1.6, // segundos por tronco
       processMultPerLevel: 0.88,
       minProcessSeconds: 0.25,
       valueBonusPerLevel: 0.2, // +20% valor del tablón por nivel
       levelsPerMouth: 3, // cada 3 niveles el aserradero suma una boca (sierra en paralelo)
-      maxMouths: 4,
+      maxMouths: 5, // con 5 bocas pasa a ser la planta con sierras láser
       queueWarning: 8, // troncos esperando para avisar "Sierra saturada"
     },
     helpers: {
@@ -98,7 +110,7 @@ export const BALANCE = {
       icon: '👷',
       baseCost: 25,
       growth: 1.9,
-      maxLevel: 10, // nivel = cantidad de ayudantes
+      maxLevel: 12, // nivel = cantidad de ayudantes
       speed: 150, // px/s (el jugador va a 230)
       swingSeconds: 0.7,
       damageFactor: 0.6, // pegan 60% de lo que pega tu herramienta actual
@@ -108,8 +120,8 @@ export const BALANCE = {
       name: 'Acopio',
       icon: '🏗️',
       baseCost: 18,
-      growth: 1.6,
-      maxLevel: 15,
+      growth: 1.5,
+      maxLevel: 30,
       baseCapacity: 8, // tablones que entran en el acopio
       capacityPerLevel: 6,
     },
@@ -119,7 +131,7 @@ export const BALANCE = {
       icon: '🪑',
       baseCost: 1500, // nivel 1 = la construís
       growth: 1.75,
-      maxLevel: 10,
+      maxLevel: 20,
       planksPerItem: 3, // tablones que usa para un mueble
       baseCraftSeconds: 3.2,
       craftMultPerLevel: 0.88,
@@ -132,7 +144,7 @@ export const BALANCE = {
       icon: '🚢',
       baseCost: 3000,
       growth: 1.75,
-      maxLevel: 10,
+      maxLevel: 20,
       baseShipCapacity: 10, // productos por viaje
       shipCapacityPerLevel: 5,
       baseTripSeconds: 18,
@@ -147,7 +159,7 @@ export const BALANCE = {
       icon: '📜',
       baseCost: 5000,
       growth: 1.75,
-      maxLevel: 10,
+      maxLevel: 20,
       logsPerRoll: 4, // aserrín de N troncos aserrados = 1 rollo de papel
       baseCraftSeconds: 2.6,
       craftMultPerLevel: 0.88,
@@ -159,8 +171,8 @@ export const BALANCE = {
       name: 'Camión',
       icon: '🚚',
       baseCost: 20,
-      growth: 1.55,
-      maxLevel: 15,
+      growth: 1.5,
+      maxLevel: 25,
       baseCapacity: 6, // tablones por viaje
       capacityPerLevel: 2,
       levelsPerTruck: 3, // cada 3 niveles se abre otro lugar en el patio = otro camión
@@ -169,6 +181,17 @@ export const BALANCE = {
       tripMultPerLevel: 0.92,
       minTripSeconds: 2.5,
       idleDepartSeconds: 8, // si tiene carga y nadie le trae nada, sale solo
+    },
+    // ---------- Cuatriciclo: para caminar menos (el jugador anda más rápido y lleva más) ----------
+    cart: {
+      name: 'Cuatriciclo',
+      icon: '🛻',
+      baseCost: 60,
+      growth: 1.7,
+      maxLevel: 15,
+      firstSpeedBonus: 0.2, // al comprarlo: +20% de velocidad
+      speedPerLevel: 0.05, // y +5% por cada nivel
+      carryPerLevel: 2, // +2 troncos por nivel
     },
   },
 
@@ -203,16 +226,75 @@ export const BALANCE = {
   ],
   zoneStageLevels: 4, // cada zona desbloqueada suma como 4 niveles para la etapa de la empresa
 
-  // ---------- Pedidos (se juntan tablones en el ACOPIO y pagan con bonus) ----------
+  // ---------- Pedidos: un tablero con 3 para elegir (botón 📋) ----------
+  // Elegís uno; viene un camión especial a buscarlo y paga con bonus si llegás a tiempo.
   orders: {
-    firstDelaySeconds: 40, // después del tutorial
-    cooldownSeconds: 60, // entre un pedido y el siguiente
+    firstDelaySeconds: 40, // después del tutorial aparece el primer tablero
+    cooldownSeconds: 45, // entre un pedido terminado y el próximo tablero
     minPlanks: 6,
-    sizeMin: 0.8, // el pedido pide entre 80% y 115% de lo que entra en el acopio
-    sizeMax: 1.15, // (si pide más de lo que entra, hay que agrandar el acopio a tiempo)
-    baseSeconds: 30, // tiempo para cumplirlo = base + por tablón
-    secondsPerPlank: 1.2,
-    bonus: 1.8, // paga x1.8 lo que valen esos tablones
+    // Pedidos de tablones (se juntan en el ACOPIO). size = fracción de lo que entra en el acopio.
+    smallPlanks: { size: 0.55, bonus: 1.5, baseSeconds: 25, secondsPerItem: 1.6 },
+    bigPlanks: { size: 1.0, bonus: 2.1, baseSeconds: 14, secondsPerItem: 0.9 },
+    rushPlanks: { size: 0.35, bonus: 1.9, baseSeconds: 10, secondsPerItem: 1.0 }, // urgente: poco pero rápido
+    // Pedidos de productos (se desvían de la cinta del muelle al camión del pedido)
+    furniture: { base: 3, perLevel: 0.6, bonus: 1.8, baseSeconds: 25, secondsPerItem: 7 },
+    paper: { base: 3, perLevel: 0.5, bonus: 1.9, baseSeconds: 25, secondsPerItem: 8 },
+  },
+
+  // ---------- Árbol gigante (jefe): uno por territorio, sólo lo podés talar vos ----------
+  boss: {
+    appearSeconds: 150, // segundos después del tutorial
+    hpMult: 30, // vida = la de un árbol normal x30
+    logs: 15, // troncos que suelta
+    valueMult: 3, // cada tronco vale x3 (y además es "hecho a mano")
+    scale: 2.3,
+  },
+
+  // ---------- Tormenta: de a ratos se oscurece y el viento tira árboles ----------
+  storm: {
+    firstSeconds: 200, // primera tormenta (después del tutorial)
+    everySeconds: 240,
+    lastsSeconds: 14,
+    treesDown: 6, // árboles que tira (los troncos quedan en el piso para juntar)
+    darken: 0.45, // cuánto baja la luz (0 = nada, 1 = negro)
+  },
+
+  // ---------- Misiones diarias (3 por día, cambian a medianoche) ----------
+  // Cada día salen 3 misiones distintas: una fácil, una media y una difícil.
+  missions: {
+    perDay: 3,
+    pool: [
+      { id: 'chop', targets: [25, 50, 90], stars: [1, 2, 3] }, // talá árboles vos
+      { id: 'orders', targets: [2, 4, 6], stars: [1, 2, 3] }, // cumplí pedidos
+      { id: 'golden', targets: [1, 2, 4], stars: [1, 2, 3] }, // talá árboles dorados
+      { id: 'ship', targets: [2, 4, 8], stars: [1, 2, 3] }, // mandá barcos
+      { id: 'streak', targets: [5, 8, 12], stars: [1, 2, 3] }, // llegá a una racha
+      { id: 'upgrades', targets: [10, 20, 35], stars: [1, 2, 3] }, // comprá mejoras
+      { id: 'zone', targets: [1, 2, 4], stars: [1, 2, 3] }, // abrí zonas
+      { id: 'boss', targets: [1, 1, 2], stars: [2, 2, 3] }, // talá árboles gigantes
+    ],
+  },
+
+  // ---------- Ropa (cosméticos, no cambian números) ----------
+  // need: qué hace falta para desbloquearla. sales = empresas vendidas,
+  // starsTotal = estrellas ganadas en total, missions = misiones cumplidas, bosses = gigantes talados
+  looks: {
+    hats: [
+      { id: 'helmet', icon: '⛑️', need: null },
+      { id: 'cap', icon: '🧢', need: { sales: 1 } },
+      { id: 'beanie', icon: '🧶', need: { missions: 3 } },
+      { id: 'cowboy', icon: '🤠', need: { starsTotal: 20 } },
+      { id: 'viking', icon: '🪖', need: { bosses: 2 } },
+      { id: 'crown', icon: '👑', need: { sales: 4 } },
+    ],
+    shirts: [
+      { id: 'red', color: 0xd9443a, need: null },
+      { id: 'blue', color: 0x2f7dd1, need: null },
+      { id: 'plaid', color: 0x9b2226, need: { missions: 1 } },
+      { id: 'green', color: 0x37b37e, need: { sales: 1 } },
+      { id: 'black', color: 0x2b2d33, need: { bosses: 1 } },
+      { id: 'gold', color: 0xf2c230, need: { starsTotal: 40 } },
+    ],
   },
 
   // ---------- Árbol dorado (aparece de a ratos) ----------
@@ -229,15 +311,21 @@ export const BALANCE = {
     perExtraGoal: 1, // + 1 por cada meta extra que superaste (máx 5)
     maxExtra: 5,
   },
+  // unlock = estrellas ganadas EN TOTAL para que aparezca (las ramas nuevas se abren de a poco)
   perks: [
-    { id: 'capital', icon: '💰', max: 5, baseCost: 1, costStep: 1 }, // empezás con oro
-    { id: 'sharp', icon: '🪓', max: 5, baseCost: 1, costStep: 1 }, // +15% daño
-    { id: 'boots', icon: '👟', max: 5, baseCost: 1, costStep: 1 }, // +8% velocidad
-    { id: 'contracts', icon: '🤝', max: 10, baseCost: 2, costStep: 1 }, // +10% a todas las ventas
-    { id: 'crew', icon: '👷', max: 3, baseCost: 2, costStep: 2 }, // empezás con ayudantes
-    { id: 'machine', icon: '🚜', max: 1, baseCost: 3, costStep: 0 }, // empezás con taladora
-    { id: 'vip', icon: '📋', max: 4, baseCost: 2, costStep: 1 }, // pedidos pagan +0.5x
-    { id: 'luck', icon: '✨', max: 3, baseCost: 2, costStep: 2 }, // más árboles dorados
+    { id: 'capital', icon: '💰', max: 10, baseCost: 1, costStep: 1, unlock: 0 }, // empezás con oro
+    { id: 'sharp', icon: '🪓', max: 10, baseCost: 1, costStep: 1, unlock: 0 }, // +15% daño
+    { id: 'boots', icon: '👟', max: 8, baseCost: 1, costStep: 1, unlock: 0 }, // +8% velocidad
+    { id: 'contracts', icon: '🤝', max: 20, baseCost: 2, costStep: 1, unlock: 0 }, // +10% a todas las ventas
+    { id: 'handMade', icon: '🖐️', max: 6, baseCost: 1, costStep: 1, unlock: 0 }, // madera a mano vale más
+    { id: 'crew', icon: '👷', max: 5, baseCost: 2, costStep: 2, unlock: 8 }, // empezás con ayudantes
+    { id: 'vip', icon: '📋', max: 8, baseCost: 2, costStep: 1, unlock: 8 }, // pedidos pagan más
+    { id: 'orderTime', icon: '⏱️', max: 5, baseCost: 2, costStep: 1, unlock: 8 }, // pedidos con más tiempo
+    { id: 'luck', icon: '✨', max: 5, baseCost: 2, costStep: 2, unlock: 8 }, // más árboles dorados
+    { id: 'machine', icon: '🚜', max: 1, baseCost: 4, costStep: 0, unlock: 20 }, // empezás con taladora
+    { id: 'startZone', icon: '🗺️', max: 2, baseCost: 6, costStep: 6, unlock: 20 }, // empezás con zonas abiertas
+    { id: 'shipFast', icon: '⚓', max: 5, baseCost: 3, costStep: 2, unlock: 20 }, // el barco sale más seguido
+    { id: 'goldenValue', icon: '🌟', max: 5, baseCost: 3, costStep: 2, unlock: 40 }, // dorados valen más
   ],
   perkFx: {
     capitalGold: 150, // oro inicial por nivel (x crecimiento de la madera por territorio)
@@ -246,6 +334,10 @@ export const BALANCE = {
     contractsValue: 0.1,
     vipBonus: 0.25,
     luckFaster: 0.3, // árbol dorado 30% más seguido por nivel
+    handMade: 0.25, // +0.25x a la madera talada a mano por nivel
+    orderTime: 0.15, // +15% de tiempo en los pedidos por nivel
+    shipFast: 0.1, // viajes del barco 10% más cortos por nivel
+    goldenValue: 1, // +1x al valor del árbol dorado por nivel
   },
 
   // ---------- Cuadros de compra ----------
@@ -292,12 +384,12 @@ export const TERRITORIES = [
 
 // ---------- Fórmulas (usan los números de arriba) ----------
 
-export type UpgradeId = 'axe' | 'helpers' | 'harvester' | 'saw' | 'storage' | 'truck' | 'furniture' | 'port' | 'paper';
-export const UPGRADE_IDS: UpgradeId[] = ['axe', 'helpers', 'harvester', 'saw', 'storage', 'truck', 'furniture', 'port', 'paper'];
+export type UpgradeId = 'axe' | 'helpers' | 'harvester' | 'saw' | 'storage' | 'truck' | 'cart' | 'furniture' | 'port' | 'paper';
+export const UPGRADE_IDS: UpgradeId[] = ['axe', 'helpers', 'harvester', 'saw', 'cart', 'storage', 'truck', 'furniture', 'port', 'paper'];
 /** Mejoras de la cadena de producción (se construyen en la zona de fábricas). */
 export const CHAIN_IDS: UpgradeId[] = ['furniture', 'port', 'paper'];
 export function zeroLevels(): Record<UpgradeId, number> {
-  return { axe: 0, helpers: 0, harvester: 0, saw: 0, storage: 0, truck: 0, furniture: 0, port: 0, paper: 0 };
+  return { axe: 0, helpers: 0, harvester: 0, saw: 0, storage: 0, truck: 0, cart: 0, furniture: 0, port: 0, paper: 0 };
 }
 
 /** Costo de una mejora. En territorios nuevos todo cuesta más (igual que sube el valor de la madera). */
@@ -320,8 +412,18 @@ export function toolTier(axeLevel: number) {
   const a = BALANCE.upgrades.axe;
   return Math.min(a.tiers.length - 1, Math.floor(axeLevel / a.levelsPerTier));
 }
-export function carryCapacity(axeLevel: number) {
-  return BALANCE.player.carryCapacity + toolTier(axeLevel) * BALANCE.player.carryPerToolTier;
+export function carryCapacity(axeLevel: number, cartLevel = 0) {
+  return BALANCE.player.carryCapacity + toolTier(axeLevel) * BALANCE.player.carryPerToolTier + cartLevel * BALANCE.upgrades.cart.carryPerLevel;
+}
+/** Velocidad extra del cuatriciclo (1 = sin cuatriciclo). */
+export function cartSpeed(level: number) {
+  const c = BALANCE.upgrades.cart;
+  return level <= 0 ? 1 : 1 + c.firstSpeedBonus + (level - 1) * c.speedPerLevel;
+}
+/** Racha: multiplicador de valor según árboles seguidos (1 = sin racha). */
+export function streakMult(n: number) {
+  const s = BALANCE.streak;
+  return 1 + Math.min(s.maxBonus, Math.max(0, n - 1) * s.perTree);
 }
 export function beltLength(harvesterLevel: number) {
   const h = BALANCE.upgrades.harvester;
@@ -349,7 +451,20 @@ export function harvesterCount(level: number) {
   if (level <= 0) return 0;
   return Math.min(h.maxMachines, 1 + Math.floor((level - 1) / h.levelsPerMachine));
 }
-export type PerkId = 'capital' | 'sharp' | 'boots' | 'contracts' | 'crew' | 'machine' | 'vip' | 'luck';
+export type PerkId =
+  | 'capital'
+  | 'sharp'
+  | 'boots'
+  | 'contracts'
+  | 'handMade'
+  | 'crew'
+  | 'vip'
+  | 'orderTime'
+  | 'luck'
+  | 'machine'
+  | 'startZone'
+  | 'shipFast'
+  | 'goldenValue';
 export const PERK_IDS = BALANCE.perks.map((p) => p.id) as PerkId[];
 export function perkInfo(id: PerkId) {
   return BALANCE.perks.find((p) => p.id === id)!;
@@ -359,7 +474,9 @@ export function perkCost(id: PerkId, level: number) {
   return p.baseCost + level * p.costStep;
 }
 export function zeroPerks(): Record<PerkId, number> {
-  return { capital: 0, sharp: 0, boots: 0, contracts: 0, crew: 0, machine: 0, vip: 0, luck: 0 };
+  const out = {} as Record<PerkId, number>;
+  for (const id of PERK_IDS) out[id] = 0;
+  return out;
 }
 export function harvesterLoad(level: number) {
   const h = BALANCE.upgrades.harvester;
@@ -389,9 +506,10 @@ export function shipCapacity(level: number) {
   const p = BALANCE.upgrades.port;
   return p.baseShipCapacity + Math.max(0, level - 1) * p.shipCapacityPerLevel;
 }
-export function shipTripSeconds(level: number) {
+export function shipTripSeconds(level: number, fastPerk = 0) {
   const p = BALANCE.upgrades.port;
-  return Math.max(p.minTripSeconds, p.baseTripSeconds * Math.pow(p.tripMultPerLevel, Math.max(0, level - 1)));
+  const base = Math.max(p.minTripSeconds, p.baseTripSeconds * Math.pow(p.tripMultPerLevel, Math.max(0, level - 1)));
+  return base * Math.max(0.4, 1 - fastPerk * BALANCE.perkFx.shipFast);
 }
 export function exportBonus(level: number) {
   return 1 + Math.max(0, level - 1) * BALANCE.upgrades.port.exportBonusPerLevel;
@@ -452,11 +570,43 @@ export function zoneCost(i: number, territory: number) {
   return Math.ceil(BALANCE.zones[i].cost * Math.pow(BALANCE.prestige.plankValueGrowth, territory));
 }
 
-/** Tamaño visual del acopio (1..4). */
+/** Tamaño visual del acopio (1..5; el 5 suma una grúa puente). */
 export function storageTier(level: number) {
-  return Math.min(4, 1 + Math.floor(level / 4));
+  return Math.min(5, 1 + Math.floor(level / 4));
 }
-/** Modelo del camión (0 = camioneta, 1 = camión, 2 = semirremolque). */
+/** Modelo del camión (0 = camioneta, 1 = camión, 2 = semirremolque, 3 = doble acoplado). */
 export function truckModel(level: number) {
-  return Math.min(2, Math.floor(level / 5));
+  return Math.min(3, Math.floor(level / 5));
+}
+
+// ---------- Misiones diarias ----------
+export type MissionId = (typeof BALANCE.missions.pool)[number]['id'];
+/** Día local en formato AAAA-MM-DD (las misiones cambian a medianoche). */
+export function todayKey(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+/** Las 3 misiones del día: siempre las mismas para la misma fecha. */
+export function missionsFor(day: string) {
+  let h = 2166136261;
+  for (let i = 0; i < day.length; i++) h = Math.imul(h ^ day.charCodeAt(i), 16777619);
+  const rnd = () => {
+    h = Math.imul(h ^ (h >>> 15), 2246822519);
+    h = Math.imul(h ^ (h >>> 13), 3266489917);
+    return ((h ^= h >>> 16) >>> 0) / 4294967296;
+  };
+  const pool = BALANCE.missions.pool.map((m) => m.id as string);
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, BALANCE.missions.perDay).map((id, diff) => {
+    const def = BALANCE.missions.pool.find((m) => m.id === id)!;
+    return { id: id as MissionId, target: def.targets[diff] as number, stars: def.stars[diff] as number };
+  });
+}
+
+// ---------- Ropa ----------
+export type LookNeed = { sales?: number; starsTotal?: number; missions?: number; bosses?: number } | null;
+export function shirtColor(id: string) {
+  return (BALANCE.looks.shirts.find((s) => s.id === id) ?? BALANCE.looks.shirts[0]).color;
 }
