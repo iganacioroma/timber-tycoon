@@ -13,6 +13,7 @@ import {
   COMPANY_STAGES,
   UPGRADE_IDS,
   UpgradeId,
+  ZONE_COUNT,
   axeDamage,
   axeSwingSeconds,
   beltLength,
@@ -38,7 +39,7 @@ import { GameState, fmt } from '../systems/GameState';
 import { Sound } from '../systems/Sound';
 import { Bridge } from '../systems/Bridge';
 import * as M from './models';
-import { stageName, toolName, tr, upgradeName } from '../i18n';
+import { stageName, toolName, tr, upgradeName, zoneName } from '../i18n';
 
 // ---------- Medidas del mapa (no son balance) ----------
 const PX = 1 / 42; // los números de balance están en "píxeles" del juego viejo
@@ -60,6 +61,28 @@ const LAYOUT = {
   camUnitsTallPortrait: 21,
 };
 
+// ---------- Zonas nuevas del mapa (todas medidas relativas al borde del bosque inicial F) ----------
+interface Rect {
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+}
+type LineId = 'west' | 'north' | 'nw';
+const ZONE_KINDS: M.TreeKind[] = ['pine', 'oak', 'snow', 'sequoia'];
+const ZONE_GROUND = [0x5c9a45, 0x9db44e, 0xe6eef2, 0x6f8a3c];
+const NORTH_LINE_X = -5.4; // cinta que baja desde los robles
+const NW_LINE_DX = 5; // cinta que baja desde las secuoyas (x = F - 5)
+const LINE_TOP_Z = -16;
+function zoneLayout(F: number) {
+  return [
+    { rect: { x0: F - 16, x1: F, z0: -9.5, z1: 7.4 }, ring: [F - 8, 1.6], gate: [F + 1.6, 5.6], line: 'west' as LineId },
+    { rect: { x0: F, x1: -1, z0: -23, z1: -9.5 }, ring: [-7, -13], gate: [-6.2, -8.2], line: 'north' as LineId },
+    { rect: { x0: F - 32, x1: F - 16, z0: -9.5, z1: 7.4 }, ring: [F - 24, 1.6], gate: [F - 14.4, 5.6], line: 'west' as LineId },
+    { rect: { x0: F - 16, x1: F, z0: -23, z1: -9.5 }, ring: [F - 6.6, -13], gate: [F - 10, -8.2], line: 'nw' as LineId },
+  ];
+}
+
 const SCREEN_RIGHT = new THREE.Vector3(1, 0, -1).normalize();
 const SCREEN_DOWN = new THREE.Vector3(1, 0, 1).normalize();
 
@@ -78,6 +101,8 @@ interface TreeObj {
   shake: number;
   claimed: boolean;
   bar: HTMLDivElement;
+  zone: number; // 0 = bosque inicial, 1.. = zonas nuevas
+  hpMult: number;
 }
 interface GroundLog {
   mesh: THREE.Group;
@@ -87,11 +112,13 @@ interface GroundLog {
   dropT: number; // 0..1 cayendo; 1 = en el piso
   flyTo: Worker | null;
   flyT: number;
+  v: number; // cuánto vale este tronco (x1 en el bosque inicial)
 }
 interface Worker {
   m: M.WorkerModel;
   pos: THREE.Vector3;
   carry: number;
+  carryV: number[]; // valor de cada tronco que lleva
   swingCd: number;
   swingAnim: number;
   walk: number;
@@ -108,12 +135,32 @@ interface Worker {
 }
 interface MovingItem {
   mesh: THREE.Object3D;
-  x: number;
+  x: number; // posición en la cinta (en las cintas de zona: distancia recorrida)
+  v: number;
 }
 interface Mouth {
   busy: boolean;
   t: number;
+  v: number;
   blade: THREE.Group;
+}
+/** Cinta que trae troncos desde una zona nueva hasta la cinta principal. */
+interface Feeder {
+  id: LineId;
+  ax: number;
+  az: number;
+  bx: number;
+  bz: number;
+  len: number;
+  items: MovingItem[];
+  into: Feeder | null; // null = cinta principal
+  at: number; // dónde entra (x en la principal, distancia en otra cinta)
+}
+/** Aro donde se dejan los troncos. */
+interface Ring {
+  mesh: THREE.Mesh;
+  feeder: Feeder | null; // null = cinta principal
+  at: number;
 }
 interface Truck {
   bay: number;
@@ -124,6 +171,7 @@ interface Truck {
   model: number;
   state: 'load' | 'trip';
   load: number;
+  loadV: number;
   loadCd: number;
   idleT: number;
   tripT: number;
@@ -132,7 +180,7 @@ interface Truck {
   label: HTMLDivElement;
 }
 interface Pad {
-  id: UpgradeId | 'send';
+  id: UpgradeId | 'send' | 'zone';
   pad: M.PadMesh;
   x: number;
   z: number;
@@ -249,6 +297,14 @@ export class Game {
   private decor = new THREE.Group();
   private harvester: THREE.Group | null = null;
   private depositRing!: THREE.Mesh;
+  private rings: Ring[] = [];
+  private feeders: Feeder[] = [];
+  private feederGroup = new THREE.Group();
+  private feederKey = '';
+  private zoneGroup = new THREE.Group();
+  private zoneLabel!: HTMLDivElement;
+  private walk: Rect[] = [];
+  private zoneUnlockPending = false;
   private arrow!: THREE.Group;
   private marker!: THREE.Mesh;
 
@@ -260,8 +316,8 @@ export class Game {
   private yard = { w: 4, d: 3 };
   private stage = 0;
   private teamTier = 0;
-  private millQueue = 0;
-  private storage = 0;
+  private millQ: number[] = []; // troncos esperando en el aserradero (valor de cada uno)
+  private storageV: number[] = []; // tablones en el acopio (valor de cada uno)
   private incoming = 0;
   private harvesterT = 0;
   private sendInside = false;
@@ -273,6 +329,16 @@ export class Game {
   private yardLabel!: HTMLDivElement;
   private warnSaw = false;
   private warnStorage = false;
+
+  private get millQueue() {
+    return this.millQ.length;
+  }
+  private get storage() {
+    return this.storageV.length;
+  }
+  private get F() {
+    return this.bounds.minX;
+  }
 
   constructor(container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -334,10 +400,14 @@ export class Game {
     this.particles = [];
     this.floats = [];
     this.pops = [];
-    this.millQueue = 0;
-    this.storage = 0;
+    this.millQ = [];
+    this.storageV = [];
     this.incoming = 0;
     this.harvester = null;
+    this.rings = [];
+    this.feeders = [];
+    this.feederKey = '';
+    this.zoneUnlockPending = false;
     this.millTier = 0;
     this.yardTier = 0;
     this.build();
@@ -356,11 +426,14 @@ export class Game {
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     this.world.add(ground);
+    // Mundo completo (con todas las zonas, aunque estén cerradas)
+    const F = this.F;
+    const W = { minX: F - 32, minZ: -23 };
     const patches: THREE.Object3D[] = [];
-    for (let i = 0; i < 70; i++) {
+    for (let i = 0; i < 120; i++) {
       const p = new THREE.Mesh(new THREE.CircleGeometry(0.6 + Math.random() * 1.6, 7), M.mat(terr.grassDark));
       p.rotation.x = -Math.PI / 2;
-      p.position.set(this.bounds.minX - 8 + Math.random() * 60, 0.01, -16 + Math.random() * 30);
+      p.position.set(W.minX - 8 + Math.random() * (60 - W.minX), 0.01, W.minZ - 6 + Math.random() * 40);
       patches.push(p);
     }
     this.world.add(mergeStatic(patches, false));
@@ -376,19 +449,23 @@ export class Game {
 
     // Bosque decorativo alrededor (no se tala, da sensación de bosque denso)
     const deco: THREE.Object3D[] = [];
-    for (let i = 0; i < 110; i++) {
+    for (let i = 0; i < 220; i++) {
       const side = Math.random();
       let x: number;
       let z: number;
-      if (side < 0.45) {
-        x = this.bounds.minX + (Math.random() * (LAYOUT.roadEnd - this.bounds.minX - 10));
-        z = this.bounds.minZ - 1.5 - Math.random() * 7;
+      if (side < 0.4) {
+        x = W.minX - 4 + Math.random() * (LAYOUT.roadEnd - W.minX - 6);
+        z = W.minZ - 1.5 - Math.random() * 7;
+      } else if (side < 0.5) {
+        // detrás de la oficina (fuera del mapa)
+        x = 0.5 + Math.random() * 16;
+        z = W.minZ + Math.random() * 12.5;
       } else if (side < 0.7) {
-        x = this.bounds.minX - 1.5 - Math.random() * 7;
-        z = this.bounds.minZ - 6 + Math.random() * 22;
+        x = W.minX - 1.5 - Math.random() * 7;
+        z = W.minZ - 6 + Math.random() * 36;
       } else {
         // franja de adelante: lejos para no tapar los cuadros de compra
-        x = this.bounds.minX - 6 + Math.random() * (LAYOUT.forestRight - this.bounds.minX);
+        x = W.minX - 6 + Math.random() * (LAYOUT.forestRight - W.minX);
         z = this.bounds.maxZ + 4 + Math.random() * 5;
       }
       if (x > 10 && z > -7.5 && z < 5) continue; // no tapar el camino
@@ -396,9 +473,20 @@ export class Game {
       t.group.position.set(x, 0, z);
       deco.push(t.group);
     }
+    // Montañas de fondo detrás de la zona nevada
+    const mountains: THREE.Object3D[] = [];
+    for (let i = 0; i < 6; i++) {
+      const m = M.makeMountain(5 + Math.random() * 2.5, 7 + Math.random() * 4);
+      m.position.set(W.minX - 7 - Math.random() * 5, 0, -26 + i * 6.5);
+      mountains.push(m);
+    }
+    this.world.add(mergeStatic(mountains, true));
     this.world.add(mergeStatic(deco, true));
 
-    // Árboles talables
+    // Árboles talables del bosque inicial
+    const zl = zoneLayout(F);
+    const gates = zl.map((z) => z.gate);
+    const near = (x: number, z: number, pts: number[][], r: number) => pts.some(([px, pz]) => Math.hypot(px - x, pz - z) < r);
     const n = treeCount(d.territory);
     let tries = 0;
     while (this.trees.length < n && tries++ < 3000) {
@@ -406,21 +494,37 @@ export class Game {
       const z = this.bounds.minZ + 1 + Math.random() * (LAYOUT.forestHalfDepth * 2 - 2.5);
       if (Math.abs(z) < 2.2) continue; // pasillo de la cinta
       if (z > LAYOUT.padZ - 1.6) continue; // fila de cuadros
+      if (near(x, z, gates, 2.4)) continue;
       if (this.trees.some((t) => Math.hypot(t.pos.x - x, t.pos.z - z) < 2.1)) continue;
-      this.addTree(x, z);
+      this.addTree(x, z, 0);
     }
+    // Árboles de las zonas nuevas (se ven aunque estén cerradas)
+    zl.forEach((zone, i) => {
+      const r = zone.rect;
+      const want = BALANCE.zones[i].trees;
+      const minGap = i === 3 ? 2.7 : 2.2;
+      let placed = 0;
+      let k = 0;
+      while (placed < want && k++ < 3000) {
+        const x = r.x0 + 1.2 + Math.random() * (r.x1 - r.x0 - 2.4);
+        const z = r.z0 + 1.2 + Math.random() * (r.z1 - r.z0 - 2.4);
+        if (zone.line === 'west' && (z > -2.4 && z < 3.4)) continue; // cinta + aro
+        if (zone.line === 'west' && z > LAYOUT.padZ - 1.6) continue; // tranquera de la zona siguiente
+        if (Math.abs(x - (F - NW_LINE_DX)) < 1.7 && z < 0) continue; // cinta de las secuoyas
+        if (Math.abs(x - NORTH_LINE_X) < 1.7) continue; // cinta de los robles
+        if (near(x, z, [zone.ring], 2.3) || near(x, z, gates, 2.4)) continue;
+        if (this.trees.some((t) => Math.hypot(t.pos.x - x, t.pos.z - z) < minGap)) continue;
+        this.addTree(x, z, i + 1);
+        placed++;
+      }
+    });
 
-    this.world.add(this.beltGroup, this.millGroup, this.yardGroup, this.queuePile, this.decor);
+    this.world.add(this.beltGroup, this.millGroup, this.yardGroup, this.queuePile, this.decor, this.feederGroup, this.zoneGroup);
     this.yardGroup.add(this.yardPlanks);
 
-    // Círculo de entrega
-    this.depositRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.75, 1.05, 28),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 }),
-    );
-    this.depositRing.rotation.x = -Math.PI / 2;
-    this.depositRing.position.y = 0.04;
-    this.world.add(this.depositRing);
+    // Círculo de entrega (el principal; las zonas suman los suyos)
+    this.depositRing = this.makeRingMesh();
+    this.rings = [{ mesh: this.depositRing, feeder: null, at: 0 }];
 
     // Guía
     this.arrow = M.makeArrow();
@@ -434,6 +538,7 @@ export class Game {
 
     this.millLabel = this.label('wlabel');
     this.yardLabel = this.label('wlabel');
+    this.zoneLabel = this.label('wlabel zone');
 
     // Jugador
     this.player = this.makeWorker(false, new THREE.Vector3(-5.5, 0, 3));
@@ -448,20 +553,22 @@ export class Game {
       this.pads.push({ id, pad, x, z: LAYOUT.padZ, paid: 0, bump: 0, inside: false, warn: false });
     }
 
-    this.stage = companyStage(d.levels);
+    this.stage = companyStage(d.levels, d.zones);
+    this.buildZones();
     this.applyUpgrades(true);
     this.syncQueuePile();
     this.camTarget.copy(this.player.pos);
   }
 
-  private addTree(x: number, z: number) {
+  private addTree(x: number, z: number, zone: number) {
     const terr = territoryInfo(GameState.data.territory);
-    const scale = 0.95 + Math.random() * 0.3;
-    const model = M.makeTree(scale, terr.leaf, terr.leafLight);
+    const scale = (0.95 + Math.random() * 0.3) * (zone === 4 ? 1.5 : zone === 1 || zone === 3 ? 1.12 : 1);
+    const model = M.makeTreeKind(zone ? ZONE_KINDS[zone - 1] : 'base', scale, terr.leaf, terr.leafLight);
     model.group.rotation.y = 0; // la caída se calcula en ejes del mundo
     model.group.position.set(x, 0, z);
     this.world.add(model.group);
-    const hp = treeHp(GameState.data.territory);
+    const hpMult = zone ? BALANCE.zones[zone - 1].hpMult : 1;
+    const hp = treeHp(GameState.data.territory) * hpMult;
     const bar = this.label('hpbar');
     bar.innerHTML = '<i></i>';
     this.trees.push({
@@ -477,7 +584,232 @@ export class Game {
       shake: 0,
       claimed: false,
       bar,
+      zone,
+      hpMult,
     });
+  }
+
+  /** ¿Se puede talar? (los árboles de zonas cerradas no) */
+  private treeOpen(t: TreeObj) {
+    return t.zone <= GameState.data.zones;
+  }
+
+  private makeRingMesh() {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.75, 1.05, 28),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 }),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.04;
+    this.world.add(ring);
+    return ring;
+  }
+
+  /** Lugares por donde se puede caminar: el predio + las zonas abiertas. */
+  private walkRects(): Rect[] {
+    const b = this.bounds;
+    const out: Rect[] = [{ x0: b.minX, x1: b.maxX, z0: b.minZ, z1: b.maxZ }];
+    zoneLayout(this.F).forEach((z, i) => {
+      if (i < GameState.data.zones) out.push(z.rect);
+    });
+    return out;
+  }
+
+  /**
+   * Piso de cada zona; las cerradas llevan sombra, cerco, cartel y el cuadro
+   * para desbloquear la siguiente.
+   */
+  private buildZones() {
+    this.world.remove(this.zoneGroup);
+    disposeTree(this.zoneGroup);
+    this.zoneGroup = new THREE.Group();
+    const open = GameState.data.zones;
+    this.walk = this.walkRects();
+    const fence: THREE.Object3D[] = [];
+    const ground: THREE.Object3D[] = [];
+    zoneLayout(this.F).forEach((zone, i) => {
+      const r = zone.rect;
+      const w = r.x1 - r.x0;
+      const dd = r.z1 - r.z0;
+      const cx = (r.x0 + r.x1) / 2;
+      const cz = (r.z0 + r.z1) / 2;
+      const plate = M.box(w, 0.02, dd, ZONE_GROUND[i], cx, 0, cz);
+      plate.castShadow = false;
+      ground.push(plate);
+      if (i === 1) {
+        // lomas suaves en el monte de robles
+        for (let k = 0; k < 5; k++) {
+          const hill = new THREE.Mesh(new THREE.IcosahedronGeometry(2.2 + (k % 2) * 0.8, 1), M.mat(0x8fa847));
+          hill.scale.y = 0.28;
+          hill.position.set(r.x0 + 2 + (k / 4) * (w - 4), 0, r.z0 + 0.8 + (k % 2) * 0.6);
+          ground.push(hill);
+        }
+      }
+      if (i < open) return;
+      // zona cerrada: sombra encima + cerco
+      const shade = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, dd),
+        new THREE.MeshBasicMaterial({ color: 0x10140c, transparent: true, opacity: 0.32, depthWrite: false }),
+      );
+      shade.rotation.x = -Math.PI / 2;
+      shade.position.set(cx, 0.06, cz);
+      this.zoneGroup.add(shade);
+      const post = (x: number, z: number) => fence.push(M.box(0.14, 0.8, 0.14, 0x7a5232, x, 0, z));
+      for (let x = r.x0; x <= r.x1 + 0.01; x += 1.4) {
+        post(x, r.z0);
+        post(x, r.z1);
+      }
+      for (let z = r.z0; z <= r.z1 + 0.01; z += 1.4) {
+        post(r.x0, z);
+        post(r.x1, z);
+      }
+      for (const [x0, z0, x1, z1] of [
+        [r.x0, r.z0, r.x1, r.z0],
+        [r.x0, r.z1, r.x1, r.z1],
+        [r.x0, r.z0, r.x0, r.z1],
+        [r.x1, r.z0, r.x1, r.z1],
+      ]) {
+        const len = Math.hypot(x1 - x0, z1 - z0);
+        const rail = M.box(x1 === x0 ? 0.08 : len, 0.08, x1 === x0 ? len : 0.08, 0x9b6a3f, (x0 + x1) / 2, 0.55, (z0 + z1) / 2);
+        fence.push(rail);
+      }
+    });
+    this.zoneGroup.add(mergeStatic(ground, false));
+    if (fence.length) this.zoneGroup.add(mergeStatic(fence, true));
+    this.world.add(this.zoneGroup);
+
+    // Cuadro para desbloquear la próxima zona (sólo uno a la vez)
+    this.pads = this.pads.filter((pd) => {
+      if (pd.id !== 'zone') return true;
+      this.world.remove(pd.pad.mesh);
+      disposeTree(pd.pad.mesh);
+      return false;
+    });
+    if (open < ZONE_COUNT) {
+      const [gx, gz] = zoneLayout(this.F)[open].gate;
+      const pad = new M.PadMesh(2.3);
+      pad.mesh.position.set(gx, 0.05, gz);
+      this.world.add(pad.mesh);
+      this.pads.push({ id: 'zone', pad, x: gx, z: gz, paid: 0, bump: 0, inside: false, warn: false });
+    }
+  }
+
+  /** Cintas de las zonas + aros de entrega. Se rearman al abrir zonas o crecer la cinta. */
+  private syncFeeders() {
+    const zones = GameState.data.zones;
+    const key = `${this.beltStartX.toFixed(2)}|${zones}`;
+    if (key === this.feederKey) return;
+    this.feederKey = key;
+    // lo que venía viajando pasa directo a la cola del aserradero
+    for (const f of this.feeders) {
+      for (const it of f.items) {
+        this.world.remove(it.mesh);
+        this.millQ.push(it.v);
+      }
+    }
+    this.syncQueuePile();
+    this.world.remove(this.feederGroup);
+    disposeTree(this.feederGroup);
+    this.feederGroup = new THREE.Group();
+    this.feeders = [];
+    for (const r of this.rings.slice(1)) {
+      this.world.remove(r.mesh);
+      r.mesh.geometry.dispose();
+    }
+    this.rings = this.rings.slice(0, 1);
+
+    const F = this.F;
+    const zl = zoneLayout(F);
+    const mk = (id: LineId, ax: number, az: number, bx: number, bz: number, into: Feeder | null, at: number) => {
+      const f: Feeder = { id, ax, az, bx, bz, len: Math.hypot(bx - ax, bz - az), items: [], into, at };
+      this.feeders.push(f);
+      const alongX = az === bz;
+      const belt = M.makeBelt();
+      belt.scale.x = f.len;
+      belt.position.set((ax + bx) / 2, 0, (az + bz) / 2);
+      if (!alongX) belt.rotation.y = Math.PI / 2;
+      this.feederGroup.add(belt);
+      for (let d = 0.3; d < f.len; d += 1.6) {
+        const p = M.makePost();
+        p.position.set(ax + ((bx - ax) * d) / f.len, 0, az + ((bz - az) * d) / f.len);
+        if (!alongX) p.rotation.y = Math.PI / 2;
+        this.feederGroup.add(p);
+      }
+      return f;
+    };
+    let west: Feeder | null = null;
+    let westEnd = 0;
+    if (zones >= 1) {
+      westEnd = zones >= 3 ? F - 30 : F - 14;
+      west = mk('west', westEnd, 0, this.beltStartX, 0, null, this.beltStartX + 0.3);
+    }
+    let north: Feeder | null = null;
+    if (zones >= 2) north = mk('north', NORTH_LINE_X, LINE_TOP_Z, NORTH_LINE_X, -0.55, null, NORTH_LINE_X);
+    let nw: Feeder | null = null;
+    if (zones >= 4 && west) nw = mk('nw', F - NW_LINE_DX, LINE_TOP_Z, F - NW_LINE_DX, -0.55, west, F - NW_LINE_DX - westEnd);
+    this.world.add(this.feederGroup);
+
+    // aro principal: si llega la cinta del oeste, se corre a un costado
+    if (zones >= 1) this.depositRing.position.set(this.beltStartX - 0.2, 0.04, 1.75);
+    else this.depositRing.position.set(this.beltStartX - 1.1, 0.04, 0);
+    // aros de las zonas
+    zl.forEach((zone, i) => {
+      if (i >= zones) return;
+      const f = zone.line === 'west' ? west : zone.line === 'north' ? north : nw;
+      if (!f) return;
+      const mesh = this.makeRingMesh();
+      mesh.position.set(zone.ring[0], 0.04, zone.ring[1]);
+      const at = f.az === f.bz ? zone.ring[0] - f.ax : zone.ring[1] - f.az;
+      this.rings.push({ mesh, feeder: f, at: Math.max(0, Math.min(f.len, at)) });
+    });
+  }
+
+  /** Deja un tronco en un aro: entra a la cinta que corresponda. */
+  private depositAt(ring: Ring, v: number) {
+    if (!ring.feeder) {
+      this.spawnBeltLog(v);
+      return;
+    }
+    const mesh = M.makeLog(1.0);
+    this.world.add(mesh);
+    const it: MovingItem = { mesh, x: ring.at, v };
+    ring.feeder.items.push(it);
+    this.placeFeederItem(ring.feeder, it);
+  }
+
+  private placeFeederItem(f: Feeder, it: MovingItem) {
+    const k = f.len > 0 ? it.x / f.len : 0;
+    it.mesh.position.set(f.ax + (f.bx - f.ax) * k, 0.68, f.az + (f.bz - f.az) * k);
+    it.mesh.rotation.y = f.az === f.bz ? Math.PI / 2 : 0;
+  }
+
+  /** Aro más cercano a una posición. */
+  private nearestRing(pos: THREE.Vector3) {
+    let best = this.rings[0];
+    let bd = Infinity;
+    for (const r of this.rings) {
+      const d = dist2D(r.mesh.position, pos);
+      if (d < bd) {
+        bd = d;
+        best = r;
+      }
+    }
+    return { ring: best, d: bd };
+  }
+
+  /** Se pagó el cuadro de la zona: abrirla. */
+  private onZoneUnlocked() {
+    const zi = GameState.data.zones - 1;
+    const zone = zoneLayout(this.F)[zi];
+    this.buildZones();
+    this.applyUpgrades();
+    this.resize();
+    Sound.fanfare();
+    Bridge.hud?.banner(`${BALANCE.zones[zi].icon} ${tr().zoneUnlocked(zoneName(zi))}`);
+    const r = zone.rect;
+    for (let k = 0; k < 4; k++) {
+      this.dust(new THREE.Vector3(r.x0 + Math.random() * (r.x1 - r.x0), 1, r.z0 + Math.random() * (r.z1 - r.z0)), 0xffe14d, 8);
+    }
   }
 
   private makeWorker(helper: boolean, pos: THREE.Vector3): Worker {
@@ -488,6 +820,7 @@ export class Game {
       m,
       pos: pos.clone(),
       carry: 0,
+      carryV: [],
       swingCd: 0,
       swingAnim: 0,
       walk: 0,
@@ -558,7 +891,7 @@ export class Game {
         blade.position.copy(p).add(new THREE.Vector3(0, 0.1, 0.05));
         this.millGroup.add(blade);
         const old = oldMouths[i];
-        return { busy: old?.busy ?? false, t: old?.t ?? 0, blade };
+        return { busy: old?.busy ?? false, t: old?.t ?? 0, v: old?.v ?? 1, blade };
       });
       if (!firstMill) {
         this.pop(this.millGroup);
@@ -593,7 +926,6 @@ export class Game {
         this.beltGroup.add(pb);
       }
       this.world.add(this.beltGroup);
-      this.depositRing.position.set(startX - 1.1, 0.04, 0);
       // los árboles que quedaron debajo de la cinta se mueven
       for (const t of this.trees) {
         if (Math.abs(t.pos.z) < 2.2 && t.pos.x > startX - 2.5) {
@@ -602,6 +934,9 @@ export class Game {
         }
       }
     }
+
+    // Cintas de las zonas + aros
+    this.syncFeeders();
 
     // Taladora
     if (lv.harvester > 0) {
@@ -649,7 +984,7 @@ export class Game {
     }
 
     // Etapa de la empresa
-    const st = companyStage(lv);
+    const st = companyStage(lv, GameState.data.zones);
     if (st !== this.stage || first) {
       const up = st > this.stage && !first;
       this.stage = st;
@@ -679,6 +1014,7 @@ export class Game {
       model,
       state: 'load',
       load: 0,
+      loadV: 0,
       loadCd: 0,
       idleT: 0,
       tripT: 0,
@@ -720,8 +1056,8 @@ export class Game {
       office.position.set(1.2, 0, -6.6);
       this.decor.add(office);
       // cerco
-      for (let x = -5; x < 17; x += 1.2) this.decor.add(M.box(0.1, 0.7, 0.1, M.C.steel, x, 0, -8.4));
-      this.decor.add(M.box(22, 0.06, 0.06, M.C.steel, 6, 0.6, -8.4));
+      for (let x = -4.4; x < 17; x += 1.2) this.decor.add(M.box(0.1, 0.7, 0.1, M.C.steel, x, 0, -8.4));
+      this.decor.add(M.box(21.4, 0.06, 0.06, M.C.steel, 6.3, 0.6, -8.4));
     }
     if (st >= 2) {
       const crane = M.makeCrane();
@@ -763,7 +1099,17 @@ export class Game {
     const h = window.innerHeight;
     this.renderer.setSize(w, h);
     const aspect = w / h;
-    const tall = (aspect < 1 ? LAYOUT.camUnitsTallPortrait : LAYOUT.camUnitsTall) * (1 + this.stage * 0.07);
+    // la cámara se aleja a medida que crece la empresa y se abren zonas
+    const zoom = 1 + this.stage * 0.07 + GameState.data.zones * 0.12;
+    const tall = (aspect < 1 ? LAYOUT.camUnitsTallPortrait : LAYOUT.camUnitsTall) * zoom;
+    const sc = this.sun.shadow.camera;
+    const ext = Math.max(26, tall * 1.5);
+    if (sc.right !== ext) {
+      sc.left = sc.bottom = -ext;
+      sc.right = sc.top = ext;
+      sc.far = 90 + ext;
+      sc.updateProjectionMatrix();
+    }
     this.camera.top = tall / 2;
     this.camera.bottom = -tall / 2;
     this.camera.left = (-tall * aspect) / 2;
@@ -857,12 +1203,13 @@ export class Game {
       }
     }
 
-    // Entregar en la cinta
+    // Entregar en la cinta (en el aro más cercano)
     p.depositCd -= dt;
-    if (p.carry > 0 && dist2D(p.pos, this.depositRing.position) < 1.5 && p.depositCd <= 0) {
+    const nr = this.nearestRing(p.pos);
+    if (p.carry > 0 && nr.d < 1.5 && p.depositCd <= 0) {
       p.carry--;
       p.depositCd = 0.06;
-      this.spawnBeltLog();
+      this.depositAt(nr.ring, p.carryV.pop() ?? 1);
       Sound.deposit();
       if (GameState.data.tutorialStep === 2) this.setTutorial(3);
     }
@@ -895,9 +1242,23 @@ export class Game {
 
   /** Empuja fuera de edificios y troncos de árbol, y dentro del mapa. */
   private collide(pos: THREE.Vector3) {
-    const b = this.bounds;
-    pos.x = Math.min(b.maxX, Math.max(b.minX, pos.x));
-    pos.z = Math.min(b.maxZ, Math.max(b.minZ, pos.z));
+    // dentro de algún lugar caminable (predio o zona abierta)
+    let bx = pos.x;
+    let bz = pos.z;
+    let bd = Infinity;
+    for (const r of this.walk) {
+      const cx = Math.min(r.x1, Math.max(r.x0, pos.x));
+      const cz = Math.min(r.z1, Math.max(r.z0, pos.z));
+      const d = Math.hypot(cx - pos.x, cz - pos.z);
+      if (d < bd) {
+        bd = d;
+        bx = cx;
+        bz = cz;
+        if (d === 0) break;
+      }
+    }
+    pos.x = bx;
+    pos.z = bz;
     const rects = [
       { x0: LAYOUT.millLeft, x1: this.millRight, z0: -this.millDepth / 2, z1: this.millDepth / 2 },
       { x0: LAYOUT.yardLeft, x1: LAYOUT.yardLeft + this.yard.w, z0: -this.yard.d / 2, z1: this.yard.d / 2 },
@@ -986,7 +1347,7 @@ export class Game {
         let best: TreeObj | null = null;
         let bd = Infinity;
         for (const t of this.trees) {
-          if (!t.alive || t.claimed || t.growT < 1) continue;
+          if (!t.alive || t.claimed || t.growT < 1 || !this.treeOpen(t)) continue;
           const d = dist2D(t.pos, h.pos);
           if (d < bd) {
             bd = d;
@@ -1063,12 +1424,13 @@ export class Game {
         break;
       }
       case 'toBelt': {
-        const dp = this.depositRing.position;
+        const { ring } = this.nearestRing(h.pos);
+        const dp = ring.mesh.position;
         if (dist2D(dp, h.pos) < 1.2) {
           if (h.carry > 0 && h.depositCd <= 0) {
             h.carry--;
             h.depositCd = 0.08;
-            this.spawnBeltLog();
+            this.depositAt(ring, h.carryV.pop() ?? 1);
           }
           if (h.carry === 0 && this.flyingTo(h) === 0) h.state = 'idle';
         } else goal = dp;
@@ -1097,7 +1459,7 @@ export class Game {
     let best: TreeObj | null = null;
     let bd = range;
     for (const t of this.trees) {
-      if (!t.alive || t.growT < 1) continue;
+      if (!t.alive || t.growT < 1 || !this.treeOpen(t)) continue;
       const d = dist2D(t.pos, pos);
       if (d < bd) {
         bd = d;
@@ -1121,12 +1483,13 @@ export class Game {
       // cae para el lado contrario al que golpea
       t.model.group.userData.fallDir = Math.atan2(t.pos.x - by.pos.x, t.pos.z - by.pos.z);
       Sound.treeFall();
+      const v = t.zone ? BALANCE.zones[t.zone - 1].valueMult : 1;
       for (let i = 0; i < BALANCE.tree.logsDropped; i++) {
         const a = Math.random() * Math.PI * 2;
         const r = 0.9 + Math.random() * 0.9;
         const to = new THREE.Vector3(t.pos.x + Math.cos(a) * r, 0.17, t.pos.z + Math.sin(a) * r);
         this.collide(to);
-        this.spawnGroundLog(new THREE.Vector3(t.pos.x, 1.2, t.pos.z), to);
+        this.spawnGroundLog(new THREE.Vector3(t.pos.x, 1.2, t.pos.z), to, v);
       }
       if (!by.helper && GameState.data.tutorialStep === 0) this.setTutorial(1);
       return true;
@@ -1164,7 +1527,7 @@ export class Game {
         t.regrowT -= dt;
         if (t.regrowT <= 0) {
           t.alive = true;
-          t.hp = t.maxHp = treeHp(GameState.data.territory);
+          t.hp = t.maxHp = treeHp(GameState.data.territory) * t.hpMult;
           t.growT = 0;
           t.model.crown.quaternion.identity();
           t.model.trunk.quaternion.identity();
@@ -1185,12 +1548,12 @@ export class Game {
   }
 
   // ---------- Troncos en el piso ----------
-  private spawnGroundLog(from: THREE.Vector3, to: THREE.Vector3) {
+  private spawnGroundLog(from: THREE.Vector3, to: THREE.Vector3, v: number) {
     const mesh = M.makeLog(1.0);
     mesh.rotation.y = Math.random() * Math.PI;
     mesh.position.copy(from);
     this.world.add(mesh);
-    this.logs.push({ mesh, pos: from.clone(), from: from.clone(), to, dropT: 0, flyTo: null, flyT: 0 });
+    this.logs.push({ mesh, pos: from.clone(), from: from.clone(), to, dropT: 0, flyTo: null, flyT: 0, v });
   }
 
   private updateLogs(dt: number) {
@@ -1204,6 +1567,7 @@ export class Game {
         l.mesh.scale.setScalar(1 - Math.min(0.5, l.flyT * 0.5));
         if (l.flyT >= 1) {
           l.flyTo.carry++;
+          l.flyTo.carryV.push(l.v);
           if (!l.flyTo.helper) Sound.pickup();
           this.world.remove(l.mesh);
           this.logs.splice(i, 1);
@@ -1223,12 +1587,12 @@ export class Game {
   }
 
   // ---------- Cinta + taladora ----------
-  private spawnBeltLog() {
+  private spawnBeltLog(v: number) {
     const mesh = M.makeLog(1.0);
     mesh.rotation.y = Math.PI / 2;
     mesh.position.set(this.beltStartX + 0.3, 0.68, 0);
     this.world.add(mesh);
-    this.beltLogs.push({ mesh, x: this.beltStartX + 0.3 });
+    this.beltLogs.push({ mesh, x: this.beltStartX + 0.3, v });
   }
 
   private updateHarvester(dt: number) {
@@ -1240,12 +1604,36 @@ export class Game {
     this.harvester.position.y = Math.abs(Math.sin(this.time * 9)) * 0.04;
     if (k >= 1) {
       this.harvesterT = 0;
-      this.spawnBeltLog();
+      this.spawnBeltLog(1);
       this.dust(new THREE.Vector3(this.beltStartX + 0.4, 0.8, -1), M.C.woodEnd, 3);
     }
   }
 
   private updateBelts(dt: number) {
+    // Cintas de las zonas -> cinta principal (o a otra cinta de zona)
+    for (const f of this.feeders) {
+      f.items.sort((a, b) => b.x - a.x);
+      let last = Infinity;
+      for (const it of f.items) {
+        it.x = Math.min(it.x + LAYOUT.beltSpeed * dt, last - 0.45);
+        last = it.x;
+      }
+      while (f.items.length && f.items[0].x >= f.len - 0.01) {
+        const it = f.items.shift()!;
+        if (f.into) {
+          it.x = f.into.at;
+          f.into.items.push(it);
+          this.placeFeederItem(f.into, it);
+        } else {
+          it.x = Math.max(f.at, this.beltStartX + 0.3);
+          it.mesh.rotation.y = Math.PI / 2;
+          it.mesh.position.set(it.x, 0.68, 0);
+          this.beltLogs.push(it);
+        }
+      }
+      for (const it of f.items) this.placeFeederItem(f, it);
+    }
+
     // Troncos -> aserradero (se encolan si hay muchos)
     const end = LAYOUT.millLeft - 0.2;
     let lastX = Infinity;
@@ -1260,7 +1648,7 @@ export class Game {
     while (this.beltLogs.length && this.beltLogs[0].x >= end - 0.01) {
       const b = this.beltLogs.shift()!;
       this.world.remove(b.mesh);
-      this.millQueue++;
+      this.millQ.push(b.v);
       this.syncQueuePile();
     }
     // Tablones -> acopio
@@ -1273,7 +1661,7 @@ export class Game {
         this.world.remove(p.mesh);
         this.beltPlanks.splice(i, 1);
         this.incoming--;
-        this.storage++;
+        this.storageV.push(p.v);
         this.syncYardPlanks();
       }
     }
@@ -1300,7 +1688,8 @@ export class Game {
       pile.add(l);
     }
     while (pile.children.length > want) pile.remove(pile.children[pile.children.length - 1]);
-    pile.position.set(LAYOUT.millLeft - 1.3, 0, -(this.millDepth / 2) - 0.1 - 1.1);
+    // adelante del aserradero (atrás pasa la cinta de los robles)
+    pile.position.set(LAYOUT.millLeft - 0.9, 0, this.millDepth / 2 + 1.3);
     pile.rotation.y = Math.PI / 2;
   }
 
@@ -1343,13 +1732,13 @@ export class Game {
           plank.position.set(this.millRight + 0.1, 0.55, 0);
           plank.rotation.y = Math.PI / 2;
           this.world.add(plank);
-          this.beltPlanks.push({ mesh: plank, x: this.millRight + 0.1 });
+          this.beltPlanks.push({ mesh: plank, x: this.millRight + 0.1, v: m.v });
           if (dist2D(this.player.pos, new THREE.Vector3(0, 0, 0)) < 10) Sound.saw();
         }
       } else if (this.millQueue > 0 && this.storage + this.incoming < cap) {
         m.busy = true;
         m.t = sawProcessSeconds(lv);
-        this.millQueue--;
+        m.v = this.millQ.shift() ?? 1;
         this.incoming++;
         this.syncQueuePile();
       } else {
@@ -1377,7 +1766,7 @@ export class Game {
         let loaded = false;
         if (t.load < cap && this.storage > 0 && t.loadCd <= 0) {
           t.load++;
-          this.storage--;
+          t.loadV += this.storageV.shift() ?? 1;
           t.loadCd = LAYOUT.loadSeconds;
           loaded = true;
           this.syncYardPlanks();
@@ -1410,8 +1799,9 @@ export class Game {
           t.state = 'load';
           t.group.position.x = t.parkX;
           t.group.visible = true;
-          const value = t.load * plankValue(GameState.data.territory, GameState.data.levels.saw) * GameState.data.multiplier;
+          const value = t.loadV * plankValue(GameState.data.territory, GameState.data.levels.saw) * GameState.data.multiplier;
           t.load = 0;
+          t.loadV = 0;
           this.syncCargo(t);
           GameState.addGold(value);
           Sound.coin();
@@ -1452,6 +1842,37 @@ export class Game {
       const s = 1 + (inside ? 0.06 : 0) + Math.sin(pd.bump * Math.PI) * 0.18;
       pd.pad.mesh.scale.setScalar(s);
 
+      if (pd.id === 'zone') {
+        const zi = GameState.data.zones;
+        const zprice = GameState.nextZoneCost;
+        if (zprice === null) continue;
+        if (inside) {
+          const want = Math.min(zprice - pd.paid, (zprice / BALANCE.pads.secondsToFill) * dt, GameState.data.gold);
+          if (want > 0) {
+            pd.paid += want;
+            GameState.spendGold(want);
+            if (Math.random() < dt * 12) Sound.pickup();
+          }
+          if (pd.paid >= zprice - 0.001) {
+            pd.paid = 0;
+            GameState.unlockZone();
+            this.zoneUnlockPending = true;
+          }
+        }
+        pd.inside = inside;
+        const z = BALANCE.zones[zi];
+        const afford = gold + pd.paid >= zprice;
+        pd.pad.draw(
+          `🔓${z.icon}`,
+          tr().unlock,
+          `${zoneName(zi)} · ${tr().woodX(String(z.valueMult))}`,
+          `🪙 ${fmt(zprice - pd.paid)}`,
+          afford ? '#5be35b' : '#ffd24d',
+          pd.paid / zprice,
+          false,
+        );
+        continue;
+      }
       if (pd.id === 'send') {
         if (inside && !this.sendInside) {
           let any = false;
@@ -1511,6 +1932,10 @@ export class Game {
       pd.pad.draw(icon, title, sub, cost, border, maxed ? 0 : pd.paid / price, pd.warn);
       pd.pad.mesh.position.y = 0.05 + (pd.warn ? Math.abs(Math.sin(this.time * 5)) * 0.08 : 0);
     }
+    if (this.zoneUnlockPending) {
+      this.zoneUnlockPending = false;
+      this.onZoneUnlocked();
+    }
   }
 
   // ---------- Efectos ----------
@@ -1568,9 +1993,11 @@ export class Game {
       if (k >= 1) this.pops.splice(i, 1);
     }
     // aro de entrega titila
-    const ring = this.depositRing.material as THREE.MeshBasicMaterial;
-    ring.opacity = 0.55 + Math.sin(this.time * 5) * 0.3;
-    ring.color.setHex(this.player.carry > 0 ? 0xffe14d : 0xffffff);
+    for (const r of this.rings) {
+      const ring = r.mesh.material as THREE.MeshBasicMaterial;
+      ring.opacity = 0.55 + Math.sin(this.time * 5) * 0.3;
+      ring.color.setHex(this.player.carry > 0 ? 0xffe14d : 0xffffff);
+    }
   }
 
   // ---------- Guía ----------
@@ -1599,10 +2026,10 @@ export class Game {
         }
       }
       if (!target && this.player.carry === 0) target = this.nearestTree(p, Infinity)?.pos ?? null;
-    } else if (step === 2) target = this.depositRing.position;
+    } else if (step === 2) target = this.nearestRing(p).ring.mesh.position;
     else if (step === 3) target = this.trucks[0] ? new THREE.Vector3(this.trucks[0].parkX, 0, this.trucks[0].z) : null;
     else if (step === 4) {
-      const can = this.pads.filter((pd) => pd.id !== 'send' && GameState.canBuy(pd.id as UpgradeId));
+      const can = this.pads.filter((pd) => pd.id !== 'send' && pd.id !== 'zone' && GameState.canBuy(pd.id as UpgradeId));
       if (!can.length) hint = L.hintSave;
       let bd = Infinity;
       for (const pd of can) {
@@ -1616,6 +2043,15 @@ export class Game {
       // después del tutorial: avisar el cuello de botella
       if (this.warnStorage) hint = L.hintStorageFull;
       else if (this.warnSaw) hint = L.hintSawBusy;
+      else {
+        // ¿alcanza para la próxima zona?
+        const zc = GameState.nextZoneCost;
+        const gate = this.pads.find((pd) => pd.id === 'zone');
+        if (zc !== null && gate && d.gold >= zc) {
+          hint = L.hintZone(zoneName(d.zones));
+          target = new THREE.Vector3(gate.x, 0, gate.z);
+        }
+      }
     }
     Bridge.hud?.setHint(hint);
 
@@ -1647,8 +2083,17 @@ export class Game {
     place(this.millLabel, (LAYOUT.millLeft + this.millRight) / 2, 4.2, 0);
     place(this.yardLabel, LAYOUT.yardLeft + this.yard.w / 2, 2.6, 0);
     for (const t of this.trucks) if (t.state === 'load') place(t.label, t.parkX, 2.4, t.z);
+    // cartel de la próxima zona cerrada
+    const zi = GameState.data.zones;
+    if (zi < ZONE_COUNT) {
+      const r = zoneLayout(this.F)[zi].rect;
+      const z = BALANCE.zones[zi];
+      this.zoneLabel.textContent = `🔒 ${z.icon} ${zoneName(zi)} · ${tr().woodX(String(z.valueMult))}`;
+      this.zoneLabel.style.display = '';
+      place(this.zoneLabel, (r.x0 + r.x1) / 2, 3, (r.z0 + r.z1) / 2);
+    } else this.zoneLabel.style.display = 'none';
     for (const t of this.trees) {
-      const show = t.alive && t.hp < t.maxHp;
+      const show = t.alive && t.hp < t.maxHp && this.treeOpen(t);
       t.bar.style.display = show ? '' : 'none';
       if (show) {
         (t.bar.firstChild as HTMLElement).style.width = `${Math.max(0, (t.hp / t.maxHp) * 100)}%`;

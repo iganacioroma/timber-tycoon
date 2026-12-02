@@ -88,6 +88,11 @@ const T = {
     tools: ['Axe', 'Double Axe', 'Chainsaw', 'Pro Chainsaw'],
     stages: ['Family Sawmill', 'Mid-size Sawmill', 'Industrial Plant', 'International Factory'],
     territories: ['Green Woods', 'Autumn Valley', 'Snowy Pines', 'Red Jungle', 'Golden Canyon'],
+    zones: ['Pine Forest', 'Oak Hills', 'Snowy Mountain', 'Giant Sequoias'],
+    unlock: 'Unlock',
+    woodX: (x: string) => `Wood x${x}`,
+    zoneUnlocked: (name: string) => `New zone: ${name}!`,
+    hintZone: (name: string) => `You can unlock ${name}: more valuable wood 🔓`,
   },
   es: {
     hint0: 'Caminá hasta un árbol para talarlo 🪓',
@@ -139,6 +144,11 @@ const T = {
     tools: ['Hacha', 'Hacha doble', 'Motosierra', 'Motosierra Pro'],
     stages: ['Aserradero familiar', 'Aserradero mediano', 'Planta industrial', 'Fábrica internacional'],
     territories: ['Bosque Verde', 'Valle Otoñal', 'Pinar Nevado', 'Selva Roja', 'Cañón Dorado'],
+    zones: ['Pinar', 'Monte de Robles', 'Montaña Nevada', 'Secuoyas Gigantes'],
+    unlock: 'Desbloquear',
+    woodX: (x: string) => `Madera x${x}`,
+    zoneUnlocked: (name: string) => `¡Nueva zona: ${name}!`,
+    hintZone: (name: string) => `Podés desbloquear ${name}: madera que vale más 🔓`,
   },
 };
 
@@ -149,4 +159,5 @@ export function tr() {
 export const upgradeName = (id: UpgradeId) => T[lang].upgrades[id];
 export const toolName = (tier: number) => T[lang].tools[tier];
 export const stageName = (i: number) => T[lang].stages[i];
+export const zoneName = (i: number) => T[lang].zones[i];
 export const territoryName = (i: number) => T[lang].territories[i % T[lang].territories.length];

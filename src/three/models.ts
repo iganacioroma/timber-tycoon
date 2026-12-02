@@ -101,6 +101,73 @@ export function makeTree(scale: number, leaf: number, leafLight: number): TreeMo
   return { group, crown, trunk, stump };
 }
 
+export type TreeKind = 'base' | 'pine' | 'oak' | 'snow' | 'sequoia';
+/**
+ * Árbol de cada zona. Mantiene la misma estructura que makeTree (tronco a 0.5*scale,
+ * copa a 0.9*scale) para que la animación de caída funcione igual.
+ */
+export function makeTreeKind(kind: TreeKind, scale: number, leaf: number, leafLight: number): TreeModel {
+  if (kind === 'base') return makeTree(scale, leaf, leafLight);
+  const t = makeTree(scale, leaf, leafLight);
+  t.crown.clear();
+  const add = (m: THREE.Mesh) => {
+    m.castShadow = true;
+    t.crown.add(m);
+  };
+  if (kind === 'pine' || kind === 'snow') {
+    // pino alto y finito (con nieve en las puntas si es de montaña)
+    const dark = kind === 'pine' ? 0x1f6b45 : 0x24604f;
+    const light = kind === 'pine' ? 0x2e8a58 : 0x2f7a63;
+    for (let i = 0; i < 4; i++) {
+      const r = (0.82 - i * 0.16) * scale;
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(r, 1.0 * scale, 7), mat(i % 2 ? light : dark));
+      cone.position.y = (0.45 + i * 0.55) * scale;
+      add(cone);
+      if (kind === 'snow') {
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.55, 0.45 * scale, 7), mat(0xf4f8fb));
+        cap.position.y = (0.73 + i * 0.55) * scale;
+        add(cap);
+      }
+    }
+  } else if (kind === 'oak') {
+    // roble: copa redonda y ancha
+    const cols = [0x4f9a2e, 0x6cb83a, 0x5aa834];
+    const spots = [
+      [0, 0.75, 0, 0.95],
+      [0.55, 0.55, 0.2, 0.7],
+      [-0.5, 0.6, -0.25, 0.72],
+      [0.1, 1.3, -0.1, 0.7],
+    ];
+    spots.forEach(([x, y, z, r], i) => {
+      const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r * scale, 0), mat(cols[i % cols.length]));
+      m.position.set(x * scale, y * scale, z * scale);
+      add(m);
+    });
+  } else {
+    // secuoya: tronco rojizo grueso, copa alta en capas
+    t.trunk.material = mat(0x9a4a2a);
+    t.trunk.scale.set(1.5, 1, 1.5);
+    const cols = [0x2d5e2a, 0x3d7a34];
+    for (let i = 0; i < 5; i++) {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry((0.9 - i * 0.13) * scale, 0.9 * scale, 8), mat(cols[i % 2]));
+      cone.position.y = (0.5 + i * 0.55) * scale;
+      add(cone);
+    }
+  }
+  return t;
+}
+
+/** Montaña de fondo (decoración, con pico nevado). */
+export function makeMountain(r: number, h: number) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.ConeGeometry(r, h, 6), mat(0x8c96a0));
+  body.position.y = h / 2;
+  const snow = new THREE.Mesh(new THREE.ConeGeometry(r * 0.38, h * 0.38, 6), mat(0xf4f8fb));
+  snow.position.y = h - h * 0.19 + 0.01;
+  g.add(body, snow);
+  return g;
+}
+
 const logBodyGeo = new THREE.CylinderGeometry(0.17, 0.17, 1, 8);
 const logEndGeo = new THREE.CircleGeometry(0.16, 8);
 /** Tronco acostado sobre el eje X. */

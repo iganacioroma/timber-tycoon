@@ -4,7 +4,7 @@
  * "Local" = se reinicia al vender la empresa (oro, mejoras, progreso).
  * "Permanente" = se conserva para siempre (multiplicador, ventas, territorio).
  */
-import { BALANCE, UpgradeId, saleGoal, upgradeCost } from '../config/balance';
+import { BALANCE, UpgradeId, ZONE_COUNT, saleGoal, upgradeCost, zoneCost } from '../config/balance';
 import { CrazySDK } from './CrazySDK';
 
 export interface SaveData {
@@ -13,6 +13,7 @@ export interface SaveData {
   gold: number;
   earnedThisTerritory: number;
   levels: Record<UpgradeId, number>;
+  zones: number; // zonas del mapa desbloqueadas (0 = sólo el bosque inicial)
   // Permanente
   territory: number;
   multiplier: number;
@@ -28,6 +29,7 @@ function freshSave(): SaveData {
     gold: BALANCE.economy.startingGold,
     earnedThisTerritory: 0,
     levels: { axe: 0, helpers: 0, harvester: 0, saw: 0, storage: 0, truck: 0 },
+    zones: 0,
     territory: 0,
     multiplier: 1,
     sales: 0,
@@ -129,6 +131,19 @@ class GameStateImpl {
     this.emit();
   }
 
+  // ---------- Zonas del mapa ----------
+  /** Costo de la próxima zona (null si ya están todas). */
+  get nextZoneCost(): number | null {
+    return this.data.zones < ZONE_COUNT ? zoneCost(this.data.zones, this.data.territory) : null;
+  }
+  /** Desbloquea la próxima zona (ya pagada por el cuadro). */
+  unlockZone() {
+    if (this.data.zones >= ZONE_COUNT) return;
+    this.data.zones += 1;
+    this.save();
+    this.emit();
+  }
+
   // ---------- Vender empresa ----------
   get goal() {
     return saleGoal(this.data.territory);
@@ -150,6 +165,7 @@ class GameStateImpl {
     d.gold = BALANCE.economy.startingGold;
     d.earnedThisTerritory = 0;
     d.levels = { axe: 0, helpers: 0, harvester: 0, saw: 0, storage: 0, truck: 0 };
+    d.zones = 0;
     this.save();
     this.emit();
   }

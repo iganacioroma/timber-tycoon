@@ -64,7 +64,7 @@ export class HUD {
     const d = GameState.data;
     $('#gold span', this.root).textContent = fmt(d.gold);
     const L = tr();
-    const si = companyStage(d.levels);
+    const si = companyStage(d.levels, d.zones);
     $('#stage', this.root).textContent = `${COMPANY_STAGES[si].icon} ${stageName(si)}`;
     $('#territory', this.root).innerHTML = `🌲 ${territoryName(d.territory)} <b>· ${L.terr} ${d.territory + 1}</b> <b class="mult">x${d.multiplier}</b>`;
     const p = GameState.saleProgress;
@@ -125,7 +125,7 @@ export class HUD {
     const L = tr();
     const newMult = Math.round((d.multiplier + BALANCE.prestige.multiplierPerSale) * 100) / 100;
     const nextValue = plankValue(d.territory + 1, 0) / plankValue(d.territory, 0);
-    const st = stageName(companyStage(d.levels));
+    const st = stageName(companyStage(d.levels, d.zones));
     return `
       <h2>${L.soldTitle}</h2>
       <p class="big">${L.soldFor(st, territoryName(d.territory), fmt(d.earnedThisTerritory))}</p>

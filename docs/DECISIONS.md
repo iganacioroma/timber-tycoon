@@ -20,3 +20,6 @@
 | 2026-12-01 | Versión CrazyGames separada por variable de compilación (`npm run build:crazygames`) | Pedido de Ignacio: los anuncios y el SDK no tocan la versión web que él usa. |
 | 2026-12-01 | Inglés por defecto en CrazyGames, español en la web, botón EN/ES en ambas | Requisito de CrazyGames ("Default language is English"). |
 | 2026-12-01 | Anuncios: midgame sólo al vender la empresa + rewarded opcional (📺 +oro, cada 150 s) | Pocos anuncios y en cortes naturales, como piden las guías de CrazyGames. |
+| 2026-12-02 | Mapa más grande: 4 zonas que se desbloquean pisando una "tranquera" (Pinar, Monte de Robles, Montaña Nevada, Secuoyas) | Pedido de Ignacio: el juego se terminaba rápido. Cada zona tiene árboles más duros que valen más (x1.6 a x6) y su propia cinta hasta el aserradero. |
+| 2026-12-02 | La cámara se aleja con cada zona abierta (+12% por zona, además de la etapa) | Pedido de Ignacio: "a medida que crece el mapa la cámara abarca más terreno". |
+| 2026-12-02 | Meta de venta del territorio 1: 1.200 → 12.000 | Con zonas el primer territorio dura más (bot perfecto: ~11 min para vender, ~27 min para abrir todo). |

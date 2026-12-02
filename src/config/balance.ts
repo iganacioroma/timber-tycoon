@@ -124,7 +124,7 @@ export const BALANCE = {
 
   // ---------- Vender empresa / mudarse ----------
   prestige: {
-    baseGoal: 1200, // oro ganado en el territorio 1 para poder vender
+    baseGoal: 12000, // oro ganado en el territorio 1 para poder vender (con zonas el juego es más largo)
     goalGrowth: 3.2, // cada territorio pide x3.2 más
     multiplierPerSale: 0.5, // +0.5x permanente por cada venta
     treeHpGrowth: 1.7, // árboles x1.7 más duros por territorio
@@ -138,7 +138,20 @@ export const BALANCE = {
     treesMax: 34,
   },
 
-  // ---------- Guardado ----------
+  // ---------- Zonas nuevas del mapa (se compran pisando el cuadro de la "tranquera") ----------
+  // Se desbloquean en orden. Cada zona tiene árboles más duros pero que valen más.
+  //   cost: oro para desbloquear (en el territorio 1; después se multiplica como la madera)
+  //   hpMult: cuánto más duros son los árboles que los del bosque inicial
+  //   valueMult: cuánto más vale cada tronco de esa zona
+  //   trees: cuántos árboles talables tiene
+  zones: [
+    { id: 'pine', icon: '🌲', cost: 600, hpMult: 1.5, valueMult: 1.6, trees: 12 },
+    { id: 'oak', icon: '🌳', cost: 3000, hpMult: 2.2, valueMult: 2.5, trees: 12 },
+    { id: 'snow', icon: '🏔️', cost: 12000, hpMult: 3.2, valueMult: 4, trees: 12 },
+    { id: 'sequoia', icon: '🌲', cost: 40000, hpMult: 4.5, valueMult: 6, trees: 10 },
+  ],
+  zoneStageLevels: 4, // cada zona desbloqueada suma como 4 niveles para la etapa de la empresa
+
   // ---------- Cuadros de compra ----------
   pads: {
     secondsToFill: 1.0, // cuánto tarda en "cobrar" una mejora parado arriba
@@ -270,15 +283,21 @@ export function treeCount(territory: number) {
   return Math.min(p.treesMax, p.treesBase + territory * p.treesPerTerritory);
 }
 
-/** Etapa actual de la empresa (0..3) según la suma de niveles. */
-export function companyStage(levels: Record<UpgradeId, number>) {
-  const total = UPGRADE_IDS.reduce((a, id) => a + levels[id], 0);
+/** Etapa actual de la empresa (0..3) según la suma de niveles (+ zonas desbloqueadas). */
+export function companyStage(levels: Record<UpgradeId, number>, zones = 0) {
+  const total = UPGRADE_IDS.reduce((a, id) => a + levels[id], 0) + zones * BALANCE.zoneStageLevels;
   let st = 0;
   COMPANY_STAGES.forEach((s, i) => {
     if (total >= s.minLevels) st = i;
   });
   return st;
 }
+export const ZONE_COUNT = BALANCE.zones.length;
+/** Oro para desbloquear la zona `i` (0 = la primera) en este territorio. */
+export function zoneCost(i: number, territory: number) {
+  return Math.ceil(BALANCE.zones[i].cost * Math.pow(BALANCE.prestige.plankValueGrowth, territory));
+}
+
 /** Tamaño visual del acopio (1..4). */
 export function storageTier(level: number) {
   return Math.min(4, 1 + Math.floor(level / 4));
