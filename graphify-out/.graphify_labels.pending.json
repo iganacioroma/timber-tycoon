@@ -1,5 +1,5 @@
 {
-  "0": "balance.ts",
+  "0": "Game.ts",
   "1": "models.ts",
   "2": "Game",
   "3": "package.json",
@@ -7,7 +7,6 @@
   "5": "GameStateImpl",
   "6": "CrazySDKImpl",
   "7": "compilerOptions",
-  "8": "GameState.ts",
   "9": "🌲 Timber Tycoon: Exit & Expand",
   "10": "Visión del juego",
   "11": "single-file.mjs",
@@ -16,8 +15,6 @@
   "14": "deploy.yml",
   "15": "vite-env.d.ts",
   "16": "playtest.cjs",
-  "17": "Game.ts",
   "18": "HUD",
-  "19": "HUD.ts",
-  "20": "missionsFor"
+  "19": ".applyUpgrades"
 }

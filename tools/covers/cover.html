@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Timber Tycoon covers</title>
+<style>
+  @font-face { font-family: 'Lilita'; src: url('./LilitaOne.woff2') format('woff2'); }
+  html, body { margin: 0; padding: 0; overflow: hidden; background: #000; }
+  #stage { position: relative; overflow: hidden; }
+  #sky { position: absolute; inset: 0; }
+  #rays { position: absolute; left: 50%; top: 50%; width: 300%; aspect-ratio: 1; transform: translate(-50%, -50%); opacity: .22;
+    background: repeating-conic-gradient(from 0deg, #fff 0deg 7deg, transparent 7deg 18deg);
+    -webkit-mask: radial-gradient(circle, #000 0%, #000 18%, transparent 55%); mask: radial-gradient(circle, #000 0%, #000 18%, transparent 55%); }
+  canvas { position: absolute; inset: 0; display: block; }
+  #title { position: absolute; left: 0; right: 0; text-align: center; font-family: 'Lilita', sans-serif; line-height: .86; letter-spacing: .01em; pointer-events: none; }
+  #title .l { display: block; position: relative; }
+  #title .l span { position: relative; display: inline-block; }
+  /* trazo grueso oscuro + relleno degradado */
+  #title .l span::before { content: attr(data-t); position: absolute; left: 0; top: 0; z-index: -1; -webkit-text-stroke: var(--stroke) #3b1d08; color: #3b1d08; text-shadow: 0 var(--drop) 0 #3b1d08; }
+  #title .l span { background: linear-gradient(#fff6b8 0%, #ffd23a 45%, #ff9a1a 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  #title .l.b span { background: linear-gradient(#ffffff 0%, #fff4dc 50%, #ffd9a0 100%); -webkit-background-clip: text; background-clip: text; }
+  #title .l { isolation: isolate; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="sky"><div id="rays"></div></div>
+  <div id="title"><span class="l a"><span data-t="TIMBER">TIMBER</span></span><span class="l b"><span data-t="TYCOON">TYCOON</span></span></div>
+</div>
+<script type="module" src="./cover.ts"></script>
+</body>
+</html>
