@@ -367,7 +367,7 @@ function variantB() {
     const a = rand() * Math.PI * 2, d = 10 + rand() * 12;
     tree(Math.cos(a) * d, -Math.abs(Math.sin(a) * d) - 4, 1.4 + rand() * 1.2);
   }
-  const mill = makeMill(5).group;
+  const mill = makeMill(4).group;
   mill.position.set(-9, 0, -12);
   mill.rotation.y = 0.5;
   scene.add(mill);
