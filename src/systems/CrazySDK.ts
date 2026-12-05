@@ -33,6 +33,7 @@ interface CGSdk {
     removeItem(key: string): void;
   };
   ad: { requestAd(type: 'midgame' | 'rewarded', cb: CGAdCallbacks): void };
+  user?: { systemInfo?: { device?: { type?: string } } };
 }
 
 const SDK_URL = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
@@ -70,6 +71,12 @@ class CrazySDKImpl {
     } catch {
       this.sdk = null; // sin SDK: el juego funciona igual
     }
+  }
+
+  /** Tipo de aparato según CrazyGames (null si no hay SDK). */
+  deviceType(): 'desktop' | 'tablet' | 'mobile' | null {
+    const t = this.sdk?.user?.systemInfo?.device?.type;
+    return t === 'desktop' || t === 'tablet' || t === 'mobile' ? t : null;
   }
 
   get active() {

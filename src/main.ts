@@ -134,6 +134,9 @@ async function start() {
     () => Sound.unlock(),
   );
   window.addEventListener('keydown', () => Sound.unlock(), { once: true });
+  // iOS sólo deja prender/reanudar el audio en touchend o click (no alcanza con pointerdown).
+  window.addEventListener('touchend', () => Sound.unlock(), { passive: true });
+  window.addEventListener('click', () => Sound.unlock());
 
   // Guardar al salir o al cambiar de pestaña
   const saveNow = () => GameState.save();
