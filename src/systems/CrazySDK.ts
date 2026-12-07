@@ -48,20 +48,24 @@ class CrazySDKImpl {
   async init(): Promise<void> {
     if (!IS_CRAZYGAMES_BUILD) return; // versión web: sin SDK ni anuncios
     try {
-      await Promise.race([
-        new Promise<void>((resolve, reject) => {
-          const s = document.createElement('script');
-          s.src = SDK_URL;
-          s.async = true;
-          s.onload = () => resolve();
-          s.onerror = () => reject(new Error('sdk load error'));
-          document.head.appendChild(s);
-        }),
-        new Promise<void>((_, reject) => setTimeout(() => reject(new Error('sdk timeout')), 3000)),
-      ]);
+      // El <script> del SDK ya viene en index.html (ver vite.config.ts). Si por algo no está, lo cargamos acá.
+      if (!(window as unknown as { CrazyGames?: unknown }).CrazyGames) {
+        await Promise.race([
+          new Promise<void>((resolve, reject) => {
+            const s = document.createElement('script');
+            s.src = SDK_URL;
+            s.async = true;
+            s.onload = () => resolve();
+            s.onerror = () => reject(new Error('sdk load error'));
+            document.head.appendChild(s);
+          }),
+          new Promise<void>((_, reject) => setTimeout(() => reject(new Error('sdk timeout')), 3000)),
+        ]);
+      }
       const sdk = (window as unknown as { CrazyGames?: { SDK: CGSdk } }).CrazyGames?.SDK;
       if (!sdk) return;
-      await sdk.init();
+      // Nunca trabar el arranque más de 3 s esperando al SDK.
+      await Promise.race([sdk.init(), new Promise((_, rej) => setTimeout(() => rej(new Error('init timeout')), 3000))]);
       if (sdk.environment === 'disabled') return; // fuera de CrazyGames
       this.sdk = sdk;
       // Respetar el botón de silencio de CrazyGames
