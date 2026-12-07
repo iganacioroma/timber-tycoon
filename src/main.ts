@@ -14,9 +14,16 @@ import { tr } from './i18n';
 
 async function start() {
   await CrazySDK.init(); // primero el SDK: en CrazyGames el guardado vive ahí
-  GameState.load();
-  Sound.setMuted(GameState.data.muted);
   CrazySDK.loadingStart();
+  GameState.load();
+  // Ganancias mientras no estabas: se calculan y se dan YA (antes de cualquier guardado),
+  // así no se pierden aunque cierre sin tocar el botón.
+  const offline = GameState.offlineEarnings();
+  if (offline.gold > 0) {
+    GameState.addGold(offline.gold);
+    GameState.save();
+  }
+  Sound.setMuted(GameState.data.muted); // (ojo: esto guarda, por eso va después de calcular lo offline)
 
   // El HUD va primero: el juego agrega sus etiquetas adentro del HUD.
   const pause = () => {
@@ -153,8 +160,44 @@ async function start() {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
   });
 
+  // ----- Volver mañana: cartel de bienvenida + regalo diario -----
+  const modalOpen = () => !!document.querySelector('#modal:not(.hidden)');
+  const tutorialDone = () => GameState.data.tutorialStep >= 5;
+  const showComeback = (offGold: number, offMin: number) => {
+    const daily = GameState.dailyAvailable && tutorialDone();
+    if (!daily && offGold <= 0) return false;
+    pause();
+    hud.modal(hud.comebackHTML(offGold, offMin, daily), [
+      {
+        label: daily ? tr().collect : 'OK',
+        cls: 'primary',
+        onClick: () => {
+          const g = daily ? GameState.claimDaily() : 0;
+          Sound.coin();
+          if (g + offGold > 0) hud.banner(`+${fmt(g + offGold)} 🪙`);
+          resume();
+        },
+      },
+    ]);
+    return true;
+  };
+  // Jugador nuevo: el regalo del día 1 aparece al terminar la guía (y le avisa que mañana hay más).
+  // También cubre pasar la medianoche jugando.
+  setInterval(() => {
+    if (!modalOpen() && !document.hidden && tutorialDone() && GameState.dailyAvailable) showComeback(0, 0);
+  }, 3000);
+
+  // Sacar la pantalla de carga (está en index.html) apenas se dibuja el primer cuadro.
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      const boot = document.getElementById('boot');
+      if (!boot) return;
+      boot.classList.add('out');
+      setTimeout(() => boot.remove(), 400);
+    }),
+  );
   CrazySDK.loadingStop();
-  CrazySDK.gameplayStart();
+  if (!showComeback(offline.gold, offline.minutes)) CrazySDK.gameplayStart();
 
   // Para pruebas desde la consola del navegador
   (window as unknown as Record<string, unknown>).__tt = { game, GameState, Bridge };
