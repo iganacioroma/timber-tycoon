@@ -19,5 +19,7 @@
   "17": "Game.ts",
   "18": "HUD",
   "19": "HUD.ts",
-  "20": ".updateTrucks"
+  "20": ".applyUpgrades",
+  "21": "CrazySDKImpl",
+  "22": "GameState.ts"
 }
