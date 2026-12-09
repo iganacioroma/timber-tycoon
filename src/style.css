@@ -340,3 +340,16 @@ html, body {
   /* La barra de arriba ocupa varias filas: el mensaje guía va abajo para no taparla. */
   .hint { top: auto; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
 }
+/* ===== Regalo diario / ganancias offline ===== */
+.modal .offline { background: #fff1c4; border-radius: 10px; padding: 8px 10px; text-align: center; }
+.daily { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin: 8px 0; }
+.dcell {
+  display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 2px; border-radius: 10px;
+  background: #eadcc2; color: #6b5a44; font-size: 11px; font-weight: 800; text-align: center;
+}
+.dcell b { font-size: 18px; line-height: 1.2; }
+.dcell i { font-style: normal; font-size: 12px; }
+.dcell.done { background: #cfe8c4; color: #2d6b22; }
+.dcell.today { background: #ffd34d; color: #2b1d0e; box-shadow: 0 0 0 3px #e08a00; animation: pulse 0.9s infinite; }
+.dcell.locked { opacity: 0.7; }
+@media (max-width: 420px) { .dcell { font-size: 9px; padding: 5px 1px; } .dcell b { font-size: 15px; } .dcell i { font-size: 10px; } }

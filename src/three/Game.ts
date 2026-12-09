@@ -2206,6 +2206,7 @@ export class Game {
     this.updatePads(dt);
     this.updateFx(dt);
     this.updateGuide();
+    GameState.trackActive(dt);
     this.saveT += dt;
     if (this.saveT >= BALANCE.save.autosaveSeconds) {
       this.saveT = 0;
@@ -3222,7 +3223,8 @@ export class Game {
     const step = d.tutorialStep;
     let target: THREE.Vector3 | null = null;
     const L = tr();
-    const hints = [L.hint0, L.hint1, L.hint2, L.hint3, L.hint4];
+    const touch = window.matchMedia?.('(hover: none) and (pointer: coarse)').matches; // celular/tablet
+    const hints = [touch ? L.hint0Touch : L.hint0, L.hint1, L.hint2, L.hint3, L.hint4];
     let hint: string | null = step < hints.length ? hints[step] : null;
     const p = this.player.pos;
     if (step === 0) target = this.nearestTree(p, Infinity)?.pos ?? null;
