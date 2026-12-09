@@ -355,6 +355,26 @@ export const BALANCE = {
     rewardedGoldMin: 40,
   },
 
+  // ---------- Volver mañana: premio diario y ganancias mientras no estabas ----------
+  comeback: {
+    /** Premio diario por día seguido (día 1..7, después se repite el 7). Fracción de la meta de venta. */
+    dailyGoalFraction: [0.04, 0.06, 0.08, 0.1, 0.12, 0.15, 0.25],
+    /** Mínimo de oro del premio diario, por día. */
+    dailyGoldMin: [25, 40, 60, 80, 100, 130, 200],
+    /** Ganancias offline: qué parte del ritmo de juego se gana mientras no estás. */
+    offlineRateFactor: 0.5,
+    /** Horas máximas que cuentan para ganancias offline. */
+    offlineMaxHours: 4,
+    /** Tope de ganancias offline: fracción de la meta de venta del territorio. */
+    offlineMaxGoalFraction: 0.4,
+    /** Minutos mínimos afuera para mostrar el cartel. */
+    offlineMinMinutes: 3,
+    /** Oro mínimo para mostrar el cartel (si es menos, no molestamos). */
+    offlineMinGold: 10,
+    /** Suavizado del ritmo de ganancia medido (0..1, más chico = más estable). */
+    incomeSmoothing: 0.15,
+  },
+
   // ---------- Guardado ----------
   save: {
     key: 'timber-tycoon-save-v1',

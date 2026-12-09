@@ -7,6 +7,7 @@
  * Acá sólo hay medidas de "dónde va cada cosa" en el mapa (LAYOUT).
  */
 import * as THREE from 'three';
+import { isHandheld, QUALITY } from '../systems/Device';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   BALANCE,
@@ -96,6 +97,9 @@ const LAYOUT = {
   roadEnd: 40,
   camUnitsTall: 15,
   camUnitsTallPortrait: 21,
+  camMinPxPerUnit: 30, // en pantallas bajitas, cada unidad del mapa ocupa al menos esto en pantalla
+  camMinUnitsTall: 9, // ...pero nunca mostrar menos que esto de alto
+  camMinUnitsWide: 11, // ...ni menos que esto de ancho
 };
 
 // ---------- Zonas nuevas del mapa (todas medidas relativas al borde del bosque inicial F) ----------
@@ -491,6 +495,13 @@ export class Game {
   private saveT = 0;
   private time = 0;
 
+  // Calidad gráfica (se ajusta sola si el aparato va lento)
+  private handheld = false;
+  private q: (typeof QUALITY)['desktop'];
+  private pixelRatio = 1;
+  private fpsFrames = 0;
+  private fpsTime = 0;
+
   private keys = new Set<string>();
   private millLabel!: HTMLDivElement;
   private yardLabel!: HTMLDivElement;
@@ -508,10 +519,14 @@ export class Game {
   }
 
   constructor(container: HTMLElement) {
+    // Calidad según el aparato: en celular, menos resolución y sombras más livianas.
+    this.handheld = isHandheld();
+    this.q = this.handheld ? QUALITY.handheld : QUALITY.desktop;
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, this.q.maxPixelRatio);
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = this.q.softShadows ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     container.appendChild(this.renderer.domElement);
 
     this.labelsRoot = document.createElement('div');
@@ -520,7 +535,7 @@ export class Game {
 
     this.scene.add(this.hemi);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.set(this.q.shadowMap, this.q.shadowMap);
     const s = this.sun.shadow.camera;
     s.left = -26;
     s.right = 26;
@@ -2100,7 +2115,14 @@ export class Game {
     const aspect = w / h;
     // la cámara se aleja a medida que crece la empresa y se abren zonas
     const zoom = 1 + this.stage * 0.07 + GameState.data.zones * 0.12;
-    const tall = (aspect < 1 ? LAYOUT.camUnitsTallPortrait : LAYOUT.camUnitsTall) * zoom;
+    let tall = (aspect < 1 ? LAYOUT.camUnitsTallPortrait : LAYOUT.camUnitsTall) * zoom;
+    // Pantallas bajitas (celular acostado): acercar la cámara para que los cuadros
+    // y el leñador no queden diminutos (al menos LAYOUT.camMinPxPerUnit píxeles por unidad).
+    // Al crecer la empresa igual se aleja un poco (la mitad que en compu).
+    const maxTall = (h / LAYOUT.camMinPxPerUnit) * (1 + (zoom - 1) * 0.5);
+    tall = Math.max(LAYOUT.camMinUnitsTall, Math.min(tall, maxTall));
+    // ...pero sin quedarnos cortos de ancho.
+    tall = Math.max(tall, LAYOUT.camMinUnitsWide / aspect);
     const sc = this.sun.shadow.camera;
     const ext = Math.max(26, tall * 1.5);
     if (sc.right !== ext) {
@@ -2129,11 +2151,41 @@ export class Game {
   //  Bucle principal
   // =====================================================================
   private frame() {
-    const dt = Math.min(0.1, this.clock.getDelta());
+    const raw = this.clock.getDelta();
+    const dt = Math.min(0.1, raw);
+    this.adaptQuality(raw);
     if (!this.paused) this.update(dt);
     this.updateCamera(dt);
     this.renderer.render(this.scene, this.camera);
     this.updateLabels();
+  }
+
+  /**
+   * Si el aparato no llega a QUALITY.targetFps, baja la resolución de a un escalón
+   * (y como último recurso apaga las sombras). Nunca la vuelve a subir, para no titilar.
+   */
+  private adaptQuality(raw: number) {
+    if (document.hidden || raw > 0.5) return; // pestaña oculta o pausa larga: no cuenta
+    this.fpsFrames++;
+    this.fpsTime += raw;
+    if (this.fpsTime < QUALITY.sampleSeconds) return;
+    const fps = this.fpsFrames / this.fpsTime;
+    this.fpsFrames = 0;
+    this.fpsTime = 0;
+    if (fps >= QUALITY.targetFps) return;
+    if (this.pixelRatio > this.q.minPixelRatio + 0.01) {
+      this.pixelRatio = Math.max(this.q.minPixelRatio, this.pixelRatio - QUALITY.pixelRatioStep);
+      this.renderer.setPixelRatio(this.pixelRatio);
+      this.resize();
+    } else if (fps < QUALITY.dropShadowsBelowFps && this.renderer.shadowMap.enabled) {
+      this.renderer.shadowMap.enabled = false;
+      this.sun.castShadow = false;
+    }
+  }
+
+  /** Para pruebas: estado de la calidad gráfica. */
+  get qualityInfo() {
+    return { handheld: this.handheld, pixelRatio: this.pixelRatio, shadows: this.renderer.shadowMap.enabled };
   }
 
   private update(dt: number) {
@@ -2154,6 +2206,7 @@ export class Game {
     this.updatePads(dt);
     this.updateFx(dt);
     this.updateGuide();
+    GameState.trackActive(dt);
     this.saveT += dt;
     if (this.saveT >= BALANCE.save.autosaveSeconds) {
       this.saveT = 0;
@@ -3170,7 +3223,8 @@ export class Game {
     const step = d.tutorialStep;
     let target: THREE.Vector3 | null = null;
     const L = tr();
-    const hints = [L.hint0, L.hint1, L.hint2, L.hint3, L.hint4];
+    const touch = window.matchMedia?.('(hover: none) and (pointer: coarse)').matches; // celular/tablet
+    const hints = [touch ? L.hint0Touch : L.hint0, L.hint1, L.hint2, L.hint3, L.hint4];
     let hint: string | null = step < hints.length ? hints[step] : null;
     const p = this.player.pos;
     if (step === 0) target = this.nearestTree(p, Infinity)?.pos ?? null;

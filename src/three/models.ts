@@ -551,6 +551,17 @@ export function makeArrow() {
   return g;
 }
 
+/** Dibuja un rectángulo con puntas redondeadas (sirve en celulares viejos sin ctx.roundRect, ej. iOS 15). */
+function roundRect(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  r = Math.min(r, w / 2, h / 2);
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r);
+  c.closePath();
+}
+
 /** Cuadro de compra en el piso: plano con textura dibujada en canvas. */
 export class PadMesh {
   readonly mesh: THREE.Mesh;
@@ -578,12 +589,12 @@ export class PadMesh {
     c.clearRect(0, 0, 256, 256);
     c.fillStyle = 'rgba(40,28,14,0.88)';
     c.beginPath();
-    c.roundRect(8, 8, 240, 240, 36);
+    roundRect(c, 8, 8, 240, 240, 36);
     c.fill();
     if (fill > 0) {
       c.save();
       c.beginPath();
-      c.roundRect(8, 8, 240, 240, 36);
+      roundRect(c, 8, 8, 240, 240, 36);
       c.clip();
       c.fillStyle = 'rgba(91,227,91,0.45)';
       c.fillRect(8, 248 - 240 * fill, 240, 240 * fill);
@@ -593,7 +604,7 @@ export class PadMesh {
     c.lineWidth = 10;
     c.setLineDash([22, 12]);
     c.beginPath();
-    c.roundRect(14, 14, 228, 228, 32);
+    roundRect(c, 14, 14, 228, 228, 32);
     c.stroke();
     c.setLineDash([]);
     c.textAlign = 'center';
@@ -603,7 +614,7 @@ export class PadMesh {
     c.font = 'bold 28px system-ui, sans-serif';
     c.fillText(title, 128, 130, 224);
     c.fillStyle = '#e8e0d0';
-    c.font = '20px system-ui, sans-serif';
+    c.font = 'bold 24px system-ui, sans-serif';
     c.fillText(sub, 128, 160, 224);
     c.fillStyle = cost === 'MAX' ? '#cfcfcf' : '#ffe14d';
     c.font = 'bold 40px system-ui, sans-serif';
@@ -611,7 +622,7 @@ export class PadMesh {
     if (warn) {
       c.fillStyle = '#ff5a4a';
       c.beginPath();
-      c.roundRect(48, 0, 160, 34, 12);
+      roundRect(c, 48, 0, 160, 34, 12);
       c.fill();
       c.fillStyle = '#fff';
       c.font = 'bold 22px system-ui, sans-serif';
