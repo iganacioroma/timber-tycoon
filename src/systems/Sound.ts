@@ -24,7 +24,8 @@ class SoundImpl {
         return;
       }
     }
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    // iOS puede dejar el audio 'suspended' o 'interrupted' (al volver de otra app).
+    if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
   }
 
   get muted() {

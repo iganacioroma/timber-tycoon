@@ -45,6 +45,17 @@ export interface SaveData {
   look: { hat: string; shirt: string; crewHat: string; crewShirt: string };
   tutorialStep: number; // 0..5 (5 = terminado)
   muted: boolean;
+  // Volver mañana
+  lastSeen: number; // fecha/hora (ms) del último guardado
+  incomePerSec: number; // ritmo de ganancia medido mientras jugás
+  dailyDay: string; // último día que cobró el premio diario (AAAA-MM-DD, hora local)
+  dailyStreak: number; // días seguidos cobrados
+}
+
+/** Día local como texto AAAA-MM-DD. */
+export function dayKey(t = Date.now()): string {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 function freshSave(): SaveData {
@@ -68,6 +79,10 @@ function freshSave(): SaveData {
     look: { hat: 'helmet', shirt: 'red', crewHat: 'helmet', crewShirt: 'blue' },
     tutorialStep: 0,
     muted: false,
+    lastSeen: 0,
+    incomePerSec: 0,
+    dailyDay: '',
+    dailyStreak: 0,
   };
 }
 
@@ -112,6 +127,7 @@ class GameStateImpl {
   }
 
   save() {
+    this.data.lastSeen = Date.now();
     try {
       CrazySDK.setItem(BALANCE.save.key, JSON.stringify(this.data));
     } catch {
@@ -130,6 +146,7 @@ class GameStateImpl {
 
   // ---------- Oro ----------
   addGold(amount: number) {
+    this.windowEarned += amount;
     this.data.gold += amount;
     this.data.earnedThisTerritory += amount;
     this.data.lifetimeGold += amount;
@@ -141,6 +158,70 @@ class GameStateImpl {
     this.data.gold += amount;
     this.save();
     this.emit();
+  }
+
+  // ---------- Volver mañana ----------
+  private windowEarned = 0;
+  private windowSeconds = 0;
+
+  /** Se llama mientras se juega (no en pausa): mide cuánto oro por segundo genera la empresa. */
+  trackActive(dt: number) {
+    this.windowSeconds += dt;
+    if (this.windowSeconds < 30) return;
+    const rate = this.windowEarned / this.windowSeconds;
+    const a = BALANCE.comeback.incomeSmoothing;
+    const d = this.data;
+    d.incomePerSec = d.incomePerSec > 0 ? d.incomePerSec * (1 - a) + rate * a : rate;
+    this.windowEarned = 0;
+    this.windowSeconds = 0;
+  }
+
+  /** ¿Hay algo que trabaje solo? (sin ayudantes ni taladora no se gana offline) */
+  get hasAutomation() {
+    return this.data.levels.helpers > 0 || this.data.levels.harvester > 0;
+  }
+
+  /** Oro ganado mientras no estabas (0 si no corresponde). Calcular ANTES del primer guardado. */
+  offlineEarnings(now = Date.now()): { gold: number; minutes: number } {
+    const c = BALANCE.comeback;
+    const d = this.data;
+    if (!d.lastSeen || !this.hasAutomation || d.incomePerSec <= 0) return { gold: 0, minutes: 0 };
+    const seconds = Math.min(c.offlineMaxHours * 3600, Math.max(0, (now - d.lastSeen) / 1000));
+    if (seconds < c.offlineMinMinutes * 60) return { gold: 0, minutes: 0 };
+    const gold = Math.floor(Math.min(d.incomePerSec * c.offlineRateFactor * seconds, this.goal * c.offlineMaxGoalFraction));
+    if (gold < c.offlineMinGold) return { gold: 0, minutes: 0 };
+    return { gold, minutes: Math.round(seconds / 60) };
+  }
+
+  /** ¿Ya puede cobrar el premio de hoy? */
+  get dailyAvailable() {
+    return this.data.dailyDay !== dayKey();
+  }
+
+  /** Día de racha que cobraría hoy (1..), contando si ayer cobró. */
+  get dailyNextStreak() {
+    const d = this.data;
+    const yesterday = dayKey(Date.now() - 86400000);
+    if (d.dailyDay === dayKey()) return d.dailyStreak;
+    return d.dailyDay === yesterday ? d.dailyStreak + 1 : 1;
+  }
+
+  /** Oro del premio diario para un día de racha (1..). */
+  dailyGold(streak: number) {
+    const c = BALANCE.comeback;
+    const i = Math.min(c.dailyGoalFraction.length, Math.max(1, streak)) - 1;
+    return Math.max(c.dailyGoldMin[i], Math.round(this.goal * c.dailyGoalFraction[i]));
+  }
+
+  /** Cobra el premio de hoy. Devuelve el oro dado. */
+  claimDaily(): number {
+    if (!this.dailyAvailable) return 0;
+    const streak = this.dailyNextStreak;
+    const gold = this.dailyGold(streak);
+    this.data.dailyStreak = streak;
+    this.data.dailyDay = dayKey();
+    this.grantGold(gold);
+    return gold;
   }
 
   // ---------- Mejoras ----------
@@ -306,6 +387,7 @@ class GameStateImpl {
     d.bossDone = false;
     d.gold += d.perks.capital * BALANCE.perkFx.capitalGold * Math.pow(BALANCE.prestige.plankValueGrowth, d.territory);
     this.applyStartPerks();
+    d.incomePerSec = 0; // territorio nuevo: se vuelve a medir
     this.save();
     this.emit();
   }

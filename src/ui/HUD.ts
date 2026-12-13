@@ -294,6 +294,37 @@ export class HUD {
     m.classList.remove('hidden');
   }
 
+  /**
+   * Ventana "¡Volviste!": ganancias mientras no estabas y/o regalo diario.
+   * offlineGold 0 = no mostrar esa parte. daily false = no mostrar el regalo.
+   */
+  comebackHTML(offlineGold: number, offlineMinutes: number, daily: boolean): string {
+    const L = tr();
+    let html = '';
+    if (offlineGold > 0) {
+      const h = Math.floor(offlineMinutes / 60);
+      const m = offlineMinutes % 60;
+      const time = h > 0 ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`;
+      html += `<h2>${L.welcomeBack}</h2>
+        <p>${L.offlineText(time)}</p>
+        <p class="big offline">${L.offlineEarned}: <b>🪙 ${fmt(offlineGold)}</b></p>`;
+    }
+    if (daily) {
+      const streak = GameState.dailyNextStreak;
+      const base = streak <= 6 ? 1 : streak - 5;
+      let cells = '';
+      for (let n = base; n < base + 7; n++) {
+        const cls = n < streak ? 'done' : n === streak ? 'today' : 'locked';
+        const label = n === streak ? L.dailyToday : L.dailyDay(n);
+        cells += `<div class="dcell ${cls}"><span>${label}</span><b>${n < streak ? '✔' : '🪙'}</b><i>${fmt(GameState.dailyGold(n))}</i></div>`;
+      }
+      html += `<h2>${L.dailyTitle}</h2>
+        <div class="daily">${cells}</div>
+        <p class="small">${L.dailyTomorrow(fmt(GameState.dailyGold(streak + 1)))}</p>`;
+    }
+    return html;
+  }
+
   /** Texto del resumen de venta. */
   saleSummaryHTML(): string {
     const d = GameState.data;
