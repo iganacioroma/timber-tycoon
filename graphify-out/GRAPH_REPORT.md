@@ -1,17 +1,17 @@
-# Graph Report - timber-tycoon  (2026-12-09)
+# Graph Report - timber-tycoon  (2026-12-13)
 
 ## Corpus Check
-- 25 files · ~40,380 words
+- 25 files · ~40,583 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 1 file(s) not represented in the graph (top: (none) 1)
 
 ## Summary
-- 501 nodes · 1188 edges · 23 communities (18 shown, 5 thin omitted)
+- 501 nodes · 1193 edges · 22 communities (17 shown, 5 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 9 edges (avg confidence: 0.86)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `c3282810`
+- Built from commit: `e0bdc5c3`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -37,41 +37,40 @@
 - HUD
 - HUD.ts
 - .applyUpgrades
-- CrazySDKImpl
 - GameState.ts
 
 ## God Nodes (most connected - your core abstractions)
 1. `Game` - 96 edges
 2. `GameStateImpl` - 40 edges
-3. `tr()` - 31 edges
+3. `tr()` - 32 edges
 4. `box()` - 31 edges
 5. `effectText()` - 20 edges
 6. `SoundImpl` - 20 edges
 7. `HUD` - 18 edges
 8. `shadowAll()` - 18 edges
-9. `fmt()` - 17 edges
-10. `mat()` - 17 edges
+9. `mat()` - 17 edges
+10. `fmt()` - 17 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `Pad` --references--> `UpgradeId`  [EXTRACTED]
   src/three/Game.ts → src/config/balance.ts
 - `effectText()` --calls--> `axeDamage()`  [EXTRACTED]
   src/three/Game.ts → src/config/balance.ts
-- `effectText()` --calls--> `storageCapacity()`  [EXTRACTED]
-  src/three/Game.ts → src/config/balance.ts
 - `render()` --calls--> `perkInfo()`  [EXTRACTED]
   src/ui/HUD.ts → src/config/balance.ts
-- `effectText()` --calls--> `harvesterLoad()`  [EXTRACTED]
+- `effectText()` --calls--> `truckCapacity()`  [EXTRACTED]
   src/three/Game.ts → src/config/balance.ts
+- `start()` --calls--> `tr()`  [EXTRACTED]
+  src/main.ts → src/i18n.ts
 
 ## Import Cycles
 - 3-file cycle: `src/systems/CrazySDK.ts -> src/systems/Sound.ts -> src/systems/GameState.ts -> src/systems/CrazySDK.ts`
 
-## Communities (23 total, 5 thin omitted)
+## Communities (22 total, 5 thin omitted)
 
 ### Community 0 - "balance.ts"
-Cohesion: 0.14
-Nodes (22): carryCapacity(), cartSpeed(), CHAIN_IDS, COMPANY_STAGES, exportBonus(), furnitureCraftSeconds(), furnitureValueMult(), harvesterCount() (+14 more)
+Cohesion: 0.12
+Nodes (25): carryCapacity(), cartSpeed(), CHAIN_IDS, exportBonus(), furnitureCraftSeconds(), furnitureValueMult(), harvesterCount(), harvesterInterval() (+17 more)
 
 ### Community 1 - "models.ts"
 Cohesion: 0.09
@@ -79,7 +78,7 @@ Nodes (42): shirtColor(), mk(), box(), boxGeo, C, cyl(), logBodyGeo, logEndGeo (
 
 ### Community 2 - "Game"
 Cohesion: 0.08
-Nodes (10): axeDamage(), axeSwingSeconds(), storageCapacity(), treeHp(), truckCapacity(), truckModel(), tr(), dist2D() (+2 more)
+Nodes (9): axeDamage(), axeSwingSeconds(), treeHp(), truckCapacity(), truckModel(), tr(), dist2D(), Game (+1 more)
 
 ### Community 3 - "package.json"
 Cohesion: 0.09
@@ -90,8 +89,8 @@ Cohesion: 0.09
 Nodes (8): MissionId, PerkId, UpgradeId, dayKey(), GameStateImpl, MissionDone, SaveData, Pad
 
 ### Community 6 - "CrazySDKImpl"
-Cohesion: 0.10
-Nodes (7): CGAdCallbacks, CGSdk, IS_CRAZYGAMES_BUILD, DeviceType, deviceType(), isHandheld(), QUALITY
+Cohesion: 0.06
+Nodes (10): Próximos pasos (fuera del MVP), CGAdCallbacks, CGSdk, CrazySDKImpl, finish(), IS_CRAZYGAMES_BUILD, DeviceType, deviceType() (+2 more)
 
 ### Community 7 - "compilerOptions"
 Cohesion: 0.17
@@ -119,23 +118,19 @@ Nodes (6): botStep(), { chromium }, fs, levelOf(), pickPurchase(), steer()
 
 ### Community 17 - "Game.ts"
 Cohesion: 0.07
-Nodes (30): harvesterLoad(), shipCapacity(), streakMult(), zoneName(), CASH_SPOTS, CashPile, chainTier(), chipGeo (+22 more)
+Nodes (26): CASH_SPOTS, CashPile, chainTier(), chipGeo, Feeder, FloatText, GroundLog, HarvesterBot (+18 more)
 
 ### Community 18 - "HUD"
 Cohesion: 0.08
 Nodes (15): start(), pause(), resume(), rewardGold(), showComeback(), tutorialDone(), updateAdButton(), ActiveOrder (+7 more)
 
 ### Community 19 - "HUD.ts"
-Cohesion: 0.23
-Nodes (11): companyStage(), saleGoal(), Lang, lang, listeners, onLangChange(), setLang(), stageName() (+3 more)
+Cohesion: 0.21
+Nodes (12): COMPANY_STAGES, companyStage(), saleGoal(), Lang, lang, listeners, onLangChange(), setLang() (+4 more)
 
 ### Community 20 - ".applyUpgrades"
 Cohesion: 0.11
-Nodes (13): beltLength(), storageTier(), territoryInfo(), toolTier(), treeCount(), truckTripSeconds(), worldSize(), toolName() (+5 more)
-
-### Community 21 - "CrazySDKImpl"
-Cohesion: 0.15
-Nodes (3): Próximos pasos (fuera del MVP), CrazySDKImpl, finish()
+Nodes (14): beltLength(), storageTier(), territoryInfo(), toolTier(), treeCount(), truckTripSeconds(), worldSize(), toolName() (+6 more)
 
 ### Community 22 - "GameState.ts"
 Cohesion: 0.16
@@ -148,9 +143,9 @@ Nodes (13): LookNeed, missionsFor(), perkCost(), perkInfo(), todayKey(), upgrade
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `Game` connect `Game` to `balance.ts`, `models.ts`, `CrazySDKImpl`, `main.ts`, `Game.ts`, `HUD`, `.applyUpgrades`?**
-  _High betweenness centrality (0.192) - this node is a cross-community bridge._
+  _High betweenness centrality (0.190) - this node is a cross-community bridge._
 - **Should `balance.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.13846153846153847 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.12258064516129032 - nodes in this community are weakly interconnected._
 - **Why does `three` connect `package.json` to `Game.ts`, `models.ts`?**
   _High betweenness centrality (0.079) - this node is a cross-community bridge._
 - **Should `models.ts` be split into smaller, more focused modules?**
@@ -158,6 +153,6 @@ _Questions this graph is uniquely positioned to answer:_
 - **Why does `GameStateImpl` connect `GameStateImpl` to `GameState.ts`?**
   _High betweenness centrality (0.076) - this node is a cross-community bridge._
 - **Should `Game` be split into smaller, more focused modules?**
-  _Cohesion score 0.07847082494969819 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.08226768968456948 - nodes in this community are weakly interconnected._
 - **Should `package.json` be split into smaller, more focused modules?**
   _Cohesion score 0.09333333333333334 - nodes in this community are weakly interconnected._

@@ -355,6 +355,14 @@ export const BALANCE = {
     rewardedGoldMin: 40,
   },
 
+  // ---------- Primer minuto: que la primera compra llegue rápido (~30 s) ----------
+  // Sólo mientras dura la guía inicial (antes de la primera venta).
+  onboarding: {
+    firstLoadPlanks: 3, // el primer camión sale apenas tiene estos tablones
+    firstIdleDepartSeconds: 2, // ...o si espera esto sin que le llegue nada
+    firstTripMult: 0.5, // el primer viaje dura la mitad
+  },
+
   // ---------- Volver mañana: premio diario y ganancias mientras no estabas ----------
   comeback: {
     /** Premio diario por día seguido (día 1..7, después se repite el 7). Fracción de la meta de venta. */

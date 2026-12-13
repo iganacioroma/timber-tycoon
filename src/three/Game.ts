@@ -2975,7 +2975,11 @@ export class Game {
         }
         if (loaded) t.idleT = 0;
         else if (t.load > 0) t.idleT += dt;
-        if (t.load >= cap || (t.load > 0 && t.idleT >= BALANCE.upgrades.truck.idleDepartSeconds)) this.dispatch(t);
+        // Primera venta (guía): el camión sale con poca carga, así la primera plata llega rápido.
+        const ob = GameState.data.tutorialStep < 4 ? BALANCE.onboarding : null;
+        const full = t.load >= (ob ? Math.min(cap, ob.firstLoadPlanks) : cap);
+        const idleMax = ob ? ob.firstIdleDepartSeconds : BALANCE.upgrades.truck.idleDepartSeconds;
+        if (full || (t.load > 0 && t.idleT >= idleMax)) this.dispatch(t);
         if (t.load === 0 && t.model !== truckModel(lv)) this.replaceTruckModel(t, truckModel(lv));
         t.label.textContent = `🚚 ${t.load}/${cap}`;
         t.label.style.display = '';
@@ -3004,8 +3008,18 @@ export class Game {
           t.load = 0;
           t.loadV = 0;
           this.syncCargo(t);
-          this.addCash('yard', value, 'camiones');
-          Sound.coin();
+          if (GameState.data.tutorialStep < 4) {
+            // Primera venta: la plata va directo al bolsillo, con festejo (sin caminar hasta la pila).
+            this.incomeBy.camiones = (this.incomeBy.camiones ?? 0) + value;
+            GameState.addGold(value);
+            this.setTutorial(4);
+            Sound.fanfare();
+            Bridge.hud?.banner(`🎉 ${tr().firstSale} +${fmt(value)} 🪙`);
+            this.dust(new THREE.Vector3(t.parkX, 1.2, t.z), 0xffe14d, 18);
+          } else {
+            this.addCash('yard', value, 'camiones');
+            Sound.coin();
+          }
           this.floatText(`+${fmt(value)} 🪙`, new THREE.Vector3(t.parkX, 2.5, t.z));
         }
       }
@@ -3017,6 +3031,7 @@ export class Game {
     t.state = 'trip';
     t.tripT = 0;
     t.idleT = 0;
+    t.tripDur = truckTripSeconds(GameState.data.levels.truck) * (GameState.data.tutorialStep < 4 ? BALANCE.onboarding.firstTripMult : 1);
     Sound.horn();
   }
 
@@ -3117,7 +3132,13 @@ export class Game {
           pd.bump = 1;
           this.applyUpgrades();
           this.floatText(tr().upgraded, new THREE.Vector3(pd.x, 1.5, pd.z));
-          if (GameState.data.tutorialStep === 4) this.setTutorial(5);
+          if (GameState.data.tutorialStep === 4) {
+            // Primera mejora: festejo grande
+            this.setTutorial(5);
+            Sound.fanfare();
+            Bridge.hud?.banner(`🎉 ${tr().firstUpgrade}`);
+            for (const c of [0xffe14d, 0x46b04c, 0xe8543a, 0x4aa3e8]) this.dust(new THREE.Vector3(pd.x, 1, pd.z), c, 8);
+          }
         }
       }
       pd.inside = inside;
