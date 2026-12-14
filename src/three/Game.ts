@@ -494,6 +494,11 @@ export class Game {
   private sendInside = false;
   private saveT = 0;
   private time = 0;
+  /** Segundos jugados en esta sesión (sin contar pausas). */
+  get playTime() {
+    return this.time;
+  }
+  private revealCd = 0;
 
   // Calidad gráfica (se ajusta sola si el aparato va lento)
   private handheld = false;
@@ -3049,9 +3054,74 @@ export class Game {
   }
 
   // ---------- Cuadros de compra ----------
+  /** Jugador nuevo = todavía no vendió ninguna empresa: los cuadros aparecen de a uno. */
+  private get freshPlayer() {
+    const d = GameState.data;
+    return d.sales === 0 && d.territory === 0;
+  }
+  /** ¿Este cuadro ya apareció? (los veteranos ven todos) */
+  private padRevealed(id: Pad['id']): boolean {
+    const d = GameState.data;
+    if (!this.freshPlayer) return true;
+    if (id !== 'zone' && id !== 'send' && d.levels[id] > 0) return true;
+    if (id === 'zone' && d.zones > 0) return true;
+    return d.revealed.includes(id);
+  }
+  /** Primer minuto limpio: hace aparecer el próximo cuadro (uno por vez) cuando casi te alcanza la plata. */
+  private revealPads(dt: number) {
+    if (!this.freshPlayer) return;
+    this.revealCd = Math.max(0, this.revealCd - dt);
+    if (this.revealCd > 0) return;
+    const d = GameState.data;
+    const F = BALANCE.firstMinute;
+    const shownCount = this.pads.filter((pd) => this.padRevealed(pd.id)).length;
+    let best: Pad | null = null;
+    let bestCost = Infinity;
+    for (const pd of this.pads) {
+      if (this.padRevealed(pd.id) || !this.chainShown(pd.id)) continue;
+      let cost: number;
+      if (pd.id === 'send') {
+        if (shownCount < F.sendPadAfter || d.tutorialStep < 5) continue;
+        cost = 0;
+      } else if (pd.id === 'zone') {
+        const zc = GameState.nextZoneCost;
+        if (zc === null) continue;
+        cost = zc;
+      } else {
+        if (GameState.isMaxed(pd.id)) continue;
+        cost = GameState.costOf(pd.id);
+      }
+      // aparece si casi te alcanza, o si la guía lo está pidiendo (cuello de botella)
+      if (!pd.warn && d.gold < cost * F.revealFraction) continue;
+      if (cost < bestCost) {
+        bestCost = cost;
+        best = pd;
+      }
+    }
+    if (!best) return;
+    d.revealed.push(best.id);
+    GameState.save();
+    this.revealCd = F.revealGapSeconds;
+    best.bump = 1;
+    best.pad.mesh.visible = true;
+    Sound.coin();
+    this.floatText(tr().newPad, new THREE.Vector3(best.x, 1.6, best.z));
+    for (const c of [0xffe14d, 0xffffff]) this.dust(new THREE.Vector3(best.x, 0.6, best.z), c, 8);
+  }
+  /** La cadena de producción aparece de a un edificio: mueblería -> puerto -> papelera. */
+  private chainShown(id: Pad['id']) {
+    const L0 = GameState.data.levels;
+    return id === 'port' ? L0.furniture > 0 : id === 'paper' ? L0.port > 0 : id === 'cart' ? L0.cart === 0 : true;
+  }
+
   private updatePads(dt: number) {
     const gold = GameState.data.gold;
+    this.revealPads(dt);
     for (const pd of this.pads) {
+      if (pd.id === 'zone' || pd.id === 'send') {
+        pd.pad.mesh.visible = this.padRevealed(pd.id);
+        if (!pd.pad.mesh.visible) continue;
+      }
       const inside = Math.abs(this.player.pos.x - pd.x) < 1.15 && Math.abs(this.player.pos.z - pd.z) < 1.15;
       pd.bump = Math.max(0, pd.bump - dt * 3);
       const s = 1 + (inside ? 0.06 : 0) + Math.sin(pd.bump * Math.PI) * 0.18;
@@ -3109,9 +3179,7 @@ export class Game {
 
       const id = pd.id;
       const lvl = GameState.data.levels[id];
-      // la cadena aparece de a un edificio: mueblería -> puerto -> papelera
-      const L0 = GameState.data.levels;
-      const shown = id === 'port' ? L0.furniture > 0 : id === 'paper' ? L0.port > 0 : id === 'cart' ? L0.cart === 0 : true;
+      const shown = this.chainShown(id) && this.padRevealed(id);
       pd.pad.mesh.visible = shown;
       if (!shown) continue;
       const u = BALANCE.upgrades[id];

@@ -50,6 +50,9 @@ export interface SaveData {
   incomePerSec: number; // ritmo de ganancia medido mientras jugás
   dailyDay: string; // último día que cobró el premio diario (AAAA-MM-DD, hora local)
   dailyStreak: number; // días seguidos cobrados
+  // Primer minuto limpio
+  revealed: string[]; // cuadros de compra que ya aparecieron (los nuevos aparecen de a uno)
+  extrasShown: boolean; // ya se mostraron los botones de misiones y ropa
 }
 
 /** Día local como texto AAAA-MM-DD. */
@@ -83,6 +86,8 @@ function freshSave(): SaveData {
     incomePerSec: 0,
     dailyDay: '',
     dailyStreak: 0,
+    revealed: ['axe'],
+    extrasShown: false,
   };
 }
 
