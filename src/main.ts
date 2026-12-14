@@ -92,6 +92,10 @@ async function start() {
       pause();
       hud.looksModal(() => Bridge.game?.applyLooks(), resume);
     },
+    settings() {
+      pause();
+      hud.settingsModal(() => this.reset(), resume);
+    },
     rewarded() {
       // Sólo aparece en la versión de CrazyGames y cuando el jugador lo pide.
       if (!CrazySDK.active || adCooldown > 0) return;
@@ -186,9 +190,23 @@ async function start() {
   };
   // Jugador nuevo: el regalo del día 1 aparece al terminar la guía (y le avisa que mañana hay más).
   // También cubre pasar la medianoche jugando.
+  // Primer minuto limpio: el regalo no se abre solo hasta pasados unos minutos de juego.
+  const quiet = () => (Bridge.game?.playTime ?? 0) < BALANCE.firstMinute.quietSeconds;
   setInterval(() => {
-    if (!modalOpen() && !document.hidden && tutorialDone() && GameState.dailyAvailable) showComeback(0, 0);
+    if (!modalOpen() && !document.hidden && tutorialDone() && !quiet() && GameState.dailyAvailable) showComeback(0, 0);
   }, 3000);
+  // Arranque limpio: barra de valor después de la guía; misiones y ropa después de un rato (y quedan para siempre).
+  const syncOnboardingUI = () => {
+    const d = GameState.data;
+    const veteran = d.sales > 0 || d.territory > 0;
+    if (!d.extrasShown && (veteran || (tutorialDone() && (Bridge.game?.playTime ?? 0) >= BALANCE.firstMinute.extrasAfterSeconds))) {
+      d.extrasShown = true;
+      GameState.save();
+    }
+    hud.setOnboardingUI(!veteran && !tutorialDone(), d.extrasShown);
+  };
+  syncOnboardingUI();
+  setInterval(syncOnboardingUI, 500);
 
   // Sacar la pantalla de carga (está en index.html) apenas se dibuja el primer cuadro.
   requestAnimationFrame(() =>

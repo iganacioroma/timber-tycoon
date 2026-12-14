@@ -229,7 +229,7 @@ export const BALANCE = {
   // ---------- Pedidos: un tablero con 3 para elegir (botón 📋) ----------
   // Elegís uno; viene un camión especial a buscarlo y paga con bonus si llegás a tiempo.
   orders: {
-    firstDelaySeconds: 40, // después del tutorial aparece el primer tablero
+    firstDelaySeconds: 120, // después del tutorial aparece el primer tablero (antes 40: en el primer minuto, de a una cosa)
     cooldownSeconds: 45, // entre un pedido terminado y el próximo tablero
     minPlanks: 6,
     // Pedidos de tablones (se juntan en el ACOPIO). size = fracción de lo que entra en el acopio.
@@ -361,6 +361,23 @@ export const BALANCE = {
     firstLoadPlanks: 3, // el primer camión sale apenas tiene estos tablones
     firstIdleDepartSeconds: 2, // ...o si espera esto sin que le llegue nada
     firstTripMult: 0.5, // el primer viaje dura la mitad
+  },
+
+  // ---------- Primer minuto limpio: de a una cosa por vez (sólo jugadores nuevos, territorio 1 sin vender) ----------
+  firstMinute: {
+    /** Un cuadro de compra nuevo aparece cuando tenés esta parte de su precio (0.6 = 60%). */
+    revealFraction: 0.6,
+    /** Segundos entre un cuadro nuevo y el siguiente (aparecen de a uno, con festejo). */
+    revealGapSeconds: 1.2,
+    /** Cuadros que aparecen cuando ya hay al menos esta cantidad visibles: el de "Mandar camiones". */
+    sendPadAfter: 3,
+    /** Segundos de juego sin ventanas que se abren solas (el regalo diario espera). */
+    quietSeconds: 180,
+    /** Segundos de juego hasta que aparecen los botones de misiones y ropa. */
+    extrasAfterSeconds: 120,
+    /** Carteles: cuánto dura cada uno en pantalla y cuántos pueden esperar en fila. */
+    bannerSeconds: 1.9,
+    bannerQueueMax: 3,
   },
 
   // ---------- Volver mañana: premio diario y ganancias mientras no estabas ----------

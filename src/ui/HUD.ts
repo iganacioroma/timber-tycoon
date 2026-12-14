@@ -22,6 +22,8 @@ export interface HUDHandlers {
   missions(): void;
   /** Ropa (👕). */
   looks(): void;
+  /** Ajustes (⚙️): idioma y reiniciar. */
+  settings(): void;
 }
 
 const $ = <T extends HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;
@@ -49,22 +51,20 @@ export class HUD {
         <div class="right">
           <button class="icon" id="missionsBtn" title="Missions"><span>🎯</span><b class="badge" id="missionsBadge"></b></button>
           <button class="icon" id="looksBtn" title="Clothes">👕</button>
-          <button class="icon lang" id="langBtn" title="Language / Idioma"></button>
           <button class="icon" id="muteBtn" title="Sound">🔊</button>
-          <button class="icon" id="resetBtn" title="Reiniciar partida">↺</button>
+          <button class="icon" id="settingsBtn" title="Settings / Ajustes">⚙️</button>
         </div>
       </div>
       <div class="hint" id="hint"></div>
       <div class="modal hidden" id="modal"><div class="box" id="modalBox"></div></div>
     `;
     $('#sellBtn', this.root).addEventListener('click', () => this.handlers.sell());
-    $('#resetBtn', this.root).addEventListener('click', () => this.handlers.reset());
+    $('#settingsBtn', this.root).addEventListener('click', () => this.handlers.settings());
     $('#adBtn', this.root).addEventListener('click', () => this.handlers.rewarded());
     $('#starsBtn', this.root).addEventListener('click', () => this.handlers.perks());
     $('#ordersBtn', this.root).addEventListener('click', () => this.handlers.orders());
     $('#missionsBtn', this.root).addEventListener('click', () => this.handlers.missions());
     $('#looksBtn', this.root).addEventListener('click', () => this.handlers.looks());
-    $('#langBtn', this.root).addEventListener('click', () => setLang(lang === 'en' ? 'es' : 'en'));
     onLangChange(() => this.refresh());
     $('#muteBtn', this.root).addEventListener('click', () => {
       Sound.unlock();
@@ -91,7 +91,6 @@ export class HUD {
       ? L.ready
       : `${L.value}: ${fmt(d.earnedThisTerritory)} / ${fmt(GameState.goal)}`;
     $('#sellBtn', this.root).textContent = L.sellBtn;
-    $('#langBtn', this.root).textContent = lang === 'en' ? 'EN' : 'ES';
     $('#sellBtn', this.root).classList.toggle('show', GameState.canSell);
     $('#muteBtn', this.root).textContent = Sound.muted ? '🔇' : '🔊';
     const sb = $('#starsBtn', this.root);
@@ -258,21 +257,53 @@ export class HUD {
     h.classList.toggle('show', !!text);
   }
 
-  /** Cartel grande en el centro (ej: "¡Nueva etapa!"). */
+  // ---------- Carteles: de a uno, arriba, en fila ----------
+  private bannerQueue: string[] = [];
+  private bannerNow: string | null = null;
+  /** Cartel de festejo/aviso. Se muestran de a uno (los demás esperan en fila) y arriba, sin tapar al leñador. */
   banner(text: string) {
-    // si ya hay carteles en pantalla, el nuevo va más abajo (no se pisan)
-    const live = Array.from(this.root.querySelectorAll<HTMLElement>('.banner'));
-    if (live.some((x) => x.textContent === text)) return;
-    const used = new Set(live.map((x) => Number(x.dataset.slot)));
-    let slot = 0;
-    while (used.has(slot)) slot++;
+    if (this.bannerNow === text || this.bannerQueue.includes(text)) return;
+    this.bannerQueue.push(text);
+    // si se juntan muchos, los más viejos que esperan se descartan
+    while (this.bannerQueue.length > BALANCE.firstMinute.bannerQueueMax) this.bannerQueue.shift();
+    if (!this.bannerNow) this.nextBanner();
+  }
+  private nextBanner() {
+    const text = this.bannerQueue.shift();
+    this.bannerNow = text ?? null;
+    if (!text) return;
+    const ms = BALANCE.firstMinute.bannerSeconds * 1000;
     const b = document.createElement('div');
     b.className = 'banner';
-    b.dataset.slot = String(slot);
-    b.style.top = `calc(34% + ${slot * 64}px)`;
+    b.style.animationDuration = `${ms}ms`;
     b.textContent = text;
     this.root.appendChild(b);
-    setTimeout(() => b.remove(), 2600);
+    setTimeout(() => {
+      b.remove();
+      this.nextBanner();
+    }, ms);
+  }
+
+  /** Arranque limpio: `fresh` esconde la barra de valor; `extras` muestra misiones y ropa. */
+  setOnboardingUI(fresh: boolean, extras: boolean) {
+    this.root.classList.toggle('fresh', fresh);
+    this.root.classList.toggle('noextras', !extras);
+  }
+
+  /** Ajustes: idioma y reiniciar (el reinicio ya no está a mano en la barra). */
+  settingsModal(onReset: () => void, onClose: () => void) {
+    const L = tr();
+    this.modal(`<h2>${L.settings}</h2>`, [
+      {
+        label: `🌐 ${L.langOther}`,
+        onClick: () => {
+          setLang(lang === 'en' ? 'es' : 'en');
+          onClose();
+        },
+      },
+      { label: L.resetBtn, cls: 'danger', onClick: onReset },
+      { label: L.close, cls: 'primary', onClick: onClose },
+    ]);
   }
 
   /** Muestra una ventana modal con botones. */
