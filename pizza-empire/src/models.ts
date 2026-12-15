@@ -493,3 +493,41 @@ export function makeFrame(icon: string, text: string) {
   tex.colorSpace = THREE.SRGBColorSpace;
   return new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.12), new THREE.MeshBasicMaterial({ map: tex }));
 }
+
+/** Pizza cruda (masa con salsa y queso), la que se lleva al horno. Alto ~0.08. */
+export function makeRawPizza() {
+  const g = new THREE.Group();
+  g.add(cyl(0.3, 0.05, 0xf3d9a4, 0, 0, 0, 12));
+  g.add(cyl(0.25, 0.02, 0xd9443a, 0, 0.05, 0, 12));
+  const cheese = cyl(0.18, 0.015, 0xfff1b8, 0, 0.07, 0, 10);
+  g.add(cheese);
+  return g;
+}
+export const RAW_H = 0.09;
+
+/** Mesada de preparación (mesa larga con masa y tomates). Mira a +Z. */
+export function makePrepTable() {
+  const g = new THREE.Group();
+  g.add(box(1.8, 0.9, 0.9, C.steel));
+  g.add(box(1.85, 0.06, 0.95, 0xe8e8e8, 0, 0.9, 0));
+  g.add(cyl(0.28, 0.05, 0xf3d9a4, -0.45, 0.96, 0, 12));
+  g.add(cyl(0.16, 0.2, 0xd9443a, 0.45, 0.96, -0.15, 10)); // salsa
+  g.add(cyl(0.12, 0.18, 0xfff1b8, 0.6, 0.96, 0.2, 10)); // queso
+  shadowAll(g);
+  return g;
+}
+
+/** Barrita de progreso (verde), se orienta a la cámara como la de paciencia. */
+export function makeProgressBar() {
+  const g = makePatienceBar();
+  g.position.y = 2.3;
+  g.scale.set(1.6, 1.6, 1);
+  return g;
+}
+export function setProgress(bar: THREE.Group, frac: number) {
+  const fill = bar.getObjectByName('fill') as THREE.Mesh;
+  const f = Math.max(0.001, Math.min(1, frac));
+  fill.scale.x = f;
+  fill.position.x = -0.42 * (1 - f);
+  (fill.material as THREE.MeshBasicMaterial).color.setHex(0x5be35b);
+}

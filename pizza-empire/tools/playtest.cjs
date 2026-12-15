@@ -20,7 +20,7 @@ const lazy = process.env.LAZY === '1';
     g.paused = true;
     const dt = 0.05;
     const log = [];
-    let nextLog = 0; const logStep = 60;
+    let firstSale = null; let nextLog = 0; const logStep = 60;
     const steps = (minutes * 60) / dt;
     for (let i = 0; i < steps; i++) {
       // modal de ciudad nueva: apretar el botón
@@ -39,15 +39,22 @@ const lazy = process.env.LAZY === '1';
         const ov = [...g.ovens].sort((a, b) => b.pile - a.pile)[0];
         const passPile = g.bigShop ? g.pass.pile : 0;
         const src = passPile >= (ov ? ov.pile : 0) && passPile > 0 ? { x: g.pass.pos.x, z: g.pass.pos.z + 1.0, pile: passPile } : ov ? { x: ov.pilePos.x, z: ov.pilePos.z + 0.7, pile: ov.pile } : null;
-        if (p.carry < cap && src && src.pile > 0 && !(p.carry > 0 && g.counter.pile === 0 && src.pile < 2)) target = src;
-        else if (p.carry > 0) {
-          // primero los clientes sentados (pagan más), si no al mostrador
+        const serve = () => {
           const d = g.diners.filter((d) => d.state === 'wait' && !d.claimed).sort((a, b) => Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) - Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z))[0];
-          target = d && g.counter.pile > 2 ? { x: d.pos.x, z: d.pos.z + 0.9 } : { x: g.counter.pos.x, z: g.counter.pos.z - 1.1 };
-          // ventanillas sin empleado con alguien esperando (pagan más)
+          let t = d && g.counter.pile > 2 ? { x: d.pos.x, z: d.pos.z + 0.9 } : { x: g.counter.pos.x, z: g.counter.pos.z - 1.1 };
           const w = g.windows.find((w) => !w.staff && g.windowHead(w));
-          if (w && g.counter.pile > 1) target = { x: w.cfg.spot[0], z: w.cfg.spot[1] };
-        } else target = src || { x: 0, z: 0 };
+          if (w && g.counter.pile > 1) t = { x: w.cfg.spot[0], z: w.cfg.spot[1] };
+          return t;
+        };
+        const freeOv = g.ovens.filter((o) => o.baking.length < g.ovenSpec.slots).sort((a, b) => a.baking.length - b.baking.length)[0];
+        const prep = g.preps[0];
+        const atPrep = prep && Math.hypot(p.pos.x - prep.front.x, p.pos.z - prep.front.z) < 1.2;
+        if (p.raw > 0 && freeOv && !(atPrep && p.carry + p.raw < cap && g.freeOvenSlots() > 0)) target = { x: freeOv.pilePos.x, z: freeOv.pilePos.z + 0.7 };
+        else if (p.raw > 0 && atPrep && p.carry + p.raw < cap && g.freeOvenSlots() > 0) target = { x: prep.front.x, z: prep.front.z };
+        else if (p.carry < cap && src && src.pile > 0 && !(p.carry > 0 && g.counter.pile === 0 && src.pile < 2)) target = src;
+        else if (p.carry > 0) target = serve();
+        else if (prep && g.freeOvenSlots() > 0) target = { x: prep.front.x, z: prep.front.z };
+        else target = src || { x: 0, z: 0 };
       }
       // con cocina aparte: pasar por la puerta de la cocina
       if (g.bigShop) {
@@ -64,12 +71,14 @@ const lazy = process.env.LAZY === '1';
       g.steer = v;
       g.update(dt);
       const t = i * dt;
-      if (t >= nextLog) { log.push(`${Math.round(t)}s p=(${p.pos.x.toFixed(1)},${p.pos.z.toFixed(1)}) carry=${p.carry} pass=${g.bigShop ? g.pass.pile : "-"} $${Math.round(Save.data.money)} sold=${Save.data.sold} stage=${g.stage} city=${Save.data.city} q=${g.customers.length} counter=${g.counter.pile}`); nextLog += logStep; }
+      if (firstSale === null && Save.data.sold > 0) firstSale = t;
+      if (t >= nextLog) { log.push(`${Math.round(t)}s p=(${p.pos.x.toFixed(1)},${p.pos.z.toFixed(1)}) carry=${p.carry} raw=${p.raw} pass=${g.bigShop ? g.pass.pile : "-"} $${Math.round(Save.data.money)} sold=${Save.data.sold} stage=${g.stage} city=${Save.data.city} q=${g.customers.length} counter=${g.counter.pile} H=${g.helpers.map(h=>`${h.pos.x.toFixed(1)},${h.pos.z.toFixed(1)}c${h.carry}r${h.raw}`).join("|")} ov=${g.ovens.map(o=>o.pile+"/"+o.baking.length).join(",")} prod=${g.production.toFixed(2)} prep=${g.prepRate.toFixed(2)} rate=${g.spawnRate().toFixed(2)} ang=${g.stats.angry} st=${g.rating.toFixed(1)}`); nextLog += logStep; }
     }
     g.steer = null;
     g.paused = false;
-    return { buys: g.buyLog, log, city: Save.data.city, stats: g.stats, sold: Save.data.sold };
+    return { firstSale, buys: g.buyLog, log, city: Save.data.city, stats: g.stats, sold: Save.data.sold };
   }, [minutes, lazy]);
+  console.log('primera venta: ' + res.firstSale + 's');
   console.log(res.buys.map((b) => `${b.id}@${b.t}s`).join('  '));
   console.log(res.log.join('\n'));
   console.log(`vendidas ${res.sold}, con propina ${res.stats.tips}, se fueron enojados ${res.stats.angry}`);

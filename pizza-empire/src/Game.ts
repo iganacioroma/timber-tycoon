@@ -25,7 +25,16 @@ interface Oven {
   pilePos: THREE.Vector3;
   pile: number;
   pileGroup: THREE.Group;
-  t: number;
+  /** Pizzas crudas adentro: segundos horneados de cada una. */
+  baking: number[];
+  bar: THREE.Group;
+  rawGroup: THREE.Group;
+}
+interface Prep {
+  pos: THREE.Vector3;
+  /** Dónde se para el que prepara. */
+  front: THREE.Vector3;
+  bar: THREE.Group;
 }
 interface Customer {
   m: M.PersonModel;
@@ -40,9 +49,11 @@ interface Helper {
   m: M.PersonModel;
   pos: THREE.Vector3;
   carry: number;
-  mode: 'get' | 'drop';
+  raw: number;
+  prepT: number;
   cd: number;
   oven: Oven | null;
+  prep: Prep | null;
 }
 interface Pad {
   def: B.PadDef;
@@ -123,8 +134,9 @@ export class Game {
   paused = false;
   time = 0;
 
-  player = { m: M.makePerson(0xd9443a, { chef: true, pants: 0x2a2f3a }), pos: new THREE.Vector3(-1.4, 0, -0.6), carry: 0, cd: 0, moving: false };
+  player = { m: M.makePerson(0xd9443a, { chef: true, pants: 0x2a2f3a }), pos: new THREE.Vector3(-1.4, 0, -0.6), carry: 0, raw: 0, prepT: 0, cd: 0, moving: false };
   ovens: Oven[] = [];
+  preps: Prep[] = [];
   counter = { pos: new THREE.Vector3(...[B.COUNTER_AT[0], 0, B.COUNTER_AT[1]]), pile: 0, pileGroup: new THREE.Group(), hot: [] as boolean[] };
   /** Estadísticas para el bot: clientes que se fueron enojados y propinas cobradas. */
   stats = { angry: 0, tips: 0 };
@@ -228,8 +240,26 @@ export class Game {
   cost(def: B.PadDef) {
     return Math.round(def.cost * B.cityCostMult(Save.data.city));
   }
-  bakeTime() {
-    return B.OVEN.bakeTime * (Save.has('fastOvens') ? B.EFFECTS.fastOvensMult : 1);
+  /** Nivel de los hornos (1 a 4): más nivel = hornea más rápido y entran más pizzas. */
+  get ovenLevel() {
+    return 1 + (['ovenLv2', 'ovenLv3', 'ovenLv4'] as B.PadId[]).filter((id) => Save.has(id)).length;
+  }
+  get ovenSpec() {
+    return B.OVEN.levels[Math.min(this.ovenLevel, B.OVEN.levels.length) - 1];
+  }
+  /** Segundos para preparar una pizza en la mesada. */
+  prepTime(cook: boolean) {
+    return B.PREP.time * (cook ? B.PREP.cookMult : 1) * (Save.has('fastPrep') ? B.PREP.fastMult : 1);
+  }
+  /** Pizzas por segundo que pueden salir de los hornos. */
+  /** Pizzas por segundo que se pueden preparar (vos + cocineros). */
+  get prepRate() {
+    const speed = B.PREP.time / this.prepTime(false);
+    return B.CUSTOMER.perWorker * (1 + this.helpers.length) * Math.sqrt(speed) * Math.sqrt(this.ovenLevel);
+  }
+  get production() {
+    const sp = this.ovenSpec;
+    return (this.ovenCount * sp.slots) / sp.bake;
   }
 
   /** Arma (o rearma) todo lo estático. fresh = arranque o ciudad nueva. */
@@ -290,6 +320,7 @@ export class Game {
 
     // hornos (conservan su pila si ya existían)
     const oldPiles = this.ovens.map((o) => o.pile);
+    const oldBaking = this.ovens.map((o) => o.baking);
     for (const o of this.ovens) this.dyn.remove(o.pileGroup);
     this.ovens = [];
     B.OVEN_SLOTS.forEach((slot, i) => {
@@ -303,10 +334,27 @@ export class Game {
       pileGroup.position.copy(pilePos);
       this.dyn.add(pileGroup);
       const startPile = fresh && i === 0 && Save.data.sold === 0 ? B.OVEN.startPile : 0;
-      this.ovens.push({ group: g, fire: g.getObjectByName('fire') as THREE.Mesh, pos: g.position.clone(), pilePos, pile: oldPiles[this.ovens.length] ?? startPile, pileGroup, t: 0 });
+      const bar = M.makeProgressBar();
+      g.add(bar);
+      const rawGroup = new THREE.Group();
+      rawGroup.position.set(0, 1.55, 0);
+      g.add(rawGroup);
+      const old = oldBaking[this.ovens.length] ?? [];
+      this.ovens.push({ group: g, fire: g.getObjectByName('fire') as THREE.Mesh, pos: g.position.clone(), pilePos, pile: oldPiles[this.ovens.length] ?? startPile, pileGroup, baking: old, bar, rawGroup });
       this.obstacles.push({ x0: at[0] - 0.85, x1: at[0] + 0.85, z0: at[1] - 0.75, z1: at[1] + 0.75 });
     });
     for (const o of this.ovens) syncStack(o.pileGroup, o.pile, 'column');
+    // mesadas de preparación
+    this.preps = [];
+    for (const at of this.bigShop ? B.PREP_TABLES.kitchen : B.PREP_TABLES.mini) {
+      const g = M.makePrepTable();
+      g.position.set(at[0], 0, at[1]);
+      this.world.add(g);
+      const bar = M.makeProgressBar();
+      g.add(bar);
+      this.preps.push({ pos: g.position.clone(), front: new THREE.Vector3(at[0], 0, at[1] + 1.0), bar });
+      this.obstacles.push({ x0: at[0] - 0.95, x1: at[0] + 0.95, z0: at[1] - 0.5, z1: at[1] + 0.5 });
+    }
 
     // chefs
     const wantHelpers = (['helper1', 'helper2', 'helper3'] as B.PadId[]).filter((h) => Save.has(h)).length;
@@ -315,7 +363,7 @@ export class Game {
       const pos = new THREE.Vector3(-3 + this.helpers.length, 0, 0);
       m.group.position.copy(pos);
       this.dyn.add(m.group);
-      this.helpers.push({ m, pos, carry: 0, mode: 'get', cd: 0, oven: null });
+      this.helpers.push({ m, pos, carry: 0, raw: 0, prepT: 0, cd: 0, oven: null, prep: null });
     }
     while (this.helpers.length > wantHelpers) this.dyn.remove(this.helpers.pop()!.m.group);
     // si la cocina se mudó atrás, los chefs pasan a la cocina
@@ -323,6 +371,7 @@ export class Game {
       this.helpers.forEach((h, i) => {
         if (h.pos.z > B.LAYOUT.big.kitchenWall) h.pos.set(-1 + i, 0, B.LAYOUT.big.kitchenWall - 1.2);
         h.oven = null;
+        h.prep = null;
       });
     }
 
@@ -718,28 +767,49 @@ export class Game {
     p.m.group.position.copy(p.pos);
     M.animatePerson(p.m, this.time, p.moving);
 
+    // preparar en la mesada (la barrita se va llenando)
+    const prep = this.preps.find((t) => dist2(p.pos, t.front) < B.PREP.reach);
+    if (prep && p.carry + p.raw < this.carryCap()) {
+      p.prepT += dt;
+      if (p.prepT >= this.prepTime(false)) {
+        p.prepT = 0;
+        p.raw++;
+        syncCarry(p.m.stack, p.carry, p.raw);
+        Sound.pickup();
+      }
+    } else p.prepT = 0;
+
     p.cd -= dt;
     if (p.cd > 0) return;
-    // agarrar del horno
-    if (p.carry < this.carryCap()) {
-      for (const o of this.ovens) {
-        if (o.pile > 0 && dist2(p.pos, o.pilePos) < B.PLAYER.reach) {
-          o.pile--;
-          p.carry++;
-          p.cd = B.PLAYER.pickInterval;
-          syncStack(o.pileGroup, o.pile, 'column');
-          syncStack(p.m.stack, p.carry, 'carry');
-          Sound.pickup();
-          return;
-        }
+    // meter crudas al horno / agarrar las listas
+    for (const o of this.ovens) {
+      if (dist2(p.pos, o.pilePos) >= B.PLAYER.reach) continue;
+      if (p.raw > 0 && o.baking.length < this.ovenSpec.slots) {
+        p.raw--;
+        o.baking.push(0);
+        p.cd = B.PLAYER.dropInterval * 2;
+        syncCarry(p.m.stack, p.carry, p.raw);
+        Sound.drop();
+        return;
       }
+      if (o.pile > 0 && p.carry + p.raw < this.carryCap()) {
+        o.pile--;
+        p.carry++;
+        p.cd = B.PLAYER.pickInterval;
+        syncStack(o.pileGroup, o.pile, 'column');
+        syncCarry(p.m.stack, p.carry, p.raw);
+        Sound.pickup();
+        return;
+      }
+    }
+    if (p.carry + p.raw < this.carryCap()) {
       // agarrar de la mesada de la cocina (desde la pizzería)
       if (this.bigShop && this.pass.pile > 0 && this.nearPassFront(p.pos, B.PLAYER.reach)) {
         this.pass.pile--;
         p.carry++;
         p.cd = B.PLAYER.pickInterval;
         syncStack(this.pass.pileGroup, this.pass.pile, 'counter');
-        syncStack(p.m.stack, p.carry, 'carry');
+        syncCarry(p.m.stack, p.carry, p.raw);
         Sound.pickup();
         return;
       }
@@ -750,7 +820,7 @@ export class Game {
       if (d) {
         p.carry--;
         p.cd = B.PLAYER.dropInterval * 2;
-        syncStack(p.m.stack, p.carry, 'carry');
+        syncCarry(p.m.stack, p.carry, p.raw);
         this.serveDiner(d, true);
         return;
       }
@@ -761,7 +831,7 @@ export class Game {
         if (dist2(p.pos, new THREE.Vector3(w.cfg.spot[0], 0, w.cfg.spot[1])) < B.WINDOWS.reach && this.windowHead(w)) {
           p.carry--;
           p.cd = B.PLAYER.dropInterval * 3;
-          syncStack(p.m.stack, p.carry, 'carry');
+          syncCarry(p.m.stack, p.carry, p.raw);
           this.serveWindow(w, true);
           return;
         }
@@ -772,7 +842,7 @@ export class Game {
       p.carry--;
       this.addToCounter(true);
       p.cd = B.PLAYER.dropInterval;
-      syncStack(p.m.stack, p.carry, 'carry');
+      syncCarry(p.m.stack, p.carry, p.raw);
       Sound.drop();
     }
   }
@@ -815,67 +885,118 @@ export class Game {
   }
 
   private updateOvens(dt: number) {
-    const bt = this.bakeTime();
+    const sp = this.ovenSpec;
     for (const o of this.ovens) {
-      (o.fire.material as THREE.MeshBasicMaterial).color.setHSL(0.07 + Math.sin(this.time * 9 + o.pos.x) * 0.02, 1, 0.55);
-      if (o.pile >= B.OVEN.pileMax) continue;
-      o.t += dt;
-      if (o.t >= bt) {
-        o.t = 0;
+      const on = o.baking.length > 0;
+      (o.fire.material as THREE.MeshBasicMaterial).color.setHSL(0.07 + Math.sin(this.time * 9 + o.pos.x) * 0.02, 1, on ? 0.55 : 0.25);
+      for (let i = 0; i < o.baking.length; i++) o.baking[i] = Math.min(sp.bake, o.baking[i] + dt);
+      // salen las que están listas (si hay lugar en la pila)
+      while (o.baking.length && o.baking[0] >= sp.bake && o.pile < B.OVEN.pileMax) {
+        o.baking.shift();
         o.pile++;
         syncStack(o.pileGroup, o.pile, 'column');
+      }
+      o.bar.visible = on;
+      if (on) {
+        M.setProgress(o.bar, o.baking[0] / sp.bake);
+        o.bar.quaternion.copy(this.camera.quaternion);
+      }
+      syncRaw(o.rawGroup, o.baking.length);
+    }
+    // barritas de las mesadas: la del que esté preparando ahí
+    for (const t of this.preps) {
+      let f = 0;
+      if (dist2(this.player.pos, t.front) < B.PREP.reach) f = this.player.prepT / this.prepTime(false);
+      for (const h of this.helpers) if (h.prep === t && h.prepT > 0) f = Math.max(f, h.prepT / this.prepTime(true));
+      t.bar.visible = f > 0.01;
+      if (t.bar.visible) {
+        M.setProgress(t.bar, f);
+        t.bar.quaternion.copy(this.camera.quaternion);
       }
     }
   }
 
+  /** Lugares libres en los hornos, descontando las crudas que ya llevan los cocineros. */
+  private freeOvenSlots() {
+    const cap = this.ovens.length * this.ovenSpec.slots;
+    const used = this.ovens.reduce((n, o) => n + o.baking.length, 0);
+    const coming = this.helpers.reduce((n, h) => n + h.raw, 0) + this.player.raw;
+    return cap - used - coming;
+  }
+
+  /** Cocinero: prepara en la mesada → mete al horno → saca las listas → a la ventana (o al mostrador). */
   private updateHelper(h: Helper, dt: number) {
     h.cd -= dt;
-    let target: THREE.Vector3;
-    if (h.mode === 'get') {
-      if (!h.oven || (h.oven.pile === 0 && h.carry === 0)) {
-        // el horno con más pizzas (y que no esté yendo otro chef)
-        const taken = new Set(this.helpers.filter((o) => o !== h && o.mode === 'get').map((o) => o.oven));
-        const sorted = [...this.ovens].sort((a, b) => b.pile - a.pile);
-        h.oven = sorted.find((o) => !taken.has(o)) ?? sorted[0] ?? null;
+    const idx = this.helpers.indexOf(h);
+    let target: THREE.Vector3 | null = null;
+    if (h.carry > 0) {
+      // llevar las listas
+      const toPass = this.bigShop;
+      target = toPass ? new THREE.Vector3(this.pass.pos.x - 1.0 + (idx % 3) * 1.0, 0, this.pass.pos.z - 1.0) : this.counterDropSpot(-0.6 + idx * 0.6);
+      const room = toPass ? this.pass.pile < B.LAYOUT.pass.max : this.counter.pile < B.COUNTER.pileMax;
+      if (dist2(h.pos, target) < 0.35 && h.cd <= 0 && room) {
+        h.carry--;
+        if (toPass) {
+          this.pass.pile++;
+          syncStack(this.pass.pileGroup, this.pass.pile, 'counter');
+        } else this.addToCounter(false);
+        h.cd = B.HELPER.pickInterval;
+        syncCarry(h.m.stack, h.carry, h.raw);
       }
-      if (!h.oven) return;
-      target = h.oven.pilePos.clone().add(new THREE.Vector3(0, 0, 0.7));
-      if (dist2(h.pos, target) < 0.35) {
-        if (h.cd <= 0 && h.oven.pile > 0 && h.carry < B.HELPER.carry) {
-          h.oven.pile--;
-          h.carry++;
+    } else if (h.raw > 0 && !h.prep) {
+      // al horno con más lugar
+      if (!h.oven || h.oven.baking.length >= this.ovenSpec.slots) {
+        h.oven = [...this.ovens].sort((a, b) => a.baking.length - b.baking.length)[0] ?? null;
+      }
+      if (h.oven) {
+        target = h.oven.pilePos.clone().add(new THREE.Vector3(-0.5 + (idx % 3) * 0.5, 0, 0.6));
+        if (dist2(h.pos, target) < 0.35 && h.cd <= 0 && h.oven.baking.length < this.ovenSpec.slots) {
+          h.raw--;
+          h.oven.baking.push(0);
           h.cd = B.HELPER.pickInterval;
-          syncStack(h.oven.pileGroup, h.oven.pile, 'column');
-          syncStack(h.m.stack, h.carry, 'carry');
+          syncCarry(h.m.stack, h.carry, h.raw);
         }
-        if (h.carry >= B.HELPER.carry || (h.carry > 0 && h.oven.pile === 0)) h.mode = 'drop';
       }
     } else {
-      const idx = this.helpers.indexOf(h);
-      // local chico: al mostrador. Con cocina aparte: a la mesada (del lado de la cocina)
-      const toPass = this.bigShop;
-      target = toPass
-        ? new THREE.Vector3(this.pass.pos.x - 1.0 + idx * 1.0, 0, this.pass.pos.z - 1.0)
-        : this.counterDropSpot(-0.6 + idx * 0.6);
-      const room = toPass ? this.pass.pile < B.LAYOUT.pass.max : this.counter.pile < B.COUNTER.pileMax;
-      if (dist2(h.pos, target) < 0.35) {
-        if (h.cd <= 0 && h.carry > 0 && room) {
-          h.carry--;
-          if (toPass) {
-            this.pass.pile++;
-            syncStack(this.pass.pileGroup, this.pass.pile, 'counter');
-          } else this.addToCounter(false);
-          h.cd = B.HELPER.pickInterval;
-          syncStack(h.m.stack, h.carry, 'carry');
-        }
-        if (h.carry === 0) {
-          h.mode = 'get';
+      const ready = [...this.ovens].sort((a, b) => b.pile - a.pile)[0];
+      const busyGetting = this.helpers.filter((o) => o !== h && o.carry === 0 && o.raw === 0 && o.oven === ready && !o.prep).length;
+      if (ready && ready.pile > busyGetting * B.HELPER.carry && !h.prep) {
+        // sacar las listas
+        h.prep = null;
+        h.oven = ready;
+        target = ready.pilePos.clone().add(new THREE.Vector3(-0.5 + (idx % 3) * 0.5, 0, 0.6));
+        if (dist2(h.pos, target) < 0.35 && h.cd <= 0) {
+          const n = Math.min(B.HELPER.carry, ready.pile);
+          ready.pile -= n;
+          h.carry += n;
           h.oven = null;
+          h.cd = B.HELPER.pickInterval;
+          syncStack(ready.pileGroup, ready.pile, 'column');
+          syncCarry(h.m.stack, h.carry, h.raw);
         }
+      } else if (this.freeOvenSlots() > 0 || h.prep) {
+        // preparar en la mesada
+        h.oven = null;
+        if (!h.prep) h.prep = this.preps[idx % this.preps.length] ?? null;
+        if (h.prep) {
+          target = h.prep.front.clone().add(new THREE.Vector3(-0.5 + Math.floor(idx / this.preps.length) * 0.6, 0, 0));
+          if (dist2(h.pos, target) < 0.35) {
+            h.prepT += dt;
+            if (h.prepT >= this.prepTime(true)) {
+              h.prepT = 0;
+              h.raw++;
+              syncCarry(h.m.stack, h.carry, h.raw);
+              if (h.raw >= B.HELPER.carry || this.freeOvenSlots() <= 0) h.prep = null;
+            }
+          }
+        }
+      } else {
+        h.prep = null;
+        target = null;
       }
     }
-    const moving = moveTo(h.pos, target, B.HELPER.speed, dt);
-    if (moving) h.m.group.rotation.y = Math.atan2(target.x - h.pos.x, target.z - h.pos.z);
+    const moving = target ? moveTo(h.pos, target, B.HELPER.speed, dt) : false;
+    if (moving && target) h.m.group.rotation.y = Math.atan2(target.x - h.pos.x, target.z - h.pos.z);
     h.m.group.position.copy(h.pos);
     M.animatePerson(h.m, this.time + idxSeed(h), moving);
   }
@@ -1022,7 +1143,7 @@ export class Game {
 
   /** Clientes por segundo: un poco más que lo que producen los hornos. */
   spawnRate() {
-    const base = Math.max(B.CUSTOMER.minRate, (B.CUSTOMER.demandFactor * this.ovenCount) / this.bakeTime());
+    const base = Math.max(B.CUSTOMER.minRate, B.CUSTOMER.demandFactor * Math.min(this.production, this.prepRate));
     // buena fama = viene más gente
     return base * (B.RATING.demandBase + B.RATING.demandPerStar * this.rating);
   }
@@ -1393,11 +1514,17 @@ export class Game {
     this.counter.pile = 0;
     this.counter.hot = [];
     this.player.carry = 0;
-    syncStack(this.player.m.stack, 0, 'carry');
+    this.player.raw = 0;
+    syncCarry(this.player.m.stack, 0, 0);
     this.player.pos.set(-1.4, 0, -0.6);
     this.clearOvens();
     this.build(true);
     this.ovens[0].pile = B.OVEN.startPile;
+    for (const h of this.helpers) {
+      h.carry = h.raw = h.prepT = 0;
+      h.oven = h.prep = null;
+      syncCarry(h.m.stack, 0, 0);
+    }
     syncStack(this.ovens[0].pileGroup, this.ovens[0].pile, 'column');
     this.persist();
     this.paused = false;
@@ -1426,7 +1553,8 @@ export class Game {
     this.counter.pile = 0;
     this.counter.hot = [];
     this.player.carry = 0;
-    syncStack(this.player.m.stack, 0, 'carry');
+    this.player.raw = 0;
+    syncCarry(this.player.m.stack, 0, 0);
     this.player.pos.set(-1.4, 0, -0.6);
     this.clearOvens();
     for (const h of this.helpers) this.dyn.remove(h.m.group);
@@ -1435,6 +1563,19 @@ export class Game {
     this.pads.clear();
     this.time = 0;
     this.build(true);
+  }
+
+  /** Qué tiene que hacer el jugador en la cocina: preparar, hornear o sacar. */
+  private kitchenHint(): { target: THREE.Vector3 | null; text: string | null } {
+    const p = this.player;
+    const o = [...this.ovens].sort((a, b) => b.pile - a.pile)[0];
+    if (p.raw > 0) {
+      const free = this.ovens.find((x) => x.baking.length < this.ovenSpec.slots);
+      return free ? { target: free.pilePos.clone(), text: 'Put it in the oven!' } : { target: null, text: 'Oven is full, wait!' };
+    }
+    if (o && o.pile > 0) return { target: o.pilePos.clone(), text: 'Grab the pizzas!' };
+    if (this.freeOvenSlots() > 0 && this.preps[0]) return { target: this.preps[0].front.clone(), text: 'Make pizzas!' };
+    return { target: o ? o.pilePos.clone() : null, text: 'Baking...' };
   }
 
   /** Flecha + texto guía. Sólo ayuda de verdad hasta la primera compra. */
@@ -1452,10 +1593,10 @@ export class Game {
         target = this.counter.pos.clone().add(new THREE.Vector3(0, 0.9, -0.2));
         text = 'Serve the customers!';
       } else if (this.counter.pile === 0) {
-        const o = [...this.ovens].sort((a, b) => b.pile - a.pile)[0];
-        target = o.pilePos.clone();
-        text = 'Grab the pizzas!';
+        ({ target, text } = this.kitchenHint());
       }
+    } else if (Save.data.city === 0 && this.helpers.length === 0 && p.carry === 0 && this.counter.pile < 3) {
+      ({ target, text } = this.kitchenHint());
     } else if (firstPad && Save.data.money + (this.padPaid[firstPad.def.id] ?? 0) >= this.cost(firstPad.def)) {
       // después: la flecha marca cuando te alcanza para el próximo cuadro
       target = new THREE.Vector3(firstPad.at[0], 0, firstPad.at[1]);
@@ -1568,6 +1709,38 @@ function randomHair() {
 }
 
 /** Deja exactamente n cajas en el grupo, acomodadas según el tipo de pila. */
+/** Pila en la mano: cajas listas abajo y pizzas crudas arriba. */
+function syncCarry(g: THREE.Group, baked: number, raw: number) {
+  if (g.userData.baked === baked && g.userData.raw === raw) return;
+  g.userData.baked = baked;
+  g.userData.raw = raw;
+  g.clear();
+  for (let i = 0; i < baked; i++) {
+    const b = M.makePizzaBox();
+    b.position.set(0, i * M.PIZZA_BOX_H, 0);
+    b.rotation.y = (Math.random() - 0.5) * 0.25;
+    b.scale.setScalar(0.4);
+    g.add(b);
+  }
+  for (let i = 0; i < raw; i++) {
+    const r = M.makeRawPizza();
+    r.position.set(0, baked * M.PIZZA_BOX_H + i * M.RAW_H * 0.6, 0);
+    r.scale.setScalar(0.75);
+    g.add(r);
+  }
+}
+/** Pizzas crudas arriba del horno (se ven entrar). */
+function syncRaw(g: THREE.Group, n: number) {
+  while (g.children.length > n) g.remove(g.children[g.children.length - 1]);
+  while (g.children.length < n) {
+    const r = M.makeRawPizza();
+    const i = g.children.length;
+    r.position.set(-0.45 + (i % 3) * 0.45, Math.floor(i / 3) * M.RAW_H, 0);
+    r.scale.setScalar(0.6);
+    g.add(r);
+  }
+}
+
 function syncStack(g: THREE.Group, n: number, kind: 'column' | 'carry' | 'counter') {
   while (g.children.length > n) g.remove(g.children[g.children.length - 1]);
   while (g.children.length < n) {

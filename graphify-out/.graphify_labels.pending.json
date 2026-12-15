@@ -18,7 +18,7 @@
   "16": "playtest.cjs",
   "17": ".constructor",
   "18": "HUD",
-  "19": "HUD.ts",
+  "19": "i18n.ts",
   "20": "CrazySDK.ts",
   "21": "src/Game.ts",
   "22": "src/models.ts",
@@ -31,5 +31,10 @@
   "29": "hud.ts",
   "30": "GameState.ts",
   "31": "Joystick",
-  "32": "pizza-empire/README.md"
+  "32": "pizza-empire/README.md",
+  "33": ".updateChain",
+  "34": ".updatePlayer",
+  "35": "tr",
+  "36": "fmt",
+  "37": ".updatePads"
 }
