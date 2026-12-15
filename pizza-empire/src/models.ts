@@ -428,3 +428,29 @@ export function makeDropZone(w: number, d: number) {
   m.rotation.x = -Math.PI / 2;
   return m;
 }
+
+/** Arbustito para los canteros. */
+export function makeBush(x: number, z: number) {
+  const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.38, 0), mat(0x4f9a35));
+  b.position.set(x, 0.85, z);
+  b.castShadow = true;
+  return b;
+}
+
+/** Tele colgada con un poste (pantalla mirando a los clientes, +Z). */
+export function makeTV() {
+  const group = new THREE.Group();
+  group.add(box(0.08, 2.6, 0.08, C.dark, 0, 0, 0));
+  group.add(box(1.5, 0.9, 0.12, C.dark, 0, 2.5, 0));
+  const cv = document.createElement('canvas');
+  cv.width = 256;
+  cv.height = 144;
+  const ctx = cv.getContext('2d')!;
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.36, 0.77), new THREE.MeshBasicMaterial({ map: tex }));
+  screen.position.set(0, 2.95, 0.07);
+  group.add(screen);
+  shadowAll(group);
+  return { group, ctx, tex };
+}

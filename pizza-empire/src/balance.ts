@@ -80,7 +80,7 @@ export const SCOOTER = {
 export const STAGES = [
   { name: 'PIZZA SHOP', priceMult: 1, lanes: [0] },
   { name: 'PIZZERIA', priceMult: 1.6, lanes: [-0.8, 0.8] },
-  { name: 'RESTAURANT', priceMult: 2.4, lanes: [-1.1, 0, 1.1] },
+  { name: 'RESTAURANT', priceMult: 3, lanes: [-1.1, 0, 1.1] },
 ] as const;
 
 /** Ciudades (cada "nueva ciudad" multiplica las ganancias para siempre). */
@@ -103,7 +103,7 @@ export const FIRST_MINUTE = {
 };
 
 export type PadId =
-  | 'oven2' | 'bag1' | 'helper1' | 'pizzeria' | 'oven3' | 'cashier' | 'dining' | 'helper2' | 'waiter1' | 'fastOvens'
+  | 'oven2' | 'bag1' | 'helper1' | 'pizzeria' | 'oven3' | 'cashier' | 'dining' | 'helper2' | 'waiter1' | 'reception' | 'fastOvens'
   | 'oven4' | 'restaurant' | 'hall' | 'bag2' | 'waiter2' | 'scooter' | 'oven5' | 'helper3' | 'oven6' | 'newCity';
 
 export interface PadDef {
@@ -131,17 +131,18 @@ export const PADS: PadDef[] = [
   { id: 'dining', icon: '🪑', title: 'DINING ROOM', cost: 550, at: [6.5, 6.5], msg: 'DINING ROOM OPEN!' },
   { id: 'helper2', icon: '👨‍🍳', title: 'CHEF #2', cost: 700, at: [4.5, 1.6], msg: 'CHEF HIRED!' },
   { id: 'waiter1', icon: '🤵', title: 'WAITER', cost: 800, at: [8.4, 2], msg: 'WAITER HIRED!' },
+  { id: 'reception', icon: '💁', title: 'RECEPTION', cost: 850, at: [-4.2, 8.2], msg: 'RECEPTION OPEN!' },
   { id: 'fastOvens', icon: '⚡', title: 'FAST OVENS', cost: 950, at: [-8.4, 2], msg: 'OVENS x2 SPEED!' },
   { id: 'oven4', icon: '🔥', title: 'OVEN #4', cost: 1100, at: [0, 0], msg: '4th OVEN!' },
-  { id: 'restaurant', icon: '🏛️', title: 'RESTAURANT', cost: 1500, at: [-8.4, 2], msg: 'NOW A RESTAURANT!' },
-  { id: 'hall', icon: '🪑', title: 'BIG HALL', cost: 1700, at: [-6.5, 6.5], msg: 'BIG HALL OPEN!' },
-  { id: 'bag2', icon: '🎒', title: 'HUGE BAG', cost: 1900, at: [8.4, 2], msg: 'CARRY x2!' },
-  { id: 'waiter2', icon: '🤵', title: 'WAITER #2', cost: 2100, at: [-4.5, 1.6], msg: 'WAITER HIRED!' },
-  { id: 'scooter', icon: '🛵', title: 'DELIVERY', cost: 2400, at: [-8.4, -1.2], msg: 'DELIVERY OPEN!' },
-  { id: 'oven5', icon: '🔥', title: 'OVEN #5', cost: 2300, at: [0, 0], msg: '5th OVEN!' },
-  { id: 'helper3', icon: '👨‍🍳', title: 'CHEF #3', cost: 2500, at: [4.5, 1.6], msg: 'CHEF HIRED!' },
-  { id: 'oven6', icon: '🔥', title: 'OVEN #6', cost: 2800, at: [0, 0], msg: '6th OVEN!' },
-  { id: 'newCity', icon: '✈️', title: 'NEW CITY', cost: 5500, at: [-8.4, 2], msg: '' },
+  { id: 'restaurant', icon: '🏛️', title: 'RESTAURANT', cost: 1300, at: [-8.4, 2], msg: 'NOW A RESTAURANT!' },
+  { id: 'hall', icon: '🪑', title: 'BIG HALL', cost: 1500, at: [-6.5, 6.5], msg: 'BIG HALL OPEN!' },
+  { id: 'bag2', icon: '🎒', title: 'HUGE BAG', cost: 1700, at: [8.4, 2], msg: 'CARRY x2!' },
+  { id: 'waiter2', icon: '🤵', title: 'WAITER #2', cost: 1900, at: [-4.5, 1.6], msg: 'WAITER HIRED!' },
+  { id: 'scooter', icon: '🛵', title: 'DELIVERY', cost: 2200, at: [-8.4, -1.2], msg: 'DELIVERY OPEN!' },
+  { id: 'oven5', icon: '🔥', title: 'OVEN #5', cost: 2000, at: [0, 0], msg: '5th OVEN!' },
+  { id: 'helper3', icon: '👨‍🍳', title: 'CHEF #3', cost: 2300, at: [4.5, 1.6], msg: 'CHEF HIRED!' },
+  { id: 'oven6', icon: '🔥', title: 'OVEN #6', cost: 2500, at: [0, 0], msg: '6th OVEN!' },
+  { id: 'newCity', icon: '✈️', title: 'NEW CITY', cost: 4500, at: [-8.4, 2], msg: '' },
 ];
 
 /**
@@ -176,6 +177,25 @@ export const LAYOUT = {
   exit: [-10, 14] as [number, number],
   scooterHome: [-12.6, 4] as [number, number],
 };
+
+/**
+ * Recepción: con recepcionista la fila se ordena (los que no entran esperan afuera en la vereda),
+ * entra más gente y llegan más clientes a las mesas.
+ */
+export const RECEPTION = {
+  /** Personas por fila ADENTRO del local cuando hay recepción. */
+  insidePerLane: 4,
+  /** Cuántos pueden esperar afuera, en la vereda. */
+  outsideMax: 10,
+  outsideZ: 12.3,
+  outsideX0: 2.8,
+  /** Clientes de mesa llegan más seguido (ella los ubica). */
+  dinerSpawnMult: 1.7,
+  podium: [-3.3, 9.4] as [number, number],
+};
+
+/** Salones a los costados: canteros bajos que los separan del pasillo del medio. */
+export const PARTITION = { x: 3.6, z0: 6.6 };
 
 /** Empleado de mostrador: lleva pizzas de la mesada al mostrador. */
 export const CASHIER = {

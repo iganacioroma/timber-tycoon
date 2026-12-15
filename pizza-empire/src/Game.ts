@@ -119,6 +119,10 @@ export class Game {
   diners: Diner[] = [];
   waiters: Waiter[] = [];
   cashier: Cashier | null = null;
+  receptionist: M.PersonModel | null = null;
+  /** Teles con las órdenes (restaurante). */
+  private tvs: { ctx: CanvasRenderingContext2D; tex: THREE.CanvasTexture }[] = [];
+  private tvShown = -1;
   /** Mesada en la ventana de la cocina (desde la pizzería). */
   pass = { pos: new THREE.Vector3(B.LAYOUT.pass.x, 0, B.LAYOUT.big.kitchenWall), pile: 0, pileGroup: new THREE.Group() };
   private dinerT = 0;
@@ -327,6 +331,23 @@ export class Game {
     }
     while (this.waiters.length > wantWaiters) this.dyn.remove(this.waiters.pop()!.m.group);
 
+    // recepcionista con su atril en la puerta
+    if (this.receptionist) {
+      this.dyn.remove(this.receptionist.group);
+      this.receptionist = null;
+    }
+    if (Save.has('reception')) {
+      const [px, pz] = B.RECEPTION.podium;
+      this.world.add(M.box(0.8, 1.1, 0.5, 0x5a3a1b, px + 0.7, 0, pz));
+      this.world.add(M.box(0.9, 0.06, 0.6, M.C.yellow, px + 0.7, 1.1, pz));
+      this.obstacles.push({ x0: px + 0.3, x1: px + 1.1, z0: pz - 0.25, z1: pz + 0.25 });
+      const r = M.makePerson(0xd94f8a, { hair: 0x1b1b1b, pants: 0x2a2f3a });
+      r.group.position.set(px, 0, pz);
+      r.group.rotation.y = Math.PI / 2;
+      this.dyn.add(r.group);
+      this.receptionist = r;
+    }
+
     // moto de delivery
     if (Save.has('scooter') && !this.scooter) {
       const g = M.makeScooter();
@@ -424,6 +445,27 @@ export class Game {
     const door = M.makeSign('OPEN', 2.6, 0.6, '#2c6f4f');
     door.position.set(0, 2.9, g.front + 0.05);
     this.world.add(door);
+    // canteros que separan los salones del pasillo del medio
+    const P = B.PARTITION;
+    for (const [room, sx] of [['dining', 1], ['hall', -1]] as [B.PadId, number][]) {
+      if (!Save.has(room)) continue;
+      const x = sx * P.x;
+      const len = g.front - P.z0;
+      this.world.add(M.box(0.5, 0.6, len, 0x8a5a33, x, 0, P.z0 + len / 2));
+      for (let z = P.z0 + 0.5; z < g.front - 0.3; z += 0.9) this.world.add(M.makeBush(x, z));
+      this.obstacles.push({ x0: x - 0.25, x1: x + 0.25, z0: P.z0, z1: g.front });
+    }
+    // teles con las órdenes arriba del mostrador (restaurante)
+    this.tvs = [];
+    this.tvShown = -1;
+    if (stage >= 2) {
+      for (const sx of [-1, 1]) {
+        const tv = M.makeTV();
+        tv.group.position.set(this.counter.pos.x + sx * 2.1, 0, this.counter.pos.z);
+        this.world.add(tv.group);
+        this.tvs.push(tv);
+      }
+    }
   }
 
   /**
@@ -440,6 +482,21 @@ export class Game {
     const inDoor = pos.x > d0 + 0.5 && pos.x < d1 - 0.5;
     if (inDoor && Math.abs(pos.z - f) < 1.4) return new THREE.Vector3(pos.x, 0, tOutside ? f + 1.5 : f - 1.5);
     return new THREE.Vector3(Math.max(d0 + 0.8, Math.min(d1 - 0.8, target.x)), 0, outside ? f + 1.2 : f - 1.2);
+  }
+
+  /** Para cruzar entre el pasillo y un salón, rodear el cantero por adelante del mostrador. */
+  private viaPartition(pos: THREE.Vector3, target: THREE.Vector3) {
+    const P = B.PARTITION;
+    const f = B.LAYOUT.big.front;
+    const side = (v: THREE.Vector3) => (v.z > f ? 0 : v.x > P.x ? 1 : v.x < -P.x ? -1 : 0);
+    const a = side(pos);
+    const b = side(target);
+    if (a === b) return target;
+    const low = P.z0 - 0.8;
+    if (pos.z > P.z0 - 0.4) return new THREE.Vector3(pos.x, 0, low);
+    // ya abajo de los canteros: pasar por la punta
+    if (a !== 0) return new THREE.Vector3(a * (P.x - 0.6), 0, low);
+    return new THREE.Vector3(b * (P.x + 0.6), 0, low);
   }
 
   /** ¿Está del lado de adelante de la mesada, a mano para agarrar? */
@@ -481,6 +538,26 @@ export class Game {
     M.animatePerson(c.m, this.time + 3, moving);
   }
 
+  /** Las teles muestran el número de orden que sale y el que sigue. */
+  private updateTVs() {
+    if (!this.tvs.length || this.tvShown === Save.data.sold) return;
+    this.tvShown = Save.data.sold;
+    const n = 100 + (Save.data.sold % 900);
+    this.tvs.forEach((tv, i) => {
+      const c = tv.ctx;
+      c.fillStyle = '#10223a';
+      c.fillRect(0, 0, 256, 144);
+      c.fillStyle = i === 0 ? '#5be35b' : '#ffe14d';
+      c.font = '900 26px system-ui, sans-serif';
+      c.textAlign = 'center';
+      c.fillText(i === 0 ? 'READY' : 'PREPARING', 128, 36);
+      c.fillStyle = '#fff';
+      c.font = '900 64px system-ui, sans-serif';
+      c.fillText(`#${i === 0 ? n : n + 1}`, 128, 112);
+      tv.tex.needsUpdate = true;
+    });
+  }
+
   /** Punto parado en la alfombra de entrega (dx corre a los costados para no pisarse). */
   private counterDropSpot(dx: number) {
     return new THREE.Vector3(this.counter.pos.x + dx, 0, this.counter.pos.z - 0.5 - B.COUNTER.dropZone.d / 2);
@@ -518,7 +595,7 @@ export class Game {
 
   private queueSpot(lane: number, i: number) {
     const lanes = B.STAGES[this.stage].lanes;
-    const x = lanes[Math.min(lane, lanes.length - 1)];
+    const x = lanes[Math.max(0, Math.min(lane, lanes.length - 1))];
     return new THREE.Vector3(this.counter.pos.x + x, 0, this.counter.pos.z + 1.25 + i * B.CUSTOMER.queueGap);
   }
 
@@ -557,6 +634,8 @@ export class Game {
     this.updateDiners(dt);
     for (const w of this.waiters) this.updateWaiter(w, dt);
     this.updateCashier(dt);
+    this.updateTVs();
+    if (this.receptionist) this.receptionist.body.rotation.z = Math.sin(this.time * 2) * 0.05;
     this.hud.setMoney(Save.data.money);
     this.saveT += dt;
     if (this.saveT > B.SAVE_EVERY) {
@@ -753,7 +832,8 @@ export class Game {
     // llega gente a sentarse si hay silla libre
     const free = this.seats.filter((s) => !s.diner);
     this.dinerT += dt;
-    if (free.length && this.dinerT >= B.DINING.spawnEvery) {
+    const every = B.DINING.spawnEvery / (Save.has('reception') ? B.RECEPTION.dinerSpawnMult : 1);
+    if (free.length && this.dinerT >= every) {
       this.dinerT = 0;
       const seat = free[Math.floor(Math.random() * free.length)];
       const m = M.makePerson(randomShirt(), { hair: randomHair(), pants: Math.random() < 0.5 ? 0x2a3a5a : 0x3a3f47 });
@@ -771,7 +851,7 @@ export class Game {
     for (let i = this.diners.length - 1; i >= 0; i--) {
       const d = this.diners[i];
       if (d.state === 'toSeat') {
-        const to = this.viaDoor(d.pos, d.seat.pos);
+        const to = this.viaPartition(d.pos, this.viaDoor(d.pos, d.seat.pos));
         const moving = moveTo(d.pos, to, B.CUSTOMER.speed, dt) || to !== d.seat.pos;
         d.m.group.rotation.y = Math.atan2(to.x - d.pos.x, to.z - d.pos.z);
         M.animatePerson(d.m, this.time + i, moving);
@@ -809,7 +889,7 @@ export class Game {
           this.dinerLeaves(d);
         }
       } else {
-        const to = this.viaDoor(d.pos, EXIT);
+        const to = this.viaDoor(d.pos, this.viaPartition(d.pos, EXIT));
         const moving = moveTo(d.pos, to, B.CUSTOMER.speed * 1.2, dt) || to !== EXIT;
         d.m.group.rotation.y = Math.atan2(to.x - d.pos.x, to.z - d.pos.z);
         M.animatePerson(d.m, this.time + i, true);
@@ -893,19 +973,48 @@ export class Game {
 
   private updateCustomers(dt: number) {
     const lanes = B.STAGES[this.stage].lanes.length;
+    const rec = Save.has('reception');
+    const perLane = rec ? B.RECEPTION.insidePerLane : B.CUSTOMER.queueMax;
     const byLane: Customer[][] = Array.from({ length: lanes }, () => []);
-    for (const c of this.customers) if (c.state === 'queue') byLane[Math.min(c.lane, lanes - 1)].push(c);
-    this.spawnT += dt;
-    if (this.spawnT >= 1 / this.spawnRate()) {
-      // a la fila más corta
+    const outside: Customer[] = [];
+    for (const c of this.customers) {
+      if (c.state !== 'queue') continue;
+      if (c.lane < 0) outside.push(c);
+      else byLane[Math.min(c.lane, lanes - 1)].push(c);
+    }
+    const shortest = () => {
       let best = 0;
       for (let l = 1; l < lanes; l++) if (byLane[l].length < byLane[best].length) best = l;
-      if (byLane[best].length < B.CUSTOMER.queueMax) {
+      return best;
+    };
+    // la recepcionista hace pasar al primero de la vereda cuando hay lugar adentro
+    while (outside.length && byLane[shortest()].length < perLane) {
+      const c = outside.shift()!;
+      const l = shortest();
+      c.lane = l;
+      byLane[l].push(c);
+    }
+    this.spawnT += dt;
+    if (this.spawnT >= 1 / this.spawnRate()) {
+      const l = shortest();
+      if (byLane[l].length < perLane) {
         this.spawnT = 0;
-        this.spawnCustomer(undefined, best);
-        byLane[best].push(this.customers[this.customers.length - 1]);
+        this.spawnCustomer(undefined, l);
+        byLane[l].push(this.customers[this.customers.length - 1]);
+      } else if (rec && outside.length < B.RECEPTION.outsideMax) {
+        this.spawnT = 0;
+        this.spawnCustomer(undefined, -1);
+        outside.push(this.customers[this.customers.length - 1]);
       }
     }
+    // fila en la vereda, ordenada
+    outside.forEach((c, i) => {
+      const spot = new THREE.Vector3(B.RECEPTION.outsideX0 + i * B.CUSTOMER.queueGap, 0, B.RECEPTION.outsideZ);
+      const moving = moveTo(c.pos, spot, B.CUSTOMER.speed, dt);
+      c.m.group.rotation.y = moving ? Math.atan2(spot.x - c.pos.x, spot.z - c.pos.z) : -Math.PI / 2;
+      M.animatePerson(c.m, this.time + i, moving);
+      c.m.group.position.copy(c.pos);
+    });
     byLane.forEach((queue, lane) =>
       queue.forEach((c, i) => {
         const spot = this.queueSpot(lane, i);
