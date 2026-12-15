@@ -269,6 +269,32 @@ export const WAITER = {
   pickInterval: 0.3,
 };
 
+/** Puntaje del servicio (estrellas). */
+export const RATING = {
+  /** Cuántas atenciones recientes cuentan para el promedio. */
+  window: 30,
+  /** Paciencia que le quedaba al cliente para 5 y 4 estrellas (si no, 3; si se va enojado, 1). */
+  five: 0.66,
+  four: 0.33,
+  /** Clientes que llegan = normal x (demandBase + demandPerStar x estrellas). 5★ = x1, 3★ = x0.8, 1★ = x0.6. */
+  demandBase: 0.5,
+  demandPerStar: 0.1,
+};
+
+/** Premios: se cuelgan en la pared y dan un bonus de plata. Se ganan una vez por partida. */
+export const AWARDS: { id: string; kind: 'sold' | 'happy' | 'rating'; goal: number; title: string; short: string; icon: string; bonus: number }[] = [
+  { id: 's25', kind: 'sold', goal: 25, title: '25 PIZZAS SOLD', short: '25', icon: '🍕', bonus: 20 },
+  { id: 's100', kind: 'sold', goal: 100, title: '100 PIZZAS SOLD', short: '100', icon: '🍕', bonus: 80 },
+  { id: 'h50', kind: 'happy', goal: 50, title: '50 HAPPY CUSTOMERS', short: '50', icon: '😊', bonus: 120 },
+  { id: 's250', kind: 'sold', goal: 250, title: '250 PIZZAS SOLD', short: '250', icon: '🍕', bonus: 250 },
+  { id: 'r48', kind: 'rating', goal: 4.8, title: '4.8 STAR SERVICE', short: '4.8', icon: '⭐', bonus: 300 },
+  { id: 'h200', kind: 'happy', goal: 200, title: '200 HAPPY CUSTOMERS', short: '200', icon: '😊', bonus: 400 },
+  { id: 's500', kind: 'sold', goal: 500, title: '500 PIZZAS SOLD', short: '500', icon: '🍕', bonus: 500 },
+  { id: 's1000', kind: 'sold', goal: 1000, title: '1000 PIZZAS SOLD', short: '1K', icon: '🏆', bonus: 900 },
+  { id: 'h600', kind: 'happy', goal: 600, title: '600 HAPPY CUSTOMERS', short: '600', icon: '😊', bonus: 1000 },
+  { id: 's2500', kind: 'sold', goal: 2500, title: '2500 PIZZAS SOLD', short: '2.5K', icon: '🏆', bonus: 2000 },
+];
+
 /** El costo de todo sube un poco en cada ciudad nueva (pero ganás más). */
 export function cityCostMult(city: number) {
   return Math.pow(1.25, city);

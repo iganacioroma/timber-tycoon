@@ -11,10 +11,16 @@ export interface SaveData {
   playTime: number;
   /** Plata ya puesta en cuadros a medio pagar. */
   padPaid: Partial<Record<PadId, number>>;
+  /** Últimas notas del servicio (1 a 5). */
+  ratings: number[];
+  /** Clientes atendidos con 5 estrellas. */
+  happy: number;
+  /** Premios ganados (se cuelgan en la pared). */
+  awards: string[];
 }
 
 function fresh(): SaveData {
-  return { money: 0, bought: [], city: 0, muted: false, sold: 0, playTime: 0, padPaid: {} };
+  return { money: 0, bought: [], city: 0, muted: false, sold: 0, playTime: 0, padPaid: {}, ratings: [], happy: 0, awards: [] };
 }
 
 export const Save = {

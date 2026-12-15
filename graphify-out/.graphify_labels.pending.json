@@ -29,7 +29,7 @@
   "27": "compilerOptions",
   "28": "start",
   "29": "hud.ts",
-  "30": "fmt",
+  "30": "GameState.ts",
   "31": "Joystick",
   "32": "pizza-empire/README.md"
 }

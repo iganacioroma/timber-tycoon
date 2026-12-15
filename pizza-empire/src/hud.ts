@@ -13,6 +13,8 @@ export class HUD {
   private goalFill: HTMLElement;
   private goalText: HTMLElement;
   private hintEl: HTMLElement;
+  private statsEl!: HTMLElement;
+  private statsKey = '';
   private bannerEl: HTMLElement;
   private muteBtn: HTMLButtonElement;
   private panel: HTMLElement;
@@ -26,6 +28,7 @@ export class HUD {
         <div class="money"><span class="coin">$</span><b id="money">0</b></div>
         <div class="center">
           <div class="place" id="place"></div>
+          <div class="stats" id="stats"></div>
           <div class="goal"><div class="fill" id="goalFill"></div><div class="goalText" id="goalText"></div></div>
         </div>
         <div class="btns"><button class="icon" id="mute"></button><button class="icon" id="gear">⚙️</button></div>
@@ -45,6 +48,7 @@ export class HUD {
     this.goalFill = this.root.querySelector('#goalFill')!;
     this.goalText = this.root.querySelector('#goalText')!;
     this.hintEl = this.root.querySelector('#hint')!;
+    this.statsEl = this.root.querySelector('#stats')!;
     this.bannerEl = this.root.querySelector('#banner')!;
     this.floatRoot = this.root.querySelector('#floats')!;
     this.panel = this.root.querySelector('#panel')!;
@@ -100,6 +104,14 @@ export class HUD {
 
   setPlace(text: string) {
     if (this.placeEl.textContent !== text) this.placeEl.textContent = text;
+  }
+
+  /** Estrellas del servicio, atendidos y premios. */
+  setStats(rating: number, served: number, awards: number) {
+    const key = `${rating.toFixed(1)}|${served}|${awards}`;
+    if (key === this.statsKey) return;
+    this.statsKey = key;
+    this.statsEl.innerHTML = `<span>⭐ ${rating.toFixed(1)}</span><span>😊 ${fmt(served)}</span><span>🏆 ${awards}</span>`;
   }
 
   setGoal(label: string, frac: number) {

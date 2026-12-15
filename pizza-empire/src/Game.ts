@@ -251,6 +251,7 @@ export class Game {
     for (let x = -40; x < 40; x += 4) this.world.add(M.box(1.8, 0.05, 0.25, 0xffffff, x, 0, 16));
 
     this.buildShop(stage);
+    this.buildAwards();
 
     // mesas de los salones (cada mesa, 2 sillas). Los clientes sentados se conservan.
     const oldSeats = this.seats;
@@ -925,6 +926,7 @@ export class Game {
         if (d.patience <= 0) {
           this.dinerLeaves(d);
           this.stats.angry++;
+          this.rate(1);
           Sound.angry();
           const sp = this.toScreen(d.pos.clone().add(new THREE.Vector3(0, 2.2, 0)));
           this.hud.float('😡', sp.x, sp.y, 'angry');
@@ -937,7 +939,7 @@ export class Game {
           const amount = this.price() * B.DINING.priceMult * (d.hot ? B.TIP.mult : 1);
           if (d.hot) this.stats.tips++;
           this.earn(amount, d.pos, d.hot);
-          Save.data.sold++;
+          this.served(d.patience / B.DINING.patience);
           this.dinerLeaves(d);
         }
       } else {
@@ -1020,7 +1022,9 @@ export class Game {
 
   /** Clientes por segundo: un poco más que lo que producen los hornos. */
   spawnRate() {
-    return Math.max(B.CUSTOMER.minRate, (B.CUSTOMER.demandFactor * this.ovenCount) / this.bakeTime());
+    const base = Math.max(B.CUSTOMER.minRate, (B.CUSTOMER.demandFactor * this.ovenCount) / this.bakeTime());
+    // buena fama = viene más gente
+    return base * (B.RATING.demandBase + B.RATING.demandPerStar * this.rating);
   }
 
   private updateCustomers(dt: number) {
@@ -1083,7 +1087,7 @@ export class Game {
             syncStack(c.m.stack, 1, 'carry');
             if (hot) this.stats.tips++;
             this.earn(this.price() * (hot ? B.TIP.mult : 1), c.pos, hot);
-            Save.data.sold++;
+            this.served(c.patience / B.CUSTOMER.patience);
             return;
           }
         }
@@ -1099,6 +1103,7 @@ export class Game {
           c.state = 'leave';
           c.bar.visible = false;
           this.stats.angry++;
+          this.rate(1);
           Sound.angry();
           const sp = this.toScreen(c.pos.clone().add(new THREE.Vector3(0, 2.2, 0)));
           this.hud.float('😡', sp.x, sp.y, 'angry');
@@ -1160,6 +1165,7 @@ export class Game {
         v.state = 'leave';
         v.bar.visible = v.bubble.visible = false;
         this.stats.angry++;
+          this.rate(1);
         Sound.angry();
         const sp = this.toScreen(v.pos.clone().add(new THREE.Vector3(0, 2.2, 0)));
         this.hud.float('😡', sp.x, sp.y, 'angry');
@@ -1225,7 +1231,7 @@ export class Game {
     v.group.add(box);
     if (hot) this.stats.tips++;
     this.earn(this.price() * w.cfg.priceMult * (hot ? B.TIP.mult : 1), v.pos, hot);
-    Save.data.sold++;
+    this.served(v.patience / w.cfg.patience);
     Sound.scooter();
   }
 
@@ -1241,6 +1247,59 @@ export class Game {
     g.rotation.y = -Math.PI / 2;
     wrap.add(g);
     return wrap;
+  }
+
+  // ---------- Rating y premios ----------
+  /** Puntaje del servicio: promedio de las últimas atenciones (1 a 5 estrellas). */
+  get rating() {
+    const r = Save.data.ratings;
+    return r.length ? r.reduce((a, b) => a + b, 0) / r.length : 5;
+  }
+  private rate(stars: number) {
+    const r = Save.data.ratings;
+    r.push(stars);
+    while (r.length > B.RATING.window) r.shift();
+  }
+  /** Alguien se fue atendido. frac = paciencia que le quedaba (0 a 1). */
+  private served(frac: number) {
+    Save.data.sold++;
+    const stars = frac >= B.RATING.five ? 5 : frac >= B.RATING.four ? 4 : 3;
+    this.rate(stars);
+    if (stars === 5) Save.data.happy++;
+    this.checkAwards();
+  }
+  private checkAwards() {
+    for (const a of B.AWARDS) {
+      if (Save.data.awards.includes(a.id)) continue;
+      const v = a.kind === 'sold' ? Save.data.sold : a.kind === 'happy' ? Save.data.happy : Save.data.ratings.length >= B.RATING.window ? this.rating : 0;
+      if (v < a.goal) continue;
+      Save.data.awards.push(a.id);
+      const bonus = Math.round(a.bonus * B.cityIncomeMult(Save.data.city));
+      Save.data.money += bonus;
+      Sound.fanfare();
+      this.hud.banner(`🏆 ${a.title}! +$${fmt(bonus)}`, true);
+      this.buildAwards();
+      this.persist();
+      return;
+    }
+  }
+  /** Cuadros de los premios colgados en la pared del fondo. */
+  private awardsGroup = new THREE.Group();
+  private buildAwards() {
+    this.awardsGroup.clear();
+    if (!this.awardsGroup.parent) this.world.add(this.awardsGroup);
+    const big = this.bigShop;
+    const z = (big ? B.LAYOUT.big.back : B.LAYOUT.mini.back) + 0.2;
+    const maxX = big ? B.LAYOUT.big.x - 1 : B.LAYOUT.mini.x - 0.6;
+    const list = B.AWARDS.filter((a) => Save.data.awards.includes(a.id));
+    // en el local chico entran pocos: se ven los últimos
+    const slots = Math.floor((maxX * 2) / 1.3);
+    list.slice(-slots).forEach((a, i) => {
+      const f = M.makeFrame(a.icon, a.short);
+      const x = -maxX + 0.65 + i * 1.3;
+      f.position.set(x, big ? 1.3 : 1.15, z);
+      this.awardsGroup.add(f);
+    });
   }
 
   private earn(amount: number, at: THREE.Vector3, tip = false) {
@@ -1421,6 +1480,7 @@ export class Game {
     const city = B.CITIES[Save.data.city % B.CITIES.length];
     const mult = B.cityIncomeMult(Save.data.city);
     this.hud.setPlace(`${city.name} · ${B.STAGES[this.stage].name}${mult > 1 ? ` · x${mult.toFixed(1)}` : ''}`);
+    this.hud.setStats(this.rating, Save.data.sold, Save.data.awards.length);
   }
 
   /** Las cajas nuevas aparecen con un "pop". */

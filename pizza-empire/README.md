@@ -14,4 +14,4 @@ primera compra en segundos, todo en inglés, pensado para celular parado.
 
 Bot (v0.2, 15/12/2026): con propina x2 y clientes que se van. Jugando activo: restaurante 4:36, nueva ciudad 9:07. Sin cargar vos (LAZY=1): restaurante 11:16 (el jugador importa).
 Una persona real tarda más o menos 1,5 veces lo que tarda el bot.
-Bot (v0.4, nivel 1 nuevo): local chico → pizzería con cocina atrás y mesada. Activo: pizzería 0:56, restaurante 7:01. El final del nivel todavía es lento (se rebalancea en la parte B).
+Bot (v0.7, nivel 1 completo): pizzería 0:36, restaurante 5:49, nueva ciudad 14:50. Incluye salón, recepción, delivery, auto-pizza, rating y premios.

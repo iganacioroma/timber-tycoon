@@ -471,3 +471,25 @@ export function makeCar(color: number) {
   shadowAll(g);
   return g;
 }
+
+/** Cuadro de premio para la pared (mira a +Z). */
+export function makeFrame(icon: string, text: string) {
+  const cv = document.createElement('canvas');
+  cv.width = 128;
+  cv.height = 160;
+  const c = cv.getContext('2d')!;
+  c.fillStyle = '#c9971c';
+  c.fillRect(0, 0, 128, 160);
+  c.fillStyle = '#fff8ea';
+  c.fillRect(12, 12, 104, 136);
+  c.font = '54px sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText(icon, 64, 64);
+  c.fillStyle = '#5a1a10';
+  c.font = '900 34px system-ui, sans-serif';
+  c.fillText(text, 64, 124, 100);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.12), new THREE.MeshBasicMaterial({ map: tex }));
+}
