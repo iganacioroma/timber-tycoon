@@ -10,7 +10,9 @@
     "preview": "vite preview",
     "build:single": "npm run build && node scripts/single-file.mjs",
     "build:crazygames": "tsc --noEmit && vite build --mode crazygames --outDir dist-crazygames && cd dist-crazygames && rm -f ../timber-tycoon-crazygames.zip && zip -qr ../timber-tycoon-crazygames.zip .",
-    "playtest": "node tools/playtest.cjs"
+    "playtest": "node tools/playtest.cjs",
+    "build:pizza": "tsc --noEmit -p pizza-empire && vite build pizza-empire",
+    "playtest:pizza": "node pizza-empire/tools/playtest.cjs"
   },
   "devDependencies": {
     "@types/three": "^0.170.0",

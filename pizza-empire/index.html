@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <title>Pizza Empire</title>
+    <style>
+      #boot { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 18px; background: linear-gradient(#ffb347, #e63946); font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        color: #fff; text-align: center; transition: opacity .35s; }
+      #boot.out { opacity: 0; pointer-events: none; }
+      #boot h1 { margin: 0; font-size: clamp(30px, 8vw, 58px); font-weight: 900; letter-spacing: 1px; text-shadow: 0 4px 0 #8a1c24, 0 6px 14px rgba(0,0,0,.35); }
+      #boot .pz { font-size: 64px; animation: spin 1.2s linear infinite; }
+      @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+  </head>
+  <body>
+    <div id="boot"><div class="pz">🍕</div><h1>PIZZA EMPIRE</h1></div>
+    <div id="game"></div>
+    <div id="hud"></div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,58 @@
+// Bot de pruebas: juega Pizza Empire acelerado y mide cuándo compra cada cosa.
+// Uso: (con `npx vite preview pizza-empire --port 4180` corriendo) node pizza-empire/tools/playtest.cjs [minutos] [captura.png]
+const { chromium } = require('playwright');
+const minutes = Number(process.argv[2] || 15);
+const shot = process.argv[3];
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 420, height: 860 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto('http://localhost:4180/');
+  await page.waitForFunction(() => window.__pe);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.waitForFunction(() => window.__pe);
+  const res = await page.evaluate(async (minutes) => {
+    const { game: g, Save } = window.__pe;
+    g.paused = true;
+    const dt = 0.05;
+    const log = [];
+    let nextLog = 0;
+    const steps = (minutes * 60) / dt;
+    for (let i = 0; i < steps; i++) {
+      // modal de ciudad nueva: apretar el botón
+      const okBtn = document.querySelector('.panel.show .ok');
+      if (okBtn) okBtn.click();
+      const p = g.player;
+      let target = null;
+      for (const pad of g.pads.values()) {
+        const cost = g.cost(pad.def);
+        const paid = (g.padPaid && g.padPaid[pad.def.id]) || 0;
+        if (Save.data.money + paid >= cost) { target = { x: pad.def.at[0], z: pad.def.at[1] }; break; }
+      }
+      if (!target) {
+        const cap = g.carryCap();
+        const ov = [...g.ovens].sort((a, b) => b.pile - a.pile)[0];
+        if (p.carry < cap && ov && ov.pile > 0 && !(p.carry > 0 && g.counter.pile === 0 && ov.pile < 2)) target = { x: ov.pilePos.x, z: ov.pilePos.z + 0.7 };
+        else if (p.carry > 0) target = { x: g.counter.pos.x, z: g.counter.pos.z - 1.0 };
+        else target = { x: ov.pilePos.x, z: ov.pilePos.z + 0.7 };
+      }
+      const dx = target.x - p.pos.x, dz = target.z - p.pos.z, d = Math.hypot(dx, dz);
+      const v = p.pos.clone();
+      if (d > 0.15) v.set(dx / d, 0, dz / d); else v.set(0, 0, 0);
+      g.steer = v;
+      g.update(dt);
+      const t = i * dt;
+      if (t >= nextLog) { log.push(`${Math.round(t)}s $${Math.round(Save.data.money)} sold=${Save.data.sold} stage=${g.stage} city=${Save.data.city} q=${g.customers.length} counter=${g.counter.pile}`); nextLog += 60; }
+    }
+    g.steer = null;
+    g.paused = false;
+    return { buys: g.buyLog, log, city: Save.data.city };
+  }, minutes);
+  console.log(res.buys.map((b) => `${b.id}@${b.t}s`).join('  '));
+  console.log(res.log.join('\n'));
+  if (shot) { await page.waitForTimeout(800); await page.screenshot({ path: shot }); }
+  if (errors.length) console.log('ERRORES:', errors);
+  await browser.close();
+})();

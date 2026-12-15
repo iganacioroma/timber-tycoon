@@ -1,5 +1,5 @@
 {
-  "0": "balance.ts",
+  "0": "tr",
   "1": "models.ts",
   "2": "Game",
   "3": "package.json",
@@ -16,8 +16,20 @@
   "14": "deploy.yml",
   "15": "vite-env.d.ts",
   "16": "playtest.cjs",
-  "17": "Game.ts",
+  "17": "three/Game.ts",
   "18": "HUD",
-  "19": "HUD.ts",
-  "20": "missionsFor"
+  "19": "i18n.ts",
+  "20": "src/Game.ts",
+  "21": "Game",
+  "22": "src/models.ts",
+  "23": "src/balance.ts",
+  "24": "HUD",
+  "25": "CrazySDK.ts",
+  "26": "SoundImpl",
+  "27": "compilerOptions",
+  "28": ".constructor",
+  "29": ".buy",
+  "30": "fmt",
+  "31": "Joystick",
+  "32": "pizza-empire/README.md"
 }

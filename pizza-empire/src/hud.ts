@@ -1,0 +1,156 @@
+/** Capa de interfaz HTML encima del juego (plata, meta, botones, carteles, números flotantes). */
+import { Sound } from './sound';
+
+export interface HudCallbacks {
+  onReset: () => void;
+  onPause: (p: boolean) => void;
+}
+
+export class HUD {
+  private root = document.getElementById('hud')!;
+  private moneyEl: HTMLElement;
+  private placeEl: HTMLElement;
+  private goalFill: HTMLElement;
+  private goalText: HTMLElement;
+  private hintEl: HTMLElement;
+  private bannerEl: HTMLElement;
+  private muteBtn: HTMLButtonElement;
+  private panel: HTMLElement;
+  private floatRoot: HTMLElement;
+  private bannerTimer = 0;
+  private lastMoney = -1;
+
+  constructor(private cb: HudCallbacks) {
+    this.root.innerHTML = `
+      <div class="top">
+        <div class="money"><span class="coin">$</span><b id="money">0</b></div>
+        <div class="center">
+          <div class="place" id="place"></div>
+          <div class="goal"><div class="fill" id="goalFill"></div><div class="goalText" id="goalText"></div></div>
+        </div>
+        <div class="btns"><button class="icon" id="mute"></button><button class="icon" id="gear">⚙️</button></div>
+      </div>
+      <div class="hint" id="hint"></div>
+      <div class="banner" id="banner"></div>
+      <div class="floats" id="floats"></div>
+      <div class="panel" id="panel">
+        <div class="panelBox">
+          <h3>Settings</h3>
+          <button id="reset" class="danger">Restart game</button>
+          <button id="close" class="ok">Back to game</button>
+        </div>
+      </div>`;
+    this.moneyEl = this.root.querySelector('#money')!;
+    this.placeEl = this.root.querySelector('#place')!;
+    this.goalFill = this.root.querySelector('#goalFill')!;
+    this.goalText = this.root.querySelector('#goalText')!;
+    this.hintEl = this.root.querySelector('#hint')!;
+    this.bannerEl = this.root.querySelector('#banner')!;
+    this.floatRoot = this.root.querySelector('#floats')!;
+    this.panel = this.root.querySelector('#panel')!;
+    this.muteBtn = this.root.querySelector('#mute')!;
+    this.muteBtn.onclick = () => {
+      Sound.setMuted(!Sound.muted);
+      this.refreshMute();
+    };
+    this.refreshMute();
+    const resetBtn = this.root.querySelector<HTMLButtonElement>('#reset')!;
+    let armed = false;
+    resetBtn.onclick = () => {
+      if (!armed) {
+        armed = true;
+        resetBtn.textContent = 'Tap again to confirm';
+        return;
+      }
+      armed = false;
+      resetBtn.textContent = 'Restart game';
+      this.panel.classList.remove('show');
+      cb.onPause(false);
+      cb.onReset();
+    };
+    this.root.querySelector<HTMLButtonElement>('#gear')!.onclick = () => {
+      armed = false;
+      resetBtn.textContent = 'Restart game';
+      this.panel.classList.add('show');
+      cb.onPause(true);
+    };
+    this.root.querySelector<HTMLButtonElement>('#close')!.onclick = () => {
+      this.panel.classList.remove('show');
+      cb.onPause(false);
+    };
+    // que tocar botones no mueva al jugador
+    for (const b of this.root.querySelectorAll('button')) b.addEventListener('pointerdown', (e) => e.stopPropagation());
+  }
+
+  private refreshMute() {
+    this.muteBtn.textContent = Sound.muted ? '🔇' : '🔊';
+  }
+
+  setMoney(v: number) {
+    const r = Math.floor(v);
+    if (r === this.lastMoney) return;
+    if (r > this.lastMoney && this.lastMoney >= 0) {
+      this.moneyEl.parentElement!.classList.remove('bump');
+      void this.moneyEl.offsetWidth;
+      this.moneyEl.parentElement!.classList.add('bump');
+    }
+    this.lastMoney = r;
+    this.moneyEl.textContent = fmt(r);
+  }
+
+  setPlace(text: string) {
+    if (this.placeEl.textContent !== text) this.placeEl.textContent = text;
+  }
+
+  setGoal(label: string, frac: number) {
+    this.goalFill.style.width = `${Math.max(0, Math.min(1, frac)) * 100}%`;
+    if (this.goalText.textContent !== label) this.goalText.textContent = label;
+  }
+
+  hint(text: string | null) {
+    if (!text) {
+      this.hintEl.classList.remove('show');
+      return;
+    }
+    this.hintEl.textContent = text;
+    this.hintEl.classList.add('show');
+  }
+
+  banner(text: string, big = false) {
+    this.bannerEl.textContent = text;
+    this.bannerEl.className = 'banner show' + (big ? ' big' : '');
+    clearTimeout(this.bannerTimer);
+    this.bannerTimer = window.setTimeout(() => (this.bannerEl.className = 'banner'), 1700);
+  }
+
+  /** Número flotante en la pantalla (x, y en píxeles). */
+  float(text: string, x: number, y: number, cls = '') {
+    const el = document.createElement('div');
+    el.className = 'float ' + cls;
+    el.textContent = text;
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+    this.floatRoot.appendChild(el);
+    setTimeout(() => el.remove(), 1000);
+  }
+
+  /** Cartel grande con botón (ej.: mudarse de ciudad). */
+  modal(title: string, body: string, button: string, onOk: () => void) {
+    const el = document.createElement('div');
+    el.className = 'panel show';
+    el.innerHTML = `<div class="panelBox"><h2>${title}</h2><p>${body}</p><button class="ok">${button}</button></div>`;
+    const b = el.querySelector('button')!;
+    b.addEventListener('pointerdown', (e) => e.stopPropagation());
+    b.onclick = () => {
+      el.remove();
+      onOk();
+    };
+    this.root.appendChild(el);
+  }
+}
+
+export function fmt(n: number) {
+  if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M';
+  if (n >= 1e4) return (n / 1e3).toFixed(n >= 1e5 ? 0 : 1) + 'K';
+  return String(Math.floor(n));
+}

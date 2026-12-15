@@ -1,0 +1,46 @@
+/** Partida guardada en el navegador (localStorage). */
+import { SAVE_KEY, type PadId } from './balance';
+
+export interface SaveData {
+  money: number;
+  bought: PadId[];
+  city: number;
+  muted: boolean;
+  /** Pizzas vendidas en total (estadística). */
+  sold: number;
+  playTime: number;
+  /** Plata ya puesta en cuadros a medio pagar. */
+  padPaid: Partial<Record<PadId, number>>;
+}
+
+function fresh(): SaveData {
+  return { money: 0, bought: [], city: 0, muted: false, sold: 0, playTime: 0, padPaid: {} };
+}
+
+export const Save = {
+  data: fresh(),
+  load() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (raw) this.data = { ...fresh(), ...JSON.parse(raw) };
+    } catch {
+      /* navegador sin localStorage: se juega igual */
+    }
+  },
+  save() {
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(this.data));
+    } catch {
+      /* sin lugar o bloqueado */
+    }
+  },
+  reset() {
+    const muted = this.data.muted;
+    this.data = fresh();
+    this.data.muted = muted;
+    this.save();
+  },
+  has(id: PadId) {
+    return this.data.bought.includes(id);
+  },
+};

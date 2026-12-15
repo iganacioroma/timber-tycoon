@@ -1,0 +1,344 @@
+/**
+ * Modelos 3D low-poly hechos con código (cajas, cilindros, esferas). Arte propio, carga instantánea.
+ * Unidades: 1 = aprox. 1 metro. Piso = plano XZ.
+ */
+import * as THREE from 'three';
+
+export const C = {
+  dark: 0x3a3f47,
+  skin: 0xf2c9a0,
+  white: 0xffffff,
+  red: 0xd9443a,
+  redDark: 0xa8302a,
+  cream: 0xf6e7c8,
+  cardboard: 0xd9b97c,
+  brick: 0xb5533c,
+  brickDark: 0x8a3b2a,
+  fire: 0xff9a2e,
+  wood: 0xb07a45,
+  woodLight: 0xd9a066,
+  steel: 0xb9c2c9,
+  yellow: 0xf2c230,
+  green: 0x37b37e,
+  tileA: 0xfff3d6,
+  tileB: 0xf2c94c,
+  wall: 0xfbe3c4,
+  roof: 0xc8362e,
+  glass: 0x9fd3e6,
+};
+
+const matCache = new Map<number, THREE.MeshLambertMaterial>();
+export function mat(color: number) {
+  let m = matCache.get(color);
+  if (!m) {
+    m = new THREE.MeshLambertMaterial({ color, flatShading: true });
+    matCache.set(color, m);
+  }
+  return m;
+}
+
+const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+/** Caja apoyada en el piso (y = base). */
+export function box(w: number, h: number, d: number, color: number, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(boxGeo, mat(color));
+  m.scale.set(w, h, d);
+  m.position.set(x, y + h / 2, z);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  return m;
+}
+export function cyl(r: number, h: number, color: number, x = 0, y = 0, z = 0, seg = 10) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), mat(color));
+  m.position.set(x, y + h / 2, z);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  return m;
+}
+function shadowAll<T extends THREE.Object3D>(o: T): T {
+  o.traverse((c) => {
+    if ((c as THREE.Mesh).isMesh) {
+      c.castShadow = true;
+      c.receiveShadow = true;
+    }
+  });
+  return o;
+}
+
+/** Cartel con texto dibujado en canvas (para letreros de los locales). */
+export function makeSign(text: string, w: number, h: number, bg = '#c8362e', fg = '#fff') {
+  const cv = document.createElement('canvas');
+  cv.width = 512;
+  cv.height = Math.round((512 * h) / w);
+  const c = cv.getContext('2d')!;
+  c.fillStyle = bg;
+  c.fillRect(0, 0, cv.width, cv.height);
+  c.strokeStyle = '#ffe14d';
+  c.lineWidth = 10;
+  c.strokeRect(5, 5, cv.width - 10, cv.height - 10);
+  c.fillStyle = fg;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.font = `900 ${Math.round(cv.height * 0.55)}px system-ui, sans-serif`;
+  c.fillText(text, cv.width / 2, cv.height / 2 + 4, cv.width - 30);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex }));
+  return m;
+}
+
+// ---------- Pizza ----------
+/** Caja de pizza (la que se apila y se lleva). Alto 0.14. */
+export function makePizzaBox() {
+  const g = new THREE.Group();
+  g.add(box(0.62, 0.13, 0.62, C.cream));
+  g.add(box(0.26, 0.012, 0.26, C.red, 0, 0.13, 0));
+  return g;
+}
+export const PIZZA_BOX_H = 0.14;
+
+// ---------- Personas ----------
+export interface PersonModel {
+  group: THREE.Group;
+  body: THREE.Group;
+  legL: THREE.Mesh;
+  legR: THREE.Mesh;
+  /** Pila de cajas en las manos/espalda. */
+  stack: THREE.Group;
+}
+/** Persona low-poly. chef = gorro blanco de cocinero. */
+export function makePerson(shirt: number, opts: { chef?: boolean; hair?: number; pants?: number } = {}): PersonModel {
+  const group = new THREE.Group();
+  const body = new THREE.Group();
+  const pants = opts.pants ?? C.dark;
+  const legL = box(0.22, 0.42, 0.24, pants, -0.14, 0, 0);
+  const legR = box(0.22, 0.42, 0.24, pants, 0.14, 0, 0);
+  body.add(box(0.62, 0.6, 0.4, shirt, 0, 0.42, 0));
+  body.add(box(0.18, 0.42, 0.18, shirt, -0.4, 0.58, 0.05), box(0.18, 0.42, 0.18, shirt, 0.4, 0.58, 0.05));
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 8), mat(C.skin));
+  head.position.y = 1.27;
+  body.add(head);
+  body.add(box(0.07, 0.07, 0.02, 0x222222, -0.09, 1.28, 0.24), box(0.07, 0.07, 0.02, 0x222222, 0.09, 1.28, 0.24));
+  if (opts.chef) {
+    body.add(cyl(0.2, 0.34, C.white, 0, 1.42, 0), cyl(0.26, 0.14, C.white, 0, 1.68, 0));
+    body.add(box(0.5, 0.5, 0.02, C.white, 0, 0.5, 0.21)); // delantal
+  } else {
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.265, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), mat(opts.hair ?? 0x4a2e1a));
+    hair.position.y = 1.3;
+    body.add(hair);
+  }
+  const stack = new THREE.Group();
+  stack.position.set(0, 0.85, 0.42);
+  body.add(stack);
+  group.add(body, legL, legR);
+  shadowAll(group);
+  return { group, body, legL, legR, stack };
+}
+
+/** Anima caminata simple. t = tiempo, moving = si se mueve. */
+export function animatePerson(p: PersonModel, t: number, moving: boolean) {
+  const s = moving ? Math.sin(t * 12) * 0.5 : 0;
+  p.legL.rotation.x = s;
+  p.legR.rotation.x = -s;
+  p.body.position.y = moving ? Math.abs(Math.sin(t * 12)) * 0.06 : 0;
+}
+
+// ---------- Cocina ----------
+/** Horno a leña: base de ladrillo + cúpula + boca con fuego. Frente hacia +Z. */
+export function makeOven() {
+  const g = new THREE.Group();
+  g.add(box(1.7, 0.75, 1.5, C.brickDark));
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.85, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat(C.brick));
+  dome.position.y = 0.75;
+  dome.scale.set(1, 0.9, 0.85);
+  g.add(dome);
+  g.add(cyl(0.16, 0.7, C.brickDark, 0.35, 1.2, -0.35, 8)); // chimenea
+  const mouth = box(0.7, 0.42, 0.1, 0x1b0f0a, 0, 0.8, 0.66);
+  g.add(mouth);
+  const fire = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.2, 0.06), new THREE.MeshBasicMaterial({ color: C.fire }));
+  fire.position.set(0, 0.9, 0.71);
+  fire.name = 'fire';
+  g.add(fire);
+  shadowAll(g);
+  return g;
+}
+
+/** Mostrador largo (eje X). */
+export function makeCounter(len: number) {
+  const g = new THREE.Group();
+  g.add(box(len, 0.95, 0.9, C.wood));
+  g.add(box(len + 0.1, 0.08, 1.0, C.woodLight, 0, 0.95, 0));
+  g.add(box(len * 0.9, 0.5, 0.04, C.red, 0, 0.25, 0.46));
+  // caja registradora
+  g.add(box(0.5, 0.3, 0.4, C.dark, len / 2 - 0.4, 1.03, -0.15));
+  shadowAll(g);
+  return g;
+}
+
+/** Mesa con 2 sillas. */
+export function makeTable() {
+  const g = new THREE.Group();
+  g.add(cyl(0.08, 0.7, C.dark, 0, 0, 0, 6));
+  g.add(cyl(0.55, 0.06, C.white, 0, 0.7, 0, 14));
+  g.add(box(0.32, 0.03, 0.32, C.red, 0, 0.76, 0));
+  for (const s of [-1, 1]) {
+    g.add(box(0.45, 0.45, 0.45, C.red, s * 0.85, 0, 0));
+    g.add(box(0.08, 0.5, 0.45, C.red, s * 1.05, 0.45, 0));
+  }
+  shadowAll(g);
+  return g;
+}
+
+/** Food truck (etapa 1). Ventana hacia +Z. */
+export function makeFoodTruck() {
+  const g = new THREE.Group();
+  g.add(box(4.2, 2.1, 2.1, C.white, 0, 0.45, 0));
+  g.add(box(4.25, 0.5, 2.15, C.red, 0, 0.45, 0));
+  g.add(box(1.3, 1.4, 2.05, C.red, 2.7, 0.45, 0)); // cabina
+  g.add(box(0.05, 0.6, 1.6, C.glass, 3.36, 1.1, 0));
+  g.add(box(2.4, 0.9, 0.06, 0x2a1d12, -0.3, 1.3, 1.06)); // ventana
+  const awn = box(2.8, 0.08, 0.9, C.yellow, -0.3, 2.35, 1.4);
+  awn.rotation.x = 0.25;
+  g.add(awn);
+  for (const x of [-1.5, 1.5, 3]) {
+    const w = cyl(0.42, 0.3, 0x222222, x, 0.42, 1.06, 12);
+    w.rotation.x = Math.PI / 2;
+    const w2 = w.clone();
+    w2.position.z = -1.06;
+    g.add(w, w2);
+  }
+  const s = makeSign('PIZZA', 2.2, 0.55);
+  s.position.set(-0.3, 2.85, 0.9);
+  g.add(s);
+  shadowAll(g);
+  return g;
+}
+
+/** Fachada/paredes del local (pizzería / restaurante). Pared trasera en z = -d/2. */
+export function makeBuilding(w: number, d: number, h: number, name: string, tier: number) {
+  const g = new THREE.Group();
+  const wallC = tier >= 2 ? 0xf7f1e8 : C.wall;
+  g.add(box(w, h, 0.3, wallC, 0, 0, -d / 2)); // trasera
+  g.add(box(0.3, h, d * 0.55, wallC, -w / 2, 0, -d / 2 + (d * 0.55) / 2)); // costados (a medias, se ve adentro)
+  g.add(box(0.3, h, d * 0.55, wallC, w / 2, 0, -d / 2 + (d * 0.55) / 2));
+  // franja y techo de la pared trasera
+  g.add(box(w + 0.4, 0.35, 0.6, tier >= 2 ? 0x2c6f4f : C.roof, 0, h, -d / 2));
+  const sign = makeSign(name, Math.min(w * 0.6, 8), 1.1, tier >= 2 ? '#2c6f4f' : '#c8362e');
+  sign.position.set(0, h + 1.0, -d / 2 + 0.2);
+  g.add(sign);
+  // ventanas
+  for (let x = -w / 2 + 2; x < w / 2 - 1.5; x += 3) g.add(box(1.4, 1.0, 0.05, C.glass, x, h * 0.45, -d / 2 + 0.17));
+  if (tier >= 2) {
+    // columnas y toldos verdes
+    for (const x of [-w / 2 + 0.3, w / 2 - 0.3]) g.add(cyl(0.25, h + 0.3, 0xf7f1e8, x, 0, -d / 2 + d * 0.55, 10));
+  }
+  shadowAll(g);
+  return g;
+}
+
+/** Moto de delivery. Frente hacia +X. */
+export function makeScooter() {
+  const g = new THREE.Group();
+  g.add(box(1.2, 0.3, 0.4, C.red, 0, 0.35, 0));
+  g.add(box(0.5, 0.45, 0.5, C.white, -0.35, 0.65, 0)); // caja
+  g.add(box(0.1, 0.7, 0.1, C.dark, 0.5, 0.4, 0));
+  g.add(box(0.1, 0.05, 0.6, C.dark, 0.5, 1.1, 0));
+  for (const x of [-0.45, 0.5]) {
+    const w = cyl(0.22, 0.14, 0x222222, x, 0.22, -0.07, 12);
+    w.rotation.x = Math.PI / 2;
+    w.position.y = 0.22;
+    g.add(w);
+  }
+  shadowAll(g);
+  return g;
+}
+
+/** Árbol decorativo redondito. */
+export function makeTree(s = 1) {
+  const g = new THREE.Group();
+  g.add(cyl(0.18 * s, 1 * s, 0x8a5a33));
+  const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(0.9 * s, 0), mat(0x4f9a35));
+  crown.position.y = 1.5 * s;
+  g.add(crown);
+  shadowAll(g);
+  return g;
+}
+
+/** Flecha guía (apunta hacia abajo). */
+export function makeArrow() {
+  const g = new THREE.Group();
+  const m = new THREE.MeshLambertMaterial({ color: 0xffe14d, emissive: 0x6b5500, flatShading: true });
+  const head = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.7, 4), m);
+  head.rotation.x = Math.PI;
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.6, 0.22), m);
+  shaft.position.y = 0.6;
+  g.add(head, shaft);
+  return g;
+}
+
+function roundRect(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  r = Math.min(r, w / 2, h / 2);
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r);
+  c.closePath();
+}
+
+/** Cuadro de compra en el piso (textura dibujada en canvas). */
+export class PadMesh {
+  readonly mesh: THREE.Mesh;
+  private canvas = document.createElement('canvas');
+  private ctx: CanvasRenderingContext2D;
+  private tex: THREE.CanvasTexture;
+  private key = '';
+
+  constructor(size = 2.2) {
+    this.canvas.width = this.canvas.height = 256;
+    this.ctx = this.canvas.getContext('2d')!;
+    this.tex = new THREE.CanvasTexture(this.canvas);
+    this.tex.colorSpace = THREE.SRGBColorSpace;
+    this.tex.anisotropy = 4;
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ map: this.tex, transparent: true }));
+    this.mesh.rotation.x = -Math.PI / 2;
+    this.mesh.position.y = 0.04;
+  }
+
+  draw(icon: string, title: string, cost: string, fill: number, canAfford: boolean) {
+    const key = [icon, title, cost, fill.toFixed(2), canAfford].join('|');
+    if (key === this.key) return;
+    this.key = key;
+    const c = this.ctx;
+    c.clearRect(0, 0, 256, 256);
+    c.fillStyle = 'rgba(60,20,10,0.85)';
+    c.beginPath();
+    roundRect(c, 8, 8, 240, 240, 36);
+    c.fill();
+    if (fill > 0) {
+      c.save();
+      c.beginPath();
+      roundRect(c, 8, 8, 240, 240, 36);
+      c.clip();
+      c.fillStyle = 'rgba(91,227,91,0.55)';
+      c.fillRect(8, 248 - 240 * fill, 240, 240 * fill);
+      c.restore();
+    }
+    c.strokeStyle = canAfford ? '#5be35b' : '#ffffff';
+    c.lineWidth = 10;
+    c.setLineDash([22, 12]);
+    c.beginPath();
+    roundRect(c, 14, 14, 228, 228, 32);
+    c.stroke();
+    c.setLineDash([]);
+    c.textAlign = 'center';
+    c.fillStyle = '#fff';
+    c.font = '70px sans-serif';
+    c.fillText(icon, 128, 96);
+    c.font = '900 30px system-ui, sans-serif';
+    c.fillText(title, 128, 146, 224);
+    c.fillStyle = '#ffe14d';
+    c.font = '900 46px system-ui, sans-serif';
+    c.fillText(cost, 128, 208, 224);
+    this.tex.needsUpdate = true;
+  }
+}
