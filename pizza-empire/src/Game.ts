@@ -79,7 +79,7 @@ interface Seat {
 interface Diner {
   m: M.PersonModel;
   pos: THREE.Vector3;
-  state: 'toHost' | 'follow' | 'toSeat' | 'wait' | 'eat' | 'leave';
+  state: 'inCar' | 'fromCar' | 'toHost' | 'follow' | 'toSeat' | 'wait' | 'eat' | 'leave' | 'toCar';
   /** Lugar en la fila de la recepción. */
   hostSpot: number;
   seat: Seat;
@@ -90,6 +90,16 @@ interface Diner {
   hot: boolean;
   /** Mozo que ya viene con su pizza. */
   claimed: boolean;
+  /** Si vinieron en auto. */
+  car: ParkedCar | null;
+}
+interface ParkedCar {
+  group: THREE.Group;
+  pos: THREE.Vector3;
+  spot: number;
+  state: 'arrive' | 'parked' | 'leave';
+  leg: number;
+  members: Diner[];
 }
 interface Waiter {
   m: M.PersonModel;
@@ -103,7 +113,14 @@ interface Waiter {
 interface Vehicle {
   group: THREE.Group;
   pos: THREE.Vector3;
-  state: 'queue' | 'leave';
+  /** delivery: la moto llega y estaciona (arrive), el repartidor camina a la fila (walk), espera (queue), vuelve (back) y se va (leave). */
+  state: 'arrive' | 'walk' | 'queue' | 'back' | 'leave';
+  /** delivery: repartidor a pie y su lugar de estacionamiento. */
+  walker: M.PersonModel | null;
+  wpos: THREE.Vector3;
+  slot: number;
+  seated: THREE.Object3D | null;
+  leg: number;
   patience: number;
   bar: THREE.Group;
   bubble: THREE.Sprite;
@@ -155,6 +172,8 @@ export class Game {
   diners: Diner[] = [];
   waiters: Waiter[] = [];
   cashier: Cashier | null = null;
+  /** Autos estacionados de los que vinieron a comer. */
+  cars: ParkedCar[] = [];
   /** Cajas registradoras (desde la pizzería). */
   regs: { x: number; cust: Customer | null; staff: M.PersonModel | null; t: number }[] = [];
   receptionist: M.PersonModel | null = null;
@@ -315,6 +334,7 @@ export class Game {
 
     // árboles de decoración
     for (const [x, z, s] of [[-13, -7, 1.2], [-15, 2, 1], [16, -6, 1.3], [17, 4, 1], [-12, 9, 0.9], [14, 9, 1], [-18, -3, 1.4], [20, 0, 1.2]]) {
+      if (x < -11 && Save.has('delivery')) continue; // ahí va el playón
       const t = M.makeTree(s);
       t.position.set(x, 0, z);
       this.world.add(t);
@@ -435,12 +455,16 @@ export class Game {
       this.host.group = [];
     }
 
-    // ventanillas (delivery a la izquierda, auto-pizza a la derecha)
+    if (Save.has('delivery')) this.buildParking();
+    // ventanillas (las dos en la pared izquierda, dan al playón)
     for (const kind of ['delivery', 'drive'] as const) {
       let w = this.windows.find((x) => x.kind === kind);
       if (!Save.has(kind)) {
         if (w) {
-          for (const v of w.vehicles) this.dyn.remove(v.group);
+          for (const v of w.vehicles) {
+            this.dyn.remove(v.group);
+            if (v.walker) this.dyn.remove(v.walker.group);
+          }
           if (w.staff) this.dyn.remove(w.staff.m.group);
           this.windows = this.windows.filter((x) => x !== w);
         }
@@ -460,10 +484,6 @@ export class Game {
       sg.position.set(wx + sx * 0.2, 2.7, cfg.spot[1]);
       sg.rotation.y = sx * Math.PI / 2;
       this.world.add(sg);
-      // carril / estacionamiento afuera
-      const lane = M.box(kind === 'drive' ? 3 : 2.2, 0.03, 16, kind === 'drive' ? 0x5b5f66 : 0x6b6f76, cfg.head[0], 0, cfg.head[1] + 6);
-      lane.castShadow = false;
-      this.world.add(lane);
       const staffPad = kind === 'delivery' ? 'deliveryStaff' : 'driveStaff';
       if (Save.has(staffPad) && !w.staff) {
         const m = M.makePerson(kind === 'drive' ? 0x2f7dd1 : 0xd9443a, { pants: 0x2a2f3a });
@@ -1021,6 +1041,7 @@ export class Game {
 
   // ---------- Salón ----------
   private updateDiners(dt: number) {
+    this.updateCars(dt);
     // llegan grupos (familias con FAMILY TABLES) a una mesa libre
     const free = this.seats.filter((s) => !s.diner);
     this.dinerT += dt;
@@ -1034,6 +1055,7 @@ export class Game {
       for (const st of free) byTable.set(st.table, [...(byTable.get(st.table) ?? []), st]);
       const best = [...byTable.values()].sort((a, b) => b.length - a.length)[0];
       const n = best.length > 2 ? 2 + Math.floor(Math.random() * (best.length - 1)) : best.length;
+      const car = Save.has('delivery') && Math.random() < B.PARKING.carChance ? this.newCar() : null;
       for (let k = 0; k < n; k++) {
         const seat = best[k];
         const m = M.makePerson(randomShirt(), { hair: randomHair(), pants: Math.random() < 0.5 ? 0x2a3a5a : 0x3a3f47 });
@@ -1045,7 +1067,11 @@ export class Game {
         const pos = SPAWN.clone().add(new THREE.Vector3(k * 0.6, 0, 0));
         m.group.position.copy(pos);
         this.dyn.add(m.group);
-        const d: Diner = { m, pos, state: rec ? 'toHost' : 'toSeat', hostSpot: 0, seat, t: 0, patience: B.DINING.patience, bar, bubble, hot: false, claimed: false };
+        const d: Diner = { m, pos, state: car ? 'inCar' : rec ? 'toHost' : 'toSeat', hostSpot: 0, seat, t: 0, patience: B.DINING.patience, bar, bubble, hot: false, claimed: false, car };
+        if (car) {
+          car.members.push(d);
+          m.group.visible = false;
+        }
         seat.diner = d;
         this.diners.push(d);
       }
@@ -1054,7 +1080,28 @@ export class Game {
     this.diners.filter((d) => d.state === 'toHost').forEach((d, i) => (d.hostSpot = i));
     for (let i = this.diners.length - 1; i >= 0; i--) {
       const d = this.diners[i];
-      if (d.state === 'toHost') {
+      if (d.state === 'inCar') {
+        d.pos.copy(d.car!.pos);
+      } else if (d.state === 'fromCar' || d.state === 'toCar') {
+        // del auto a la vereda (o al revés)
+        const gate = new THREE.Vector3(B.PARKING.gate[0], 0, B.PARKING.gate[1]);
+        const car = d.car!;
+        const goal = d.state === 'fromCar' ? gate : d.t > 0 ? car.pos : gate;
+        const moving = moveTo(d.pos, goal, B.CUSTOMER.speed, dt);
+        d.m.group.rotation.y = Math.atan2(goal.x - d.pos.x, goal.z - d.pos.z);
+        M.animatePerson(d.m, this.time + i, true);
+        if (!moving) {
+          if (d.state === 'fromCar') d.state = this.receptionist ? 'toHost' : 'toSeat';
+          else if (d.t <= 0) d.t = 1; // ya en la vereda: ahora al auto
+          else {
+            this.dyn.remove(d.m.group);
+            this.diners.splice(i, 1);
+            car.members = car.members.filter((x) => x !== d);
+            if (!car.members.length) car.state = 'leave';
+            continue;
+          }
+        }
+      } else if (d.state === 'toHost') {
         const [px, pz] = B.RECEPTION.podium;
         const spot = new THREE.Vector3(px - 1.8 - (d.hostSpot % 4) * 0.7, 0, pz + 0.2 - Math.floor(d.hostSpot / 4) * 0.7);
         const to = this.viaDoor(d.pos, spot);
@@ -1110,8 +1157,15 @@ export class Game {
           this.dinerLeaves(d);
         }
       } else {
-        const to = this.viaDoor(d.pos, this.viaPartition(d.pos, EXIT));
-        const moving = moveTo(d.pos, to, B.CUSTOMER.speed * 1.2, dt) || to !== EXIT;
+        const exit = d.car ? new THREE.Vector3(B.PARKING.gate[0], 0, B.PARKING.gate[1]) : EXIT;
+        const to = this.viaDoor(d.pos, this.viaPartition(d.pos, exit));
+        const moving = moveTo(d.pos, to, B.CUSTOMER.speed * 1.2, dt) || to !== exit;
+        if (!moving && d.car) {
+          d.state = 'toCar';
+          d.t = 1;
+          d.m.group.position.copy(d.pos);
+          continue;
+        }
         d.m.group.rotation.y = Math.atan2(to.x - d.pos.x, to.z - d.pos.z);
         M.animatePerson(d.m, this.time + i, true);
         if (!moving) {
@@ -1544,28 +1598,100 @@ export class Game {
   // ---------- Ventanillas (delivery y auto-pizza) ----------
   private updateWindow(w: Win, dt: number) {
     const cfg = w.cfg;
-    const queued = w.vehicles.filter((v) => v.state === 'queue');
+    const P = B.PARKING;
+    const deliv = w.kind === 'delivery';
+    const active = w.vehicles.filter((v) => v.state !== 'leave');
     w.t += dt;
-    if (w.t >= cfg.every && queued.length < cfg.queueMax) {
+    const usedSlots = new Set(active.map((v) => v.slot));
+    const freeSlot = deliv ? P.motoZ.findIndex((_, i) => !usedSlots.has(i)) : 0;
+    if (w.t >= cfg.every && active.length < cfg.queueMax && freeSlot >= 0) {
       w.t = 0;
-      const group = w.kind === 'drive' ? M.makeCar(pick(B.WINDOWS.carColors)) : this.makeRiderScooter(pick(B.WINDOWS.appColors));
+      let seated: THREE.Object3D | null = null;
+      let group: THREE.Group;
+      if (deliv) {
+        const color = pick(B.WINDOWS.appColors);
+        group = this.makeRiderScooter(color);
+        seated = group.getObjectByName('rider') ?? null;
+      } else group = M.makeCar(pick(B.WINDOWS.carColors));
       const bar = M.makePatienceBar();
       bar.position.y = 2.4;
-      const bubble = M.makeBubble(w.kind === 'drive' ? '🍕' : '📦');
+      const bubble = M.makeBubble(deliv ? '📦' : '🍕');
       bubble.position.y = 2.9;
       bubble.visible = false;
-      group.add(bar, bubble);
       const pos = new THREE.Vector3(cfg.spawn[0], 0, cfg.spawn[1]);
       group.position.copy(pos);
       this.dyn.add(group);
-      const v: Vehicle = { group, pos, state: 'queue', patience: cfg.patience, bar, bubble, speed: w.kind === 'drive' ? 5 : 6 };
+      let walker: M.PersonModel | null = null;
+      if (deliv) {
+        walker = M.makePerson(group.userData.color ?? 0xd9443a, { hair: 0x222222 });
+        walker.group.visible = false;
+        walker.group.add(bar, bubble);
+        this.dyn.add(walker.group);
+      } else group.add(bar, bubble);
+      const v: Vehicle = { group, pos, state: deliv ? 'arrive' : 'queue', patience: cfg.patience, bar, bubble, speed: deliv ? 6 : 5, walker, wpos: pos.clone(), slot: deliv ? freeSlot : -1, seated, leg: 0 };
       w.vehicles.push(v);
-      queued.push(v);
+    }
+    const queued = w.vehicles.filter((v) => v.state === 'queue');
+    // motos: llegan por el pasillo del playón y estacionan
+    for (const v of w.vehicles) {
+      if (!deliv || !v.walker) continue;
+      const slot = new THREE.Vector3(P.motoX, 0, P.motoZ[v.slot]);
+      const aisle = new THREE.Vector3(P.motoAisle, 0, P.motoZ[v.slot]);
+      if (v.state === 'arrive') {
+        const to = v.leg === 0 ? aisle : slot;
+        const moving = moveTo(v.pos, to, P.driveSpeed, dt);
+        v.group.rotation.y = Math.atan2(to.x - v.pos.x, to.z - v.pos.z);
+        if (!moving) {
+          if (v.leg === 0) v.leg = 1;
+          else {
+            // se baja y camina a la ventanilla
+            v.state = 'walk';
+            if (v.seated) v.seated.visible = false;
+            v.wpos.copy(v.pos).add(new THREE.Vector3(0.6, 0, 0));
+            v.walker.group.visible = true;
+            Sound.scooter();
+          }
+        }
+      } else if (v.state === 'walk') {
+        const i = w.vehicles.filter((x) => x.state === 'queue').length;
+        const spot = new THREE.Vector3(cfg.head[0] + cfg.step[0] * i, 0, cfg.head[1] + cfg.step[1] * i);
+        if (!moveTo(v.wpos, spot, B.CUSTOMER.speed, dt)) {
+          v.state = 'queue';
+          queued.push(v);
+        }
+        v.walker.group.rotation.y = Math.atan2(spot.x - v.wpos.x, spot.z - v.wpos.z);
+        M.animatePerson(v.walker, this.time + v.slot, true);
+      } else if (v.state === 'back') {
+        const to = slot.clone().add(new THREE.Vector3(0.6, 0, 0));
+        const moving = moveTo(v.wpos, to, B.CUSTOMER.speed, dt);
+        v.walker.group.rotation.y = Math.atan2(to.x - v.wpos.x, to.z - v.wpos.z);
+        M.animatePerson(v.walker, this.time + v.slot, true);
+        if (!moving) {
+          // se sube con la caja y se va
+          v.walker.group.visible = false;
+          if (v.seated) v.seated.visible = true;
+          const box = M.makePizzaBox();
+          box.position.set(0, 1.2, -0.35);
+          v.group.add(box);
+          v.state = 'leave';
+          v.leg = 0;
+          Sound.scooter();
+        }
+      }
+      v.walker.group.position.copy(v.wpos);
     }
     queued.forEach((v, i) => {
       const spot = new THREE.Vector3(cfg.head[0] + cfg.step[0] * i, 0, cfg.head[1] + cfg.step[1] * i);
-      const moving = moveTo(v.pos, spot, v.speed, dt);
-      v.group.rotation.y = Math.PI; // mirando hacia el fondo (-Z)
+      let moving: boolean;
+      if (deliv && v.walker) {
+        moving = moveTo(v.wpos, spot, B.CUSTOMER.speed, dt);
+        v.walker.group.rotation.y = moving ? Math.atan2(spot.x - v.wpos.x, spot.z - v.wpos.z) : Math.PI / 2;
+        M.animatePerson(v.walker, this.time + i, moving);
+        v.walker.group.position.copy(v.wpos);
+      } else {
+        moving = moveTo(v.pos, spot, v.speed, dt);
+        v.group.rotation.y = Math.PI; // mirando hacia el fondo (-Z)
+      }
       v.bubble.visible = i === 0 && !moving;
       if (i === 0 && !moving) {
         v.bubble.position.y = 2.9 + Math.sin(this.time * 4) * 0.08;
@@ -1573,44 +1699,52 @@ export class Game {
       } else if (!moving) v.patience -= dt * 0.5;
       const frac = v.patience / cfg.patience;
       v.bar.visible = frac < B.CUSTOMER.patienceShowBelow;
+      const holder = deliv && v.walker ? v.walker.group : v.group;
       if (v.bar.visible) {
         M.setPatience(v.bar, frac);
-        v.bar.quaternion.copy(this.camera.quaternion).premultiply(v.group.quaternion.clone().invert());
+        v.bar.quaternion.copy(this.camera.quaternion).premultiply(holder.quaternion.clone().invert());
       }
       if (v.patience <= 0) {
-        v.state = 'leave';
+        v.state = deliv ? 'back' : 'leave';
         v.bar.visible = v.bubble.visible = false;
         this.stats.angry++;
-          this.rate(1);
+        this.rate(1);
         Sound.angry();
-        const sp = this.toScreen(v.pos.clone().add(new THREE.Vector3(0, 2.2, 0)));
+        const sp = this.toScreen((deliv ? v.wpos : v.pos).clone().add(new THREE.Vector3(0, 2.2, 0)));
         this.hud.float('😡', sp.x, sp.y, 'angry');
       }
     });
-    // empleado de la ventanilla: busca en la mesada y atiende
+    // empleado de la ventanilla: va a buscar de a poco (de la ventana de la cocina o del mostrador) y atiende
     const st = w.staff;
     if (st) {
       st.cd -= dt;
       const spot = new THREE.Vector3(cfg.spot[0], 0, cfg.spot[1]);
       let target = spot;
-      if (st.carry === 0) {
-        target = new THREE.Vector3(this.pass.pos.x + Math.sign(cfg.spot[0]) * 1.0, 0, B.LAYOUT.big.kitchenWall + 1.1);
-        if (dist2(st.pos, target) < 0.35 && st.cd <= 0 && this.pass.pile > 0) {
-          const n = Math.min(3, this.pass.pile);
-          this.pass.pile -= n;
-          st.carry = n;
-          st.cd = 0.3;
-          syncStack(this.pass.pileGroup, this.pass.pile, 'counter');
-          syncStack(st.m.stack, st.carry, 'carry');
+      const waiting = w.vehicles.filter((v) => v.state === 'queue' || v.state === 'walk').length;
+      if (st.carry === 0 && waiting > 0) {
+        const fromPass = this.pass.pile > 0 || this.counter.pile === 0;
+        target = fromPass ? new THREE.Vector3(this.pass.pos.x - 1.0, 0, B.LAYOUT.big.kitchenWall + 1.1) : this.counterDropSpot(-1.0);
+        if (dist2(st.pos, target) < 0.35 && st.cd <= 0) {
+          const have = fromPass ? this.pass.pile : this.counter.pile;
+          const n = Math.min(B.WINDOW_STAFF.carry, waiting, have);
+          if (n > 0) {
+            if (fromPass) {
+              this.pass.pile -= n;
+              syncStack(this.pass.pileGroup, this.pass.pile, 'counter');
+            } else this.takeFromCounter(n);
+            st.carry = n;
+            st.cd = 0.3;
+            syncStack(st.m.stack, st.carry, 'carry');
+          }
         }
-      } else if (dist2(st.pos, spot) < 0.35 && st.cd <= 0 && this.windowHead(w)) {
+      } else if (st.carry > 0 && dist2(st.pos, spot) < 0.35 && st.cd <= 0 && this.windowHead(w)) {
         st.carry--;
         st.cd = 0.4;
         syncStack(st.m.stack, st.carry, 'carry');
         this.serveWindow(w, false);
       }
-      const moving = moveTo(st.pos, target, B.CASHIER.speed, dt);
-      st.m.group.rotation.y = moving ? Math.atan2(target.x - st.pos.x, target.z - st.pos.z) : -Math.sign(cfg.spot[0]) * Math.PI / 2 + Math.PI;
+      const moving = moveTo(st.pos, target, B.WINDOW_STAFF.speed, dt);
+      st.m.group.rotation.y = moving ? Math.atan2(target.x - st.pos.x, target.z - st.pos.z) : -Math.PI / 2;
       st.m.group.position.copy(st.pos);
       M.animatePerson(st.m, this.time + 7, moving);
     }
@@ -1618,15 +1752,122 @@ export class Game {
     for (let i = w.vehicles.length - 1; i >= 0; i--) {
       const v = w.vehicles[i];
       if (v.state === 'leave') {
-        const to = new THREE.Vector3(cfg.leave[0], 0, cfg.leave[1]);
+        let to: THREE.Vector3;
+        if (deliv) to = v.leg === 0 ? new THREE.Vector3(P.motoAisle, 0, v.pos.z) : new THREE.Vector3(cfg.leave[0], 0, cfg.leave[1]);
+        else to = new THREE.Vector3(cfg.leave[0], 0, cfg.leave[1]);
         const moving = moveTo(v.pos, to, v.speed * 1.3, dt);
         v.group.rotation.y = Math.atan2(to.x - v.pos.x, to.z - v.pos.z);
         if (!moving) {
-          this.dyn.remove(v.group);
-          w.vehicles.splice(i, 1);
+          if (deliv && v.leg === 0) v.leg = 1;
+          else {
+            this.dyn.remove(v.group);
+            if (v.walker) this.dyn.remove(v.walker.group);
+            w.vehicles.splice(i, 1);
+          }
         }
       }
       v.group.position.copy(v.pos);
+    }
+  }
+
+  /** Playón: piso, carril del auto-pizza, lugares para motos y autos. */
+  private buildParking() {
+    const P = B.PARKING;
+    const A = P.area;
+    const lot = M.box(A.x1 - A.x0, 0.03, A.z1 - A.z0, 0x5b5f66, (A.x0 + A.x1) / 2, 0, (A.z0 + A.z1) / 2);
+    lot.receiveShadow = true;
+    lot.castShadow = false;
+    this.world.add(lot);
+    const lane = M.box(P.lane.w, 0.035, 34, 0x4a4e55, P.lane.x, 0, 1);
+    lane.castShadow = false;
+    this.world.add(lane);
+    // flechas del carril (hacia el fondo) y bordes
+    for (let z = 13; z > -14; z -= 4) {
+      const ar = M.box(0.25, 0.04, 1.1, 0xffffff, P.lane.x, 0, z);
+      ar.castShadow = false;
+      this.world.add(ar);
+    }
+    for (const x of [P.lane.x - P.lane.w / 2, P.lane.x + P.lane.w / 2]) {
+      const e = M.box(0.12, 0.05, 34, 0xffc93c, x, 0, 1);
+      e.castShadow = false;
+      this.world.add(e);
+    }
+    // senda peatonal (cebra) de las motos a la ventanilla de delivery
+    for (let k = 0; k < 5; k++) {
+      const zb = M.box(1.9, 0.045, 0.25, 0xffffff, P.lane.x, 0, 0.9 + k * 0.45);
+      zb.castShadow = false;
+      this.world.add(zb);
+    }
+    // lugares de motos y de autos (líneas blancas)
+    for (const z of P.motoZ) {
+      const l = M.box(1.4, 0.04, 0.06, 0xffffff, P.motoX, 0, z - 0.6);
+      l.castShadow = false;
+      this.world.add(l);
+    }
+    for (const x of P.carX) {
+      for (const z of P.carZ) {
+        const l = M.box(3.4, 0.04, 0.08, 0xffffff, x, 0, z - 1.4);
+        l.castShadow = false;
+        this.world.add(l);
+      }
+    }
+    const sg = M.makeSign('PARKING', 3, 0.6, '#2f7dd1');
+    sg.position.set(-19, 2.2, A.z1 - 0.4);
+    this.world.add(sg);
+    for (const x of [-20.4, -17.6]) this.world.add(M.cyl(0.08, 2.2, 0x3a3f47, x, 0, A.z1 - 0.4, 6));
+  }
+
+  /** Auto de un grupo que viene a comer (null si no hay lugar). */
+  private newCar(): ParkedCar | null {
+    const P = B.PARKING;
+    const total = P.carX.length * P.carZ.length;
+    const used = new Set(this.cars.map((c) => c.spot));
+    const free = Array.from({ length: total }, (_, i) => i).filter((i) => !used.has(i));
+    if (!free.length) return null;
+    const spot = free[Math.floor(Math.random() * free.length)];
+    const group = M.makeCar(pick(B.WINDOWS.carColors));
+    const pos = new THREE.Vector3(P.carAisle, 0, P.area.z1 + 2);
+    group.position.copy(pos);
+    this.dyn.add(group);
+    const car: ParkedCar = { group, pos, spot, state: 'arrive', leg: 0, members: [] };
+    this.cars.push(car);
+    return car;
+  }
+  private carSpot(c: ParkedCar) {
+    const P = B.PARKING;
+    const x = P.carX[Math.floor(c.spot / P.carZ.length)];
+    return new THREE.Vector3(x, 0, P.carZ[c.spot % P.carZ.length]);
+  }
+  private updateCars(dt: number) {
+    const P = B.PARKING;
+    for (let i = this.cars.length - 1; i >= 0; i--) {
+      const c = this.cars[i];
+      const spot = this.carSpot(c);
+      const aisle = new THREE.Vector3(P.carAisle, 0, spot.z);
+      let to: THREE.Vector3 | null = null;
+      if (c.state === 'arrive') to = c.leg === 0 ? aisle : spot;
+      else if (c.state === 'leave') to = c.leg === 0 ? aisle : new THREE.Vector3(P.carAisle, 0, P.area.z1 + 3);
+      if (to) {
+        const moving = moveTo(c.pos, to, P.driveSpeed, dt);
+        if (moving) c.group.rotation.y = Math.atan2(to.x - c.pos.x, to.z - c.pos.z);
+        if (!moving) {
+          if (c.leg === 0) c.leg = 1;
+          else if (c.state === 'arrive') {
+            c.state = 'parked';
+            c.leg = 0;
+            c.members.forEach((d, k) => {
+              d.pos.copy(c.pos).add(new THREE.Vector3((spot.x < P.carAisle ? 1 : -1) * 1.2, 0, k * 0.5 - 0.5));
+              d.m.group.visible = true;
+              d.state = 'fromCar';
+            });
+          } else {
+            this.dyn.remove(c.group);
+            this.cars.splice(i, 1);
+            continue;
+          }
+        }
+      }
+      c.group.position.copy(c.pos);
     }
   }
 
@@ -1634,17 +1875,23 @@ export class Game {
   windowHead(w: Win) {
     const v = w.vehicles.find((x) => x.state === 'queue');
     if (!v) return null;
-    return dist2(v.pos, new THREE.Vector3(w.cfg.head[0], 0, w.cfg.head[1])) < 0.2 ? v : null;
+    const at = v.walker ? v.wpos : v.pos;
+    return dist2(at, new THREE.Vector3(w.cfg.head[0], 0, w.cfg.head[1])) < 0.2 ? v : null;
   }
 
   private serveWindow(w: Win, hot: boolean) {
     const v = this.windowHead(w);
     if (!v) return;
-    v.state = 'leave';
     v.bar.visible = v.bubble.visible = false;
-    const box = M.makePizzaBox();
-    box.position.set(0, w.kind === 'drive' ? 1.25 : 1.2, w.kind === 'drive' ? 0 : -0.35);
-    v.group.add(box);
+    if (v.walker) {
+      v.state = 'back';
+      syncStack(v.walker.stack, 1, 'carry');
+    } else {
+      v.state = 'leave';
+      const box = M.makePizzaBox();
+      box.position.set(0, 1.25, 0);
+      v.group.add(box);
+    }
     if (hot) this.stats.tips++;
     this.earn(this.price() * w.cfg.priceMult * (hot ? B.TIP.mult : 1), v.pos, hot);
     this.served(v.patience / w.cfg.patience);
@@ -1654,6 +1901,7 @@ export class Game {
   private makeRiderScooter(color: number) {
     const g = M.makeScooter(color);
     const rider = M.makePerson(color, { hair: 0x222222 });
+    rider.group.name = 'rider';
     M.sitPerson(rider, true);
     rider.group.position.set(-0.05, 0.3, 0);
     rider.group.rotation.y = Math.PI / 2;
@@ -1662,6 +1910,7 @@ export class Game {
     const wrap = new THREE.Group();
     g.rotation.y = -Math.PI / 2;
     wrap.add(g);
+    wrap.userData.color = color;
     return wrap;
   }
 
@@ -1835,8 +2084,13 @@ export class Game {
     for (const seat of this.seats) if (seat.plate) this.dyn.remove(seat.plate);
     this.diners = [];
     this.seats = [];
+    for (const c of this.cars) this.dyn.remove(c.group);
+    this.cars = [];
     for (const w of this.windows) {
-      for (const v of w.vehicles) this.dyn.remove(v.group);
+      for (const v of w.vehicles) {
+        this.dyn.remove(v.group);
+        if (v.walker) this.dyn.remove(v.walker.group);
+      }
       if (w.staff) this.dyn.remove(w.staff.m.group);
     }
     this.windows = [];

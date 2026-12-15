@@ -100,24 +100,25 @@ export const TIP = {
 export const WINDOWS = {
   delivery: {
     /** Lugar adentro donde te parás para atender. */
-    spot: [-9.0, 0.6] as [number, number],
-    /** Dónde frena el primero (afuera) y hacia dónde crece la fila. */
-    head: [-11.3, 0.6] as [number, number],
-    step: [0, 1.4] as [number, number],
-    spawn: [-11.3, 14] as [number, number],
-    leave: [-24, 0.6] as [number, number],
+    spot: [-9.0, 1.6] as [number, number],
+    /** Dónde espera el primer repartidor (a pie, afuera de la ventanilla) y hacia dónde crece la fila. */
+    head: [-10.7, 1.6] as [number, number],
+    step: [0, 0.8] as [number, number],
+    spawn: [-15.6, 17] as [number, number],
+    leave: [-15.6, 17] as [number, number],
     every: 5.5,
-    queueMax: 5,
+    queueMax: 6,
     priceMult: 1.8,
     patience: 35,
     sign: 'DELIVERY',
   },
+  /** Auto-pizza: carril del playón pegado a la pared izquierda. */
   drive: {
-    spot: [9.0, 0.6] as [number, number],
-    head: [12, 0.6] as [number, number],
-    step: [0, 2.6] as [number, number],
-    spawn: [12, 15] as [number, number],
-    leave: [12, -16] as [number, number],
+    spot: [-9.0, -1.6] as [number, number],
+    head: [-12.2, -1.6] as [number, number],
+    step: [0, 2.7] as [number, number],
+    spawn: [-12.2, 18] as [number, number],
+    leave: [-12.2, -16] as [number, number],
     every: 7,
     queueMax: 4,
     priceMult: 2.2,
@@ -199,9 +200,9 @@ export const PADS: PadDef[] = [
   { id: 'deliveryStaff', icon: '🧑‍💼', title: 'DELIVERY STAFF', cost: 1700, at: [-6, -1.4], msg: 'STAFF HIRED!' },
   { id: 'waiter2', icon: '🤵', title: 'WAITER #2', cost: 1900, at: [-8.2, 1.2], msg: 'WAITER HIRED!' },
   { id: 'oven3', icon: '🔥', title: 'OVEN #3', cost: 2000, at: [0, 0], msg: '3rd OVEN!' },
-  { id: 'drive', icon: '🚗', title: 'DRIVE-THRU', cost: 2200, at: [8.4, -1.4], msg: 'DRIVE-THRU OPEN!' },
+  { id: 'drive', icon: '🚗', title: 'DRIVE-THRU', cost: 2200, at: [-8.4, -1.4], msg: 'DRIVE-THRU OPEN!' },
   { id: 'helper3', icon: '👨‍🍳', title: 'COOK #3', cost: 2300, at: [4.5, 1.6], msg: 'COOK HIRED!' },
-  { id: 'driveStaff', icon: '🧑‍💼', title: 'DRIVE STAFF', cost: 2600, at: [6, -1.4], msg: 'STAFF HIRED!' },
+  { id: 'driveStaff', icon: '🧑‍💼', title: 'DRIVE STAFF', cost: 2600, at: [-6, -1.4], msg: 'STAFF HIRED!' },
   { id: 'ovenLv4', icon: '🔥', title: 'OVEN LV4', cost: 2800, at: [-2, -4.7], msg: 'TURBO OVENS!' },
   { id: 'newCity', icon: '✈️', title: 'NEW CITY', cost: 5500, at: [-8.4, 2], msg: '' },
 ];
@@ -261,6 +262,28 @@ export const RECEPTION = {
 
 /** Salones a los costados: canteros bajos que los separan del pasillo del medio. */
 /** Cantero que separa el salón (derecha). Se pasa por adelante (openZ) o por atrás, junto al mostrador. */
+/**
+ * Playón de estacionamiento (a la izquierda del local): carril del auto-pizza,
+ * motos de delivery y autos de los que vienen a comer.
+ */
+export const PARKING = {
+  /** Se habilita con el delivery. */
+  area: { x0: -24, x1: -13.3, z0: -6.5, z1: 14.8 },
+  lane: { x: -12.2, w: 2.2 },
+  motoAisle: -15.6,
+  motoX: -14.3,
+  motoZ: [-4.2, -3.0, -1.8, -0.6, 0.6, 1.8],
+  carAisle: -20,
+  carX: [-17.8, -22.2],
+  carZ: [-4.6, -1.8, 1.0, 3.8, 6.6],
+  /** Punto por donde los de los autos salen a la vereda. */
+  gate: [-13.8, 12.6] as [number, number],
+  /** Chance de que un grupo venga en auto. */
+  carChance: 0.6,
+  driveSpeed: 6,
+};
+/** Empleado de ventanilla: va a buscar las pizzas de a poco (no se queda con una pila). */
+export const WINDOW_STAFF = { carry: 2, speed: 3.2 };
 export const PARTITION = { x: 3.6, z0: 4.8, z1: 8.6, openZ: 9.7 };
 
 /**
