@@ -44,12 +44,26 @@ export const CUSTOMER = {
   speed: 3.4,
   /** Precio base de una pizza. */
   price: 5,
+  /**
+   * Paciencia: segundos que aguanta un cliente con el mostrador VACÍO. Si se acaba, se va enojado y no paga.
+   * No corre hasta la primera compra (primer minuto sin castigo).
+   */
+  patience: 14,
+  /** La barrita de paciencia aparece cuando le queda menos de esta fracción. */
+  patienceShowBelow: 0.75,
 };
 
 export const HELPER = {
-  speed: 3.6,
-  carry: 4,
-  pickInterval: 0.18,
+  speed: 2.7,
+  carry: 3,
+  pickInterval: 0.3,
+};
+
+/** Propina: las pizzas que dejás VOS en el mostrador están calentitas y pagan más. */
+export const TIP = {
+  mult: 2,
+  /** Segundos que se muestra el aviso al contratar el primer chef. */
+  hintSeconds: 7,
 };
 
 export const SCOOTER = {
@@ -109,19 +123,19 @@ export const PADS: PadDef[] = [
   { id: 'oven2', icon: '🔥', title: 'OVEN #2', cost: 10, at: [1.6, -3.2], msg: '2nd OVEN!' },
   { id: 'bag1', icon: '🎒', title: 'BIG BAG', cost: 25, at: [4.4, 0.4], msg: 'CARRY x2!' },
   { id: 'helper1', icon: '👨‍🍳', title: 'CHEF', cost: 45, at: [-4.4, 0.4], msg: 'CHEF HIRED!' },
-  { id: 'pizzeria', icon: '🏠', title: 'PIZZERIA', cost: 200, at: [4.4, 0.4], msg: 'NOW A PIZZERIA!' },
-  { id: 'oven3', icon: '🔥', title: 'OVEN #3', cost: 300, at: [4.6, -3.2], msg: '3rd OVEN!' },
-  { id: 'tables', icon: '🪑', title: 'TABLES', cost: 420, at: [5.2, 5.2], msg: 'PRICES UP!' },
-  { id: 'helper2', icon: '👨‍🍳', title: 'CHEF #2', cost: 550, at: [-7.2, 0.4], msg: 'CHEF HIRED!' },
-  { id: 'fastOvens', icon: '⚡', title: 'FAST OVENS', cost: 800, at: [7.4, 0.4], msg: 'OVENS x2 SPEED!' },
-  { id: 'oven4', icon: '🔥', title: 'OVEN #4', cost: 1000, at: [7.6, -3.2], msg: '4th OVEN!' },
-  { id: 'restaurant', icon: '🏛️', title: 'RESTAURANT', cost: 1600, at: [4.4, 0.4], msg: 'NOW A RESTAURANT!' },
-  { id: 'bag2', icon: '🎒', title: 'HUGE BAG', cost: 1800, at: [-4.4, 0.4], msg: 'CARRY x2!' },
-  { id: 'scooter', icon: '🛵', title: 'DELIVERY', cost: 2300, at: [-5.2, 5.2], msg: 'DELIVERY OPEN!' },
-  { id: 'oven5', icon: '🔥', title: 'OVEN #5', cost: 2800, at: [-4.4, -3.2], msg: '5th OVEN!' },
-  { id: 'helper3', icon: '👨‍🍳', title: 'CHEF #3', cost: 3200, at: [-7.2, 0.4], msg: 'CHEF HIRED!' },
-  { id: 'oven6', icon: '🔥', title: 'OVEN #6', cost: 3800, at: [10.6, -3.2], msg: '6th OVEN!' },
-  { id: 'newCity', icon: '✈️', title: 'NEW CITY', cost: 7000, at: [4.4, 0.4], msg: '' },
+  { id: 'pizzeria', icon: '🏠', title: 'PIZZERIA', cost: 300, at: [4.4, 0.4], msg: 'NOW A PIZZERIA!' },
+  { id: 'oven3', icon: '🔥', title: 'OVEN #3', cost: 450, at: [4.6, -3.2], msg: '3rd OVEN!' },
+  { id: 'tables', icon: '🪑', title: 'TABLES', cost: 650, at: [5.2, 5.2], msg: 'PRICES UP!' },
+  { id: 'helper2', icon: '👨‍🍳', title: 'CHEF #2', cost: 850, at: [-7.2, 0.4], msg: 'CHEF HIRED!' },
+  { id: 'fastOvens', icon: '⚡', title: 'FAST OVENS', cost: 1200, at: [7.4, 0.4], msg: 'OVENS x2 SPEED!' },
+  { id: 'oven4', icon: '🔥', title: 'OVEN #4', cost: 1500, at: [7.6, -3.2], msg: '4th OVEN!' },
+  { id: 'restaurant', icon: '🏛️', title: 'RESTAURANT', cost: 2400, at: [4.4, 0.4], msg: 'NOW A RESTAURANT!' },
+  { id: 'bag2', icon: '🎒', title: 'HUGE BAG', cost: 2700, at: [-4.4, 0.4], msg: 'CARRY x2!' },
+  { id: 'scooter', icon: '🛵', title: 'DELIVERY', cost: 3400, at: [-5.2, 5.2], msg: 'DELIVERY OPEN!' },
+  { id: 'oven5', icon: '🔥', title: 'OVEN #5', cost: 4200, at: [-4.4, -3.2], msg: '5th OVEN!' },
+  { id: 'helper3', icon: '👨‍🍳', title: 'CHEF #3', cost: 4800, at: [-7.2, 0.4], msg: 'CHEF HIRED!' },
+  { id: 'oven6', icon: '🔥', title: 'OVEN #6', cost: 5600, at: [10.6, -3.2], msg: '6th OVEN!' },
+  { id: 'newCity', icon: '✈️', title: 'NEW CITY', cost: 10000, at: [4.4, 0.4], msg: '' },
 ];
 
 /** Hornos: posición (x, z) de cada uno y qué compra lo habilita (el 1 viene de entrada). */

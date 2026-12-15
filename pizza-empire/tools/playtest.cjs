@@ -51,10 +51,11 @@ const lazy = process.env.LAZY === '1';
     }
     g.steer = null;
     g.paused = false;
-    return { buys: g.buyLog, log, city: Save.data.city };
+    return { buys: g.buyLog, log, city: Save.data.city, stats: g.stats, sold: Save.data.sold };
   }, [minutes, lazy]);
   console.log(res.buys.map((b) => `${b.id}@${b.t}s`).join('  '));
   console.log(res.log.join('\n'));
+  console.log(`vendidas ${res.sold}, con propina ${res.stats.tips}, se fueron enojados ${res.stats.angry}`);
   if (shot) { await page.waitForTimeout(800); await page.screenshot({ path: shot }); }
   if (errors.length) console.log('ERRORES:', errors);
   await browser.close();

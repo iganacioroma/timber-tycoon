@@ -33,6 +33,8 @@ interface Customer {
   state: 'queue' | 'leave';
   wait: number;
   lane: number;
+  patience: number;
+  bar: THREE.Group;
 }
 interface Helper {
   m: M.PersonModel;
@@ -71,7 +73,9 @@ export class Game {
 
   player = { m: M.makePerson(0xd9443a, { chef: true, pants: 0x2a2f3a }), pos: new THREE.Vector3(-1.4, 0, -0.6), carry: 0, cd: 0, moving: false };
   ovens: Oven[] = [];
-  counter = { pos: new THREE.Vector3(...[B.COUNTER_AT[0], 0, B.COUNTER_AT[1]]), pile: 0, pileGroup: new THREE.Group() };
+  counter = { pos: new THREE.Vector3(...[B.COUNTER_AT[0], 0, B.COUNTER_AT[1]]), pile: 0, pileGroup: new THREE.Group(), hot: [] as boolean[] };
+  /** Estadísticas para el bot: clientes que se fueron enojados y propinas cobradas. */
+  stats = { angry: 0, tips: 0 };
   customers: Customer[] = [];
   helpers: Helper[] = [];
   scooter: { group: THREE.Group; state: 'wait' | 'out'; t: number; load: number; home: THREE.Vector3 } | null = null;
@@ -82,6 +86,8 @@ export class Game {
   private saveT = 0;
   private arrow = M.makeArrow();
   private stageBuilt = -1;
+  /** Hasta cuándo se muestra el aviso de la propina (al contratar el primer chef). */
+  private tipHintUntil = 0;
   private seated: THREE.Object3D[] = [];
   /** Para el bot de pruebas: segundos de juego en que se hizo cada compra. */
   buyLog: { id: string; t: number }[] = [];
@@ -268,7 +274,7 @@ export class Game {
       const n = Save.data.sold === 0 ? B.CUSTOMER.startQueue : 2;
       for (let i = 0; i < n; i++) this.spawnCustomer(this.queueSpot(0, i), 0);
     }
-    syncStack(this.counter.pileGroup, this.counter.pile, 'counter');
+    this.syncCounter();
     this.counter.pileGroup.position.set(this.counter.pos.x, 1.03, this.counter.pos.z);
 
     this.refreshPads();
@@ -312,7 +318,9 @@ export class Game {
     const pos = (at ?? SPAWN).clone();
     m.group.position.copy(pos);
     this.dyn.add(m.group);
-    this.customers.push({ m, pos, state: 'queue', wait: 0, lane });
+    const bar = M.makePatienceBar();
+    m.group.add(bar);
+    this.customers.push({ m, pos, state: 'queue', wait: 0, lane, patience: B.CUSTOMER.patience, bar });
   }
 
   // ===================================================================
@@ -398,10 +406,9 @@ export class Game {
     // dejar en el mostrador
     if (p.carry > 0 && this.counter.pile < B.COUNTER.pileMax && this.nearCounter(p.pos, B.PLAYER.reach + 0.2)) {
       p.carry--;
-      this.counter.pile++;
+      this.addToCounter(true);
       p.cd = B.PLAYER.dropInterval;
       syncStack(p.m.stack, p.carry, 'carry');
-      syncStack(this.counter.pileGroup, this.counter.pile, 'counter');
       Sound.drop();
     }
   }
@@ -486,10 +493,9 @@ export class Game {
       if (dist2(h.pos, target) < 0.35) {
         if (h.cd <= 0 && h.carry > 0 && this.counter.pile < B.COUNTER.pileMax) {
           h.carry--;
-          this.counter.pile++;
+          this.addToCounter(false);
           h.cd = B.HELPER.pickInterval;
           syncStack(h.m.stack, h.carry, 'carry');
-          syncStack(this.counter.pileGroup, this.counter.pile, 'counter');
         }
         if (h.carry === 0) {
           h.mode = 'get';
@@ -532,13 +538,31 @@ export class Game {
         if (i === 0 && !moving && this.counter.pile > 0) {
           c.wait += dt;
           if (c.wait >= B.CUSTOMER.serveTime) {
-            this.counter.pile--;
-            syncStack(this.counter.pileGroup, this.counter.pile, 'counter');
+            const hot = this.takeFromCounter(1) > 0;
             c.state = 'leave';
+            c.bar.visible = false;
             syncStack(c.m.stack, 1, 'carry');
-            this.earn(this.price(), c.pos);
+            if (hot) this.stats.tips++;
+            this.earn(this.price() * (hot ? B.TIP.mult : 1), c.pos, hot);
             Save.data.sold++;
+            return;
           }
+        }
+        // paciencia: baja mientras el mostrador está vacío
+        if (Save.data.bought.length > 0 && this.counter.pile === 0) c.patience -= dt;
+        const frac = c.patience / B.CUSTOMER.patience;
+        c.bar.visible = frac < B.CUSTOMER.patienceShowBelow;
+        if (c.bar.visible) {
+          M.setPatience(c.bar, frac);
+          c.bar.quaternion.copy(this.camera.quaternion).premultiply(c.m.group.quaternion.clone().invert());
+        }
+        if (c.patience <= 0) {
+          c.state = 'leave';
+          c.bar.visible = false;
+          this.stats.angry++;
+          Sound.angry();
+          const sp = this.toScreen(c.pos.clone().add(new THREE.Vector3(0, 2.2, 0)));
+          this.hud.float('😡', sp.x, sp.y, 'angry');
         }
       }),
     );
@@ -565,8 +589,7 @@ export class Game {
       s.t += dt;
       if (s.t > 1 && this.counter.pile > 0) {
         s.load = Math.min(B.SCOOTER.carry, this.counter.pile);
-        this.counter.pile -= s.load;
-        syncStack(this.counter.pileGroup, this.counter.pile, 'counter');
+        this.takeFromCounter(s.load);
         s.state = 'out';
         s.t = 0;
         Sound.scooter();
@@ -586,11 +609,33 @@ export class Game {
     }
   }
 
-  private earn(amount: number, at: THREE.Vector3) {
+  private earn(amount: number, at: THREE.Vector3, tip = false) {
+    amount = Math.round(amount);
     Save.data.money += amount;
-    Sound.coin();
+    if (tip) Sound.tip();
+    else Sound.coin();
     const sp = this.toScreen(at.clone().add(new THREE.Vector3(0, 2, 0)));
-    this.hud.float(`+$${fmt(amount)}`, sp.x, sp.y);
+    this.hud.float(tip ? `+$${fmt(amount)} TIP!` : `+$${fmt(amount)}`, sp.x, sp.y, tip ? 'tip' : '');
+  }
+
+  /** Saca n cajas de arriba del mostrador. Devuelve cuántas eran calentitas (de propina). */
+  private takeFromCounter(n: number) {
+    let hot = 0;
+    for (let i = 0; i < n && this.counter.pile > 0; i++) {
+      this.counter.pile--;
+      if (this.counter.hot.pop()) hot++;
+    }
+    this.syncCounter();
+    return hot;
+  }
+  private addToCounter(hot: boolean) {
+    this.counter.pile++;
+    this.counter.hot.push(hot);
+    this.syncCounter();
+  }
+  private syncCounter() {
+    syncStack(this.counter.pileGroup, this.counter.pile, 'counter');
+    this.counter.pileGroup.children.forEach((b, i) => M.setBoxHot(b, !!this.counter.hot[i]));
   }
 
   private updatePads(dt: number) {
@@ -635,6 +680,7 @@ export class Game {
       return;
     }
     Save.data.bought.push(def.id);
+    if (def.id === 'helper1') this.tipHintUntil = this.time + B.TIP.hintSeconds;
     // si aparece un horno donde estás parado, quedás adelante (al lado de su pila), no atrás
     if (B.OVEN_SLOTS.some((o) => o.pad === def.id)) this.player.pos.set(def.at[0], 0, def.at[1] + 1.9);
     Sound.buy();
@@ -649,6 +695,7 @@ export class Game {
     Save.data.money = 0;
     this.padPaid = {};
     this.counter.pile = 0;
+    this.counter.hot = [];
     this.player.carry = 0;
     syncStack(this.player.m.stack, 0, 'carry');
     this.player.pos.set(-1.4, 0, -0.6);
@@ -671,6 +718,7 @@ export class Game {
     Save.reset();
     this.padPaid = {};
     this.counter.pile = 0;
+    this.counter.hot = [];
     this.player.carry = 0;
     syncStack(this.player.m.stack, 0, 'carry');
     this.player.pos.set(-1.4, 0, -0.6);
@@ -707,6 +755,7 @@ export class Game {
       target = new THREE.Vector3(firstPad.def.at[0], 0, firstPad.def.at[1]);
     }
     // no mostrar la flecha si ya estás ahí
+    if (this.time < this.tipHintUntil) text = '🔥 Pizzas YOU serve pay x2 TIPS!';
     if (target && dist2(p.pos, target) < 1.2) target = null;
     this.arrow.visible = !!target;
     if (target) {

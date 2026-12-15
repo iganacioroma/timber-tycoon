@@ -91,6 +91,9 @@ html, body {
   background: rgba(255, 255, 255, 0.75); transform: translate(-50%, -50%);
 }
 
+.float.tip { color: #fff; font-size: 24px; text-shadow: 0 2px 0 #b35c00, 0 0 8px #ffb703; }
+.float.angry { font-size: 34px; }
+
 @keyframes bob { 0%, 100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, -5px); } }
 @keyframes pop { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes bump { 50% { transform: scale(1.12); } }

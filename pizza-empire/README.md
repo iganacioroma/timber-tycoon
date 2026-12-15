@@ -12,5 +12,5 @@ primera compra en segundos, todo en inglés, pensado para celular parado.
 - Probar con bot: `npx vite preview pizza-empire --port 4180` y `npm run playtest:pizza -- 14` (minutos de juego).
 - En GitHub Pages se publica en `/timber-tycoon/pizza/` al subir a `main`.
 
-Bot (v0.1, 15/12/2026): 1ra compra a los 2 s, pizzería 1:04, restaurante 4:54, nueva ciudad 9:19.
+Bot (v0.2, 15/12/2026): con propina x2 y clientes que se van. Jugando activo: restaurante 4:36, nueva ciudad 9:07. Sin cargar vos (LAZY=1): restaurante 11:16 (el jugador importa).
 Una persona real tarda más o menos 1,5 veces lo que tarda el bot.

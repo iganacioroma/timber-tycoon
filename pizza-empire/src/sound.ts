@@ -74,6 +74,14 @@ class SoundImpl {
   fanfare() {
     [523, 659, 784, 1047, 784, 1047].forEach((f, i) => this.tone(f, 0.22, 'square', 0.15, undefined, i * 0.12));
   }
+  angry() {
+    if (this.throttle('angry', 200)) return;
+    this.tone(220, 0.25, 'sawtooth', 0.12, 110);
+  }
+  tip() {
+    if (this.throttle('tip', 90)) return;
+    [1319, 1568, 2093].forEach((f, i) => this.tone(f, 0.09, 'triangle', 0.16, undefined, i * 0.05));
+  }
   scooter() {
     this.tone(160, 0.5, 'sawtooth', 0.08, 260);
   }

@@ -94,6 +94,32 @@ export function makePizzaBox() {
   g.add(box(0.26, 0.012, 0.26, C.red, 0, 0.13, 0));
   return g;
 }
+/** Marca una caja como "calentita" (la dejaste vos: paga propina). */
+export function setBoxHot(b: THREE.Object3D, hot: boolean) {
+  const lid = b.children[1] as THREE.Mesh;
+  lid.material = mat(hot ? 0xffb703 : C.red);
+  lid.scale.set(hot ? 0.5 : 0.26, 0.012, hot ? 0.5 : 0.26);
+}
+
+/** Barrita de paciencia arriba de la cabeza (se orienta hacia la cámara). */
+export function makePatienceBar() {
+  const g = new THREE.Group();
+  const bg = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.16), new THREE.MeshBasicMaterial({ color: 0x222222 }));
+  const fill = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.1), new THREE.MeshBasicMaterial({ color: 0x5be35b }));
+  fill.position.z = 0.01;
+  fill.name = 'fill';
+  g.add(bg, fill);
+  g.position.y = 2.15;
+  g.visible = false;
+  return g;
+}
+export function setPatience(bar: THREE.Group, frac: number) {
+  const fill = bar.getObjectByName('fill') as THREE.Mesh;
+  const f = Math.max(0.001, frac);
+  fill.scale.x = f;
+  fill.position.x = -0.42 * (1 - f);
+  (fill.material as THREE.MeshBasicMaterial).color.setHex(f > 0.5 ? 0x5be35b : f > 0.25 ? 0xffc93c : 0xff4a3a);
+}
 export const PIZZA_BOX_H = 0.14;
 
 // ---------- Personas ----------
