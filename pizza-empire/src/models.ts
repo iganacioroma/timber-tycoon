@@ -405,3 +405,26 @@ export function sitPerson(p: PersonModel, seated: boolean) {
   p.legL.position.y = p.legR.position.y = seated ? 0.35 : 0.21;
   p.body.position.y = seated ? 0.05 : 0;
 }
+
+/** Alfombra donde se dejan las pizzas (detrás del mostrador). */
+export function makeDropZone(w: number, d: number) {
+  const cv = document.createElement('canvas');
+  cv.width = 256;
+  cv.height = Math.round((256 * d) / w);
+  const c = cv.getContext('2d')!;
+  c.fillStyle = 'rgba(255,183,3,0.55)';
+  c.fillRect(0, 0, cv.width, cv.height);
+  c.strokeStyle = '#fff';
+  c.lineWidth = 8;
+  c.setLineDash([18, 10]);
+  c.strokeRect(6, 6, cv.width - 12, cv.height - 12);
+  c.font = `${Math.round(cv.height * 0.55)}px sans-serif`;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText('🍕⬇', cv.width / 2, cv.height / 2 + 4);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+  m.rotation.x = -Math.PI / 2;
+  return m;
+}

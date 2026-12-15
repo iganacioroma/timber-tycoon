@@ -24,6 +24,8 @@ export const OVEN = {
 
 export const COUNTER = {
   pileMax: 24,
+  /** Alfombra detrás del mostrador: SÓLO parado ahí dejás las pizzas (así podés pasar de largo con la pila). */
+  dropZone: { w: 3.0, d: 1.3 },
 };
 
 export const CUSTOMER = {
@@ -175,7 +177,7 @@ export const DINING = {
   patience: 30,
   eatTime: 4,
   /** Distancia para entregarle la pizza. */
-  reach: 1.4,
+  reach: 2.0,
   /** Segundos del aviso al abrir el salón. */
   hintSeconds: 7,
 };

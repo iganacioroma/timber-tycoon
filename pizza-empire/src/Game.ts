@@ -248,6 +248,10 @@ export class Game {
       this.world.add(t);
     }
 
+    // alfombra de entrega detrás del mostrador
+    const zone = M.makeDropZone(B.COUNTER.dropZone.w, B.COUNTER.dropZone.d);
+    zone.position.set(this.counter.pos.x, 0.03, this.counter.pos.z - 0.5 - B.COUNTER.dropZone.d / 2);
+    this.world.add(zone);
     // mostrador
     const counter = M.makeCounter(3.2);
     counter.position.copy(this.counter.pos);
@@ -299,6 +303,11 @@ export class Game {
     // moto de delivery
     if (Save.has('scooter') && !this.scooter) {
       const g = M.makeScooter();
+      const rider = M.makePerson(0xff6b00, { hair: 0xd9443a });
+      M.sitPerson(rider, true);
+      rider.group.position.set(-0.05, 0.3, 0);
+      rider.group.rotation.y = Math.PI / 2;
+      g.add(rider.group);
       const home = new THREE.Vector3(-10.4, 0, 3.2);
       g.position.copy(home);
       this.dyn.add(g);
@@ -466,12 +475,11 @@ export class Game {
     }
   }
 
-  /** ¿Está cerca del lado de la cocina del mostrador? */
-  private nearCounter(pos: THREE.Vector3, r: number) {
+  /** ¿Está parado en la alfombra de entrega (detrás del mostrador)? */
+  private nearCounter(pos: THREE.Vector3, _r?: number) {
     const c = this.counter.pos;
-    const dx = Math.max(0, Math.abs(pos.x - c.x) - 1.6);
-    const dz = Math.max(0, Math.abs(pos.z - c.z) - 0.5);
-    return Math.hypot(dx, dz) < r && pos.z < c.z;
+    const z = B.COUNTER.dropZone;
+    return Math.abs(pos.x - c.x) < z.w / 2 && pos.z < c.z - 0.45 && pos.z > c.z - 0.5 - z.d;
   }
 
   /** Empuja fuera de hornos/mostrador/mesas y dentro de los bordes. */
