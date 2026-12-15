@@ -72,6 +72,8 @@ export const CUSTOMER = {
    * No corre hasta la primera compra (primer minuto sin castigo).
    */
   patience: 14,
+  /** Paciencia esperando la pizza después de pagar. */
+  pickupPatience: 24,
   /** La barrita de paciencia aparece cuando le queda menos de esta fracción. */
   patienceShowBelow: 0.75,
 };
@@ -156,7 +158,7 @@ export const FIRST_MINUTE = {
 };
 
 export type PadId =
-  | 'ovenLv2' | 'bag1' | 'helper1' | 'pizzeria' | 'oven2' | 'cashier' | 'dining' | 'helper2' | 'waiter1' | 'reception'
+  | 'ovenLv2' | 'bag1' | 'helper1' | 'pizzeria' | 'oven2' | 'cashier' | 'runner' | 'cashier2' | 'dining' | 'helper2' | 'waiter1' | 'reception'
   | 'fastPrep' | 'ovenLv3' | 'restaurant' | 'hall' | 'bag2' | 'delivery' | 'deliveryStaff' | 'waiter2' | 'oven3'
   | 'drive' | 'helper3' | 'driveStaff' | 'ovenLv4' | 'newCity';
 
@@ -180,20 +182,22 @@ export const PADS: PadDef[] = [
   { id: 'bag1', icon: '🎒', title: 'BIG BAG', cost: 25, at: [5.2, 1], msg: 'CARRY x2!' },
   { id: 'helper1', icon: '👨‍🍳', title: 'COOK', cost: 45, at: [-5.2, 1], msg: 'COOK HIRED!' },
   { id: 'pizzeria', icon: '🏠', title: 'BIG PIZZERIA', cost: 250, at: [5.2, 1], msg: 'NOW A PIZZERIA!' },
-  { id: 'oven2', icon: '🔥', title: 'OVEN #2', cost: 300, at: [0, 0], msg: '2nd OVEN!' },
-  { id: 'cashier', icon: '🧑‍💼', title: 'COUNTER STAFF', cost: 400, at: [-4.5, 1.6], msg: 'STAFF HIRED!' },
+  { id: 'cashier', icon: '💵', title: 'CASHIER', cost: 300, at: [-5.6, 1.0], msg: 'CASHIER HIRED!' },
+  { id: 'oven2', icon: '🔥', title: 'OVEN #2', cost: 400, at: [0, 0], msg: '2nd OVEN!' },
+  { id: 'runner', icon: '🏃', title: 'RUNNER', cost: 450, at: [-8.2, 1.2], msg: 'RUNNER HIRED!' },
   { id: 'dining', icon: '🪑', title: 'DINING ROOM', cost: 500, at: [6.5, 6.5], msg: 'DINING ROOM OPEN!' },
   { id: 'helper2', icon: '👨‍🍳', title: 'COOK #2', cost: 600, at: [4.5, 1.6], msg: 'COOK HIRED!' },
   { id: 'waiter1', icon: '🤵', title: 'WAITER', cost: 700, at: [8.4, 2], msg: 'WAITER HIRED!' },
   { id: 'reception', icon: '💁', title: 'RECEPTION', cost: 800, at: [-4.2, 8.2], msg: 'RECEPTION OPEN!' },
   { id: 'fastPrep', icon: '⚡', title: 'FAST PREP', cost: 900, at: [-8.4, 2], msg: 'PREP x2 SPEED!' },
   { id: 'ovenLv3', icon: '🔥', title: 'OVEN LV3', cost: 1000, at: [-2, -4.7], msg: 'FASTER OVENS!' },
+  { id: 'cashier2', icon: '💵', title: 'CASHIER #2', cost: 1100, at: [-5.6, 1.0], msg: '2nd REGISTER OPEN!' },
   { id: 'restaurant', icon: '🏛️', title: 'RESTAURANT', cost: 1300, at: [-8.4, 2], msg: 'NOW A RESTAURANT!' },
   { id: 'hall', icon: '🪑', title: 'BIG HALL', cost: 1500, at: [-6.5, 6.5], msg: 'BIG HALL OPEN!' },
   { id: 'bag2', icon: '🎒', title: 'HUGE BAG', cost: 1700, at: [8.4, 2], msg: 'CARRY x2!' },
   { id: 'delivery', icon: '🛵', title: 'DELIVERY', cost: 1000, at: [-8.4, -1.4], msg: 'DELIVERY WINDOW OPEN!' },
   { id: 'deliveryStaff', icon: '🧑‍💼', title: 'DELIVERY STAFF', cost: 1700, at: [-6, -1.4], msg: 'STAFF HIRED!' },
-  { id: 'waiter2', icon: '🤵', title: 'WAITER #2', cost: 1900, at: [-4.5, 1.6], msg: 'WAITER HIRED!' },
+  { id: 'waiter2', icon: '🤵', title: 'WAITER #2', cost: 1900, at: [-8.2, 1.2], msg: 'WAITER HIRED!' },
   { id: 'oven3', icon: '🔥', title: 'OVEN #3', cost: 2000, at: [0, 0], msg: '3rd OVEN!' },
   { id: 'drive', icon: '🚗', title: 'DRIVE-THRU', cost: 2200, at: [8.4, -1.4], msg: 'DRIVE-THRU OPEN!' },
   { id: 'helper3', icon: '👨‍🍳', title: 'COOK #3', cost: 2300, at: [4.5, 1.6], msg: 'COOK HIRED!' },
@@ -255,6 +259,41 @@ export const RECEPTION = {
 
 /** Salones a los costados: canteros bajos que los separan del pasillo del medio. */
 export const PARTITION = { x: 3.6, z0: 6.6 };
+
+/**
+ * Mostrador grande (desde la pizzería): una "caja" cerrada de la que sólo sale el jugador
+ * (por la puertita). A la izquierda las cajas registradoras, a la derecha donde se retira.
+ */
+export const BIG_COUNTER = {
+  /** Centro del lugar de retiro (las pizzas se dejan ahí). */
+  pickupX: 1.6,
+  /** El mostrador de las cajas va de regFrom hasta el de retiro. */
+  regFrom: -6.6,
+  /** Puertita del jugador (x desde, x hasta). */
+  gate: [3.2, 4.4] as [number, number],
+};
+export const REGISTERS = {
+  /** x de cada caja; la 1 la atendés vos hasta tener cajera. */
+  xs: [-1.6, -3.6],
+  pads: ['cashier', 'cashier2'] as PadId[],
+  /** Dónde se para el cliente (adelante) y el que cobra (atrás). */
+  frontZ: 3.95,
+  staffZ: 2.15,
+  /** Segundos para cobrar: vos sos rápido, la cajera un poco menos. */
+  playerPay: 0.4,
+  staffPay: 0.9,
+  playerReach: 1.0,
+};
+/** Fila en zigzag con cintas (adelante a la izquierda). */
+export const SNAKE = {
+  x0: -2.2,
+  z0: 5.2,
+  perRow: 7,
+  gap: 0.95,
+  rowGap: 1.2,
+  /** Filas según la etapa (pizzería, restaurante). */
+  rows: [0, 2, 4],
+};
 
 /** Empleado de mostrador: lleva pizzas de la mesada al mostrador. */
 export const CASHIER = {

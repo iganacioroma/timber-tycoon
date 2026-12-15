@@ -49,12 +49,22 @@ const lazy = process.env.LAZY === '1';
         const freeOv = g.ovens.filter((o) => o.baking.length < g.ovenSpec.slots).sort((a, b) => a.baking.length - b.baking.length)[0];
         const prep = g.preps[0];
         const atPrep = prep && Math.hypot(p.pos.x - prep.front.x, p.pos.z - prep.front.z) < 1.2;
-        if (p.raw > 0 && freeOv && !(atPrep && p.carry + p.raw < cap && g.freeOvenSlots() > 0)) target = { x: freeOv.pilePos.x, z: freeOv.pilePos.z + 0.7 };
+        const r0 = g.regs[0];
+        const charge = r0 && !r0.staff && r0.cust && Math.hypot(r0.cust.pos.x - r0.x, r0.cust.pos.z - 3.95) < 0.6;
+        if (charge && p.raw === 0) target = { x: r0.x, z: 2.15 };
+        else if (p.raw > 0 && freeOv && !(atPrep && p.carry + p.raw < cap && g.freeOvenSlots() > 0)) target = { x: freeOv.pilePos.x, z: freeOv.pilePos.z + 0.7 };
         else if (p.raw > 0 && atPrep && p.carry + p.raw < cap && g.freeOvenSlots() > 0) target = { x: prep.front.x, z: prep.front.z };
         else if (p.carry < cap && src && src.pile > 0 && !(p.carry > 0 && g.counter.pile === 0 && src.pile < 2)) target = src;
         else if (p.carry > 0) target = serve();
         else if (prep && g.freeOvenSlots() > 0) target = { x: prep.front.x, z: prep.front.z };
         else target = src || { x: 0, z: 0 };
+      }
+      // mostrador cerrado: salir/entrar por la puertita
+      if (g.bigShop && (p.pos.z < 3) !== (target.z < 3)) {
+        const gx = 3.8;
+        const inSide = p.pos.z < 3;
+        const near = { x: gx, z: inSide ? 2.0 : 4.0 }, far = { x: gx, z: inSide ? 4.0 : 2.0 };
+        target = Math.abs(p.pos.x - gx) < 0.35 ? far : near;
       }
       // con cocina aparte: pasar por la puerta de la cocina
       if (g.bigShop) {

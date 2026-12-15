@@ -531,3 +531,28 @@ export function setProgress(bar: THREE.Group, frac: number) {
   fill.position.x = -0.42 * (1 - f);
   (fill.material as THREE.MeshBasicMaterial).color.setHex(0x5be35b);
 }
+
+/** Caja registradora (va arriba del mostrador). */
+export function makeRegister() {
+  const g = new THREE.Group();
+  g.add(box(0.55, 0.28, 0.45, C.dark, 0, 0, 0));
+  const scr = box(0.42, 0.26, 0.05, 0x5be35b, 0, 0.32, -0.12);
+  scr.rotation.x = -0.35;
+  g.add(scr);
+  shadowAll(g);
+  return g;
+}
+/** Cinta de fila: postes cada ~1.6 con una cinta roja entre (x0→x1 a la altura z). */
+export function makeBelt(x0: number, x1: number, z: number) {
+  const g = new THREE.Group();
+  const len = Math.abs(x1 - x0);
+  const n = Math.max(1, Math.round(len / 1.6));
+  for (let i = 0; i <= n; i++) {
+    const x = x0 + ((x1 - x0) * i) / n;
+    g.add(cyl(0.18, 0.05, 0x3a3f47, x, 0, z, 10));
+    g.add(cyl(0.05, 0.9, 0xc9ced6, x, 0, z, 8));
+  }
+  g.add(box(len, 0.1, 0.04, 0xd9443a, (x0 + x1) / 2, 0.78, z));
+  shadowAll(g);
+  return g;
+}
