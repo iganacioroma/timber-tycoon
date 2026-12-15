@@ -161,7 +161,7 @@ export const FIRST_MINUTE = {
 export type PadId =
   | 'ovenLv2' | 'bag1' | 'helper1' | 'pizzeria' | 'oven2' | 'cashier' | 'runner' | 'cashier2' | 'dining' | 'helper2' | 'waiter1' | 'reception'
   | 'fastPrep' | 'ovenLv3' | 'orderHall' | 'restaurant' | 'hall' | 'bag2' | 'delivery' | 'deliveryStaff' | 'waiter2' | 'oven3'
-  | 'drive' | 'helper3' | 'driveStaff' | 'ovenLv4' | 'newCity';
+  | 'drive' | 'helper3' | 'driveStaff' | 'ovenLv4' | 'newCity' | 'machine' | 'conveyor' | 'machine2';
 
 export interface PadDef {
   id: PadId;
@@ -194,21 +194,17 @@ export const PADS: PadDef[] = [
   { id: 'helper2', icon: '👨‍🍳', title: 'COOK #2', cost: 600, at: [2, -4.7], msg: 'COOK HIRED!', needs: 'pizzeria' },
   { id: 'waiter1', icon: '🤵', title: 'WAITER', cost: 700, at: [6.5, 1.0], msg: 'WAITER HIRED!', needs: 'dining' },
   { id: 'reception', icon: '💁', title: 'RECEPTION', cost: 800, at: [7.0, 9.3], msg: 'RECEPTION OPEN!', needs: 'dining' },
-  { id: 'fastPrep', icon: '⚡', title: 'FAST PREP', cost: 900, at: [-8.4, -7.0], msg: 'PREP x2 SPEED!', needs: 'pizzeria' },
-  { id: 'ovenLv3', icon: '🔥', title: 'OVEN LV3', cost: 1000, at: [-2, -4.7], msg: 'FASTER OVENS!', needs: 'pizzeria' },
   { id: 'orderHall', icon: '🧺', title: 'BUY LEFT LOT', cost: 1050, at: [-2.2, 0.0], msg: 'BIG ORDER HALL!', needs: 'pizzeria', lot: 'the LAUNDRY next door' },
   { id: 'cashier2', icon: '💵', title: 'CASHIER #2', cost: 1100, at: [-5.6, 1.0], msg: '2nd REGISTER OPEN!', needs: 'orderHall' },
   { id: 'restaurant', icon: '🏛️', title: 'RESTAURANT', cost: 1300, at: [-8.4, 1.2], msg: 'NOW A RESTAURANT!', needs: 'orderHall' },
   { id: 'hall', icon: '👨‍👩‍👧', title: 'FAMILY TABLES', cost: 1500, at: [7.0, 6.65], msg: 'FAMILIES WELCOME!', needs: 'dining' },
   { id: 'delivery', icon: '🛵', title: 'BUY PARKING LOT', cost: 1600, at: [-8.4, -1.4], msg: 'DELIVERY OPEN!', needs: 'orderHall', lot: 'the EMPTY LOT on the corner' },
-  { id: 'bag2', icon: '🎒', title: 'HUGE BAG', cost: 1700, at: [6.5, 1.0], msg: 'CARRY x2!', needs: 'dining' },
   { id: 'deliveryStaff', icon: '🧑‍💼', title: 'DELIVERY STAFF', cost: 1800, at: [-6, -1.4], msg: 'STAFF HIRED!', needs: 'delivery' },
   { id: 'waiter2', icon: '🤵', title: 'WAITER #2', cost: 1900, at: [8.6, -1.0], msg: 'WAITER HIRED!', needs: 'dining' },
   { id: 'oven3', icon: '🔥', title: 'OVEN #3', cost: 2000, at: [0, 0], msg: '3rd OVEN!', needs: 'pizzeria' },
   { id: 'drive', icon: '🚗', title: 'DRIVE-THRU', cost: 2200, at: [-8.4, -1.4], msg: 'DRIVE-THRU OPEN!', needs: 'delivery' },
   { id: 'helper3', icon: '👨‍🍳', title: 'COOK #3', cost: 2300, at: [2, -4.7], msg: 'COOK HIRED!', needs: 'pizzeria' },
   { id: 'driveStaff', icon: '🧑‍💼', title: 'DRIVE STAFF', cost: 2600, at: [-6, -1.4], msg: 'STAFF HIRED!', needs: 'drive' },
-  { id: 'ovenLv4', icon: '🔥', title: 'OVEN LV4', cost: 2800, at: [-2, -4.7], msg: 'TURBO OVENS!', needs: 'pizzeria' },
   { id: 'newCity', icon: '✈️', title: 'NEW CITY', cost: 5500, at: [-8.4, 1.2], msg: '' },
 ];
 
@@ -298,6 +294,24 @@ export const LOTS = {
   left: { pad: 'orderHall' as PadId, x0: -10, x1: -3.6, z0: -3, z1: 10.5, name: 'LAUNDRY', color: 0x8ecae6 },
   right: { pad: 'dining' as PadId, x0: 3.6, x1: 10, z0: -3, z1: 10.5, name: 'SHOES', color: 0xf4a3b5 },
 };
+/**
+ * Mercado de mejoras (botón 🛒, se abre con la cocina de atrás). Se compran con plata, no pisando cuadros.
+ * El orden es el de la lista.
+ */
+export const MARKET: { id: PadId; icon: string; title: string; desc: string; cost: number; needs?: PadId }[] = [
+  { id: 'machine', icon: '🤖', title: 'PREP MACHINE', desc: 'Puts raw pizzas in the ovens by itself', cost: 650, needs: 'pizzeria' },
+  { id: 'conveyor', icon: '➰', title: 'CONVEYOR BELT', desc: 'Carries pizzas from the ovens to the window', cost: 850, needs: 'pizzeria' },
+  { id: 'fastPrep', icon: '⚡', title: 'FAST PREP', desc: 'You and the cooks prep 2x faster', cost: 900, needs: 'pizzeria' },
+  { id: 'ovenLv3', icon: '🔥', title: 'OVEN LV3', desc: 'Ovens bake faster and hold more', cost: 1000, needs: 'pizzeria' },
+  { id: 'machine2', icon: '🤖', title: 'MACHINE LV2', desc: 'Prep machine works 2x faster', cost: 1600, needs: 'machine' },
+  { id: 'bag2', icon: '🎒', title: 'HUGE BAG', desc: 'Carry 2x more', cost: 1700, needs: 'dining' },
+  { id: 'ovenLv4', icon: '🔥', title: 'OVEN LV4', desc: 'Turbo ovens', cost: 2800, needs: 'ovenLv3' },
+];
+/** Máquina de preparar: una pizza cruda al horno cada tantos segundos (por horno). */
+export const MACHINE = { every: 2.6, lv2Mult: 0.5 };
+/** Cinta aérea: lleva una pizza de cada horno a la ventana cada tantos segundos. */
+export const CONVEYOR = { every: 0.7, travel: 1.6 };
+export const CONVEYOR_Y = 2.3;
 export const PARTITION = { x: 3.6, z0: 4.8, z1: 8.6, openZ: 9.7 };
 
 /**

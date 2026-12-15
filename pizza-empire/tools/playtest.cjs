@@ -27,6 +27,7 @@ if (process.env.NOTABLES) console.log('sin servir mesas');
       // modal de ciudad nueva: apretar el botón
       const okBtn = document.querySelector('.panel.show .ok');
       if (okBtn) okBtn.click();
+      for (const m of g.marketItems()) if (!Save.has(m.id) && Save.data.money >= g.cost(m)) { g.buyMarket(m.id); break; }
       const p = g.player;
       let target = null;
       for (const pad of g.pads.values()) {

@@ -25,6 +25,9 @@ interface Oven {
   pilePos: THREE.Vector3;
   pile: number;
   pileGroup: THREE.Group;
+  /** Timers de la máquina de preparar y de la cinta. */
+  machT: number;
+  beltT: number;
   /** Pizzas crudas adentro: segundos horneados de cada una. */
   baking: number[];
   bar: THREE.Group;
@@ -220,6 +223,7 @@ export class Game {
     this.dyn.add(this.arrow);
 
     this.hud = new HUD({ onReset: () => this.resetAll(), onPause: (p) => (this.paused = p) });
+    this.hud.onShopOpen = () => this.openMarket();
     this.joy = new Joystick(container, () => {}, () => Sound.unlock());
     window.addEventListener('keydown', (e) => {
       this.keys.add(e.key.toLowerCase());
@@ -265,7 +269,7 @@ export class Game {
     const st = B.STAGES[this.stage];
     return Math.round(B.CUSTOMER.price * st.priceMult * B.cityIncomeMult(Save.data.city));
   }
-  cost(def: B.PadDef) {
+  cost(def: { cost: number }) {
     return Math.round(def.cost * B.cityCostMult(Save.data.city));
   }
   /** Nivel de los hornos (1 a 4): más nivel = hornea más rápido y entran más pizzas. */
@@ -376,10 +380,27 @@ export class Game {
       rawGroup.position.set(0, 1.55, 0);
       g.add(rawGroup);
       const old = oldBaking[this.ovens.length] ?? [];
-      this.ovens.push({ group: g, fire: g.getObjectByName('fire') as THREE.Mesh, pos: g.position.clone(), pilePos, pile: oldPiles[this.ovens.length] ?? startPile, pileGroup, baking: old, bar, rawGroup });
+      this.ovens.push({ group: g, fire: g.getObjectByName('fire') as THREE.Mesh, pos: g.position.clone(), pilePos, pile: oldPiles[this.ovens.length] ?? startPile, pileGroup, baking: old, bar, rawGroup, machT: 0, beltT: 0 });
       this.obstacles.push({ x0: at[0] - 0.85, x1: at[0] + 0.85, z0: at[1] - 0.75, z1: at[1] + 0.75 });
     });
     for (const o of this.ovens) syncStack(o.pileGroup, o.pile, 'column');
+    // máquinas de preparar (al costado de cada horno) y cinta aérea a la ventana
+    if (Save.has('machine')) {
+      for (const o of this.ovens) {
+        const mc = M.makePrepMachine();
+        mc.position.set(o.pos.x + 1.25, 0, o.pos.z);
+        this.world.add(mc);
+        this.obstacles.push({ x0: o.pos.x + 0.85, x1: o.pos.x + 1.65, z0: o.pos.z - 0.4, z1: o.pos.z + 0.4 });
+      }
+    }
+    if (Save.has('conveyor') && this.bigShop) {
+      const y = B.CONVEYOR_Y;
+      const rz = this.ovens[0].pos.z + 0.3;
+      const xs = this.ovens.map((o) => o.pos.x);
+      this.world.add(M.makeRail(Math.min(...xs, 0), rz, Math.max(...xs, 0), rz, y));
+      this.world.add(M.makeRail(this.pass.pos.x, rz, this.pass.pos.x, this.pass.pos.z - 0.3, y));
+      for (const x of [Math.min(...xs), Math.max(...xs)]) this.world.add(M.cyl(0.07, y, 0x3a3f47, x, 0, rz, 6));
+    }
     // mesadas de preparación
     this.preps = [];
     for (const at of this.bigShop ? B.PREP_TABLES.kitchen : B.PREP_TABLES.mini) {
@@ -772,6 +793,7 @@ export class Game {
     Save.data.playTime += dt;
     this.updatePlayer(dt);
     this.updateOvens(dt);
+    this.updateBelt(dt);
     for (const h of this.helpers) this.updateHelper(h, dt);
     this.updateCustomers(dt);
     for (const w of this.windows) this.updateWindow(w, dt);
@@ -785,6 +807,7 @@ export class Game {
     this.updateTVs();
     this.updateHost(dt);
     this.hud.setMoney(Save.data.money);
+    this.refreshShop();
     this.saveT += dt;
     if (this.saveT > B.SAVE_EVERY) {
       this.saveT = 0;
@@ -954,6 +977,24 @@ export class Game {
         o.pile++;
         syncStack(o.pileGroup, o.pile, 'column');
       }
+      // máquina: mete crudas sola
+      if (Save.has('machine') && o.baking.length < sp.slots) {
+        o.machT += dt;
+        if (o.machT >= B.MACHINE.every * (Save.has('machine2') ? B.MACHINE.lv2Mult : 1)) {
+          o.machT = 0;
+          o.baking.push(0);
+        }
+      }
+      // cinta: se lleva las listas a la ventana
+      if (Save.has('conveyor') && this.bigShop && o.pile > 0 && this.pass.pile + this.beltItems.length < B.LAYOUT.pass.max) {
+        o.beltT += dt;
+        if (o.beltT >= B.CONVEYOR.every) {
+          o.beltT = 0;
+          o.pile--;
+          syncStack(o.pileGroup, o.pile, 'column');
+          this.sendOnBelt(o);
+        }
+      }
       o.bar.visible = on;
       if (on) {
         M.setProgress(o.bar, o.baking[0] / sp.bake);
@@ -970,6 +1011,41 @@ export class Game {
       if (t.bar.visible) {
         M.setProgress(t.bar, f);
         t.bar.quaternion.copy(this.camera.quaternion);
+      }
+    }
+  }
+
+  /** Cajas viajando por la cinta aérea. */
+  private beltItems: { mesh: THREE.Object3D; path: THREE.Vector3[]; t: number }[] = [];
+  private sendOnBelt(o: Oven) {
+    const y = B.CONVEYOR_Y + 0.15;
+    const rz = o.pos.z + 0.3;
+    const path = [
+      new THREE.Vector3(o.pos.x, 1.2, rz),
+      new THREE.Vector3(o.pos.x, y, rz),
+      new THREE.Vector3(this.pass.pos.x, y, rz),
+      new THREE.Vector3(this.pass.pos.x, y, this.pass.pos.z - 0.3),
+      new THREE.Vector3(this.pass.pos.x, 1.05, this.pass.pos.z),
+    ];
+    const mesh = M.makePizzaBox();
+    mesh.scale.setScalar(0.4);
+    mesh.position.copy(path[0]);
+    this.dyn.add(mesh);
+    this.beltItems.push({ mesh, path, t: 0 });
+  }
+  private updateBelt(dt: number) {
+    for (let i = this.beltItems.length - 1; i >= 0; i--) {
+      const it = this.beltItems[i];
+      it.t += dt / B.CONVEYOR.travel;
+      const segs = it.path.length - 1;
+      const f = Math.min(it.t, 1) * segs;
+      const k = Math.min(Math.floor(f), segs - 1);
+      it.mesh.position.lerpVectors(it.path[k], it.path[k + 1], f - k);
+      if (it.t >= 1) {
+        this.dyn.remove(it.mesh);
+        this.beltItems.splice(i, 1);
+        this.pass.pile++;
+        syncStack(this.pass.pileGroup, this.pass.pile, 'counter');
       }
     }
   }
@@ -2061,6 +2137,50 @@ export class Game {
     }
   }
 
+  /** Ítems del mercado que ya se pueden ver. */
+  marketItems() {
+    return B.MARKET.filter((m) => !m.needs || Save.has(m.needs));
+  }
+  private refreshShop() {
+    const items = this.marketItems();
+    const canBuy = items.some((m) => !Save.has(m.id) && Save.data.money >= this.cost(m));
+    this.hud.setShop(Save.has('pizzeria'), canBuy);
+  }
+  private openMarket() {
+    this.paused = true;
+    const render = () =>
+      this.hud.showMarket(
+        this.marketItems().map((m) => ({
+          id: m.id,
+          icon: m.icon,
+          title: m.title,
+          desc: m.desc,
+          cost: fmt(this.cost(m)),
+          state: Save.has(m.id) ? 'owned' : Save.data.money >= this.cost(m) ? 'buy' : 'poor',
+        })),
+        (id) => {
+          this.buyMarket(id as B.PadId);
+          render();
+        },
+        () => (this.paused = false),
+      );
+    render();
+  }
+  /** Compra en el mercado (el bot también la usa). */
+  buyMarket(id: B.PadId) {
+    const m = B.MARKET.find((x) => x.id === id);
+    if (!m || Save.has(id) || (m.needs && !Save.has(m.needs))) return false;
+    const cost = this.cost(m);
+    if (Save.data.money < cost) return false;
+    Save.data.money -= cost;
+    Save.data.bought.push(id);
+    this.buyLog.push({ id, t: Math.round(this.time) });
+    Sound.buy();
+    this.hud.banner(`${m.title}!`, false);
+    this.build(false);
+    this.persist();
+    return true;
+  }
   private signing = false;
   private buy(def: B.PadDef, at: [number, number]) {
     if (!this.signing) {
@@ -2140,6 +2260,8 @@ export class Game {
   private clearOvens() {
     for (const o of this.ovens) this.dyn.remove(o.pileGroup);
     this.ovens = [];
+    for (const it of this.beltItems) this.dyn.remove(it.mesh);
+    this.beltItems = [];
     // también el salón: clientes sentados y pizzas en las mesas
     for (const d of this.diners) this.dyn.remove(d.m.group);
     for (const seat of this.seats) if (seat.plate) this.dyn.remove(seat.plate);

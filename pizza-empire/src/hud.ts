@@ -33,6 +33,9 @@ export class HUD {
         </div>
         <div class="btns"><button class="icon" id="mute"></button><button class="icon" id="gear">⚙️</button></div>
       </div>
+      <button class="shopBtn" id="shopBtn">🛒<span class="badge" id="shopBadge"></span></button>
+      <div class="market" id="market"><div class="marketBox"><h3>🛒 MARKET</h3><div id="marketList"></div><button class="close" id="marketClose">Back to game</button></div>
+      </div>
       <div class="hint" id="hint"></div>
       <div class="banner" id="banner"></div>
       <div class="floats" id="floats"></div>
@@ -72,6 +75,9 @@ export class HUD {
       cb.onPause(false);
       cb.onReset();
     };
+    const shopBtn = this.root.querySelector<HTMLButtonElement>('#shopBtn')!;
+    shopBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    shopBtn.onclick = () => this.onShopOpen();
     this.root.querySelector<HTMLButtonElement>('#gear')!.onclick = () => {
       armed = false;
       resetBtn.textContent = 'Restart game';
@@ -147,6 +153,37 @@ export class HUD {
   }
 
   /** Cartel grande con botón (ej.: mudarse de ciudad). */
+  /** Botón del mercado: visible o no, y con aviso si hay algo para comprar. */
+  setShop(visible: boolean, canBuy: boolean) {
+    const b = this.root.querySelector<HTMLElement>('#shopBtn')!;
+    b.style.display = visible ? 'block' : 'none';
+    this.root.querySelector<HTMLElement>('#shopBadge')!.style.display = canBuy ? 'block' : 'none';
+    b.classList.toggle('pulse', canBuy);
+  }
+  onShopOpen: () => void = () => {};
+  /** Lista del mercado. state: buy (te alcanza), poor (no te alcanza), owned. */
+  showMarket(items: { id: string; icon: string; title: string; desc: string; cost: string; state: 'buy' | 'poor' | 'owned' }[], onBuy: (id: string) => void, onClose: () => void) {
+    const box = this.root.querySelector<HTMLElement>('#market')!;
+    const list = this.root.querySelector<HTMLElement>('#marketList')!;
+    list.innerHTML = items
+      .map((it) => `<div class="mItem ${it.state}"><span class="mIcon">${it.icon}</span><div class="mText"><b>${it.title}</b><small>${it.desc}</small></div><button data-id="${it.id}" ${it.state !== 'buy' ? 'disabled' : ''}>${it.state === 'owned' ? '✔' : '$' + it.cost}</button></div>`)
+      .join('');
+    list.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => {
+      b.addEventListener('pointerdown', (e) => e.stopPropagation());
+      b.onclick = () => onBuy(b.dataset.id!);
+    });
+    const close = this.root.querySelector<HTMLButtonElement>('#marketClose')!;
+    close.addEventListener('pointerdown', (e) => e.stopPropagation());
+    close.onclick = () => {
+      box.classList.remove('show');
+      onClose();
+    };
+    box.classList.add('show');
+  }
+  get marketOpen() {
+    return this.root.querySelector<HTMLElement>('#market')!.classList.contains('show');
+  }
+
   modal(title: string, body: string, button: string, onOk: () => void) {
     const el = document.createElement('div');
     el.className = 'panel show';

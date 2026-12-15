@@ -584,3 +584,30 @@ export function makeNeighbor(w: number, d: number, color: number, name: string, 
   shadowAll(g);
   return g;
 }
+
+/** Máquina de preparar (al lado del horno). */
+export function makePrepMachine() {
+  const g = new THREE.Group();
+  g.add(box(0.8, 1.1, 0.8, 0x8d99ae, 0, 0, 0));
+  g.add(box(0.7, 0.12, 0.7, 0xc9ced6, 0, 1.1, 0));
+  const light = box(0.16, 0.16, 0.05, 0x5be35b, 0.2, 0.8, 0.41);
+  light.name = 'light';
+  g.add(light);
+  g.add(cyl(0.22, 0.05, 0xf3d9a4, -0.1, 1.22, 0, 10));
+  shadowAll(g);
+  return g;
+}
+/** Tramo de cinta aérea entre dos puntos (horizontales) a la altura y. */
+export function makeRail(x0: number, z0: number, x1: number, z1: number, y: number) {
+  const g = new THREE.Group();
+  const len = Math.hypot(x1 - x0, z1 - z0);
+  const r = box(0.5, 0.12, len + 0.5, 0x3a3f47, 0, 0, 0);
+  const sideA = box(0.06, 0.12, len + 0.5, 0xffc93c, 0.27, 0.06, 0);
+  const sideB = box(0.06, 0.12, len + 0.5, 0xffc93c, -0.27, 0.06, 0);
+  const seg = new THREE.Group();
+  seg.add(r, sideA, sideB);
+  seg.position.set((x0 + x1) / 2, y, (z0 + z1) / 2);
+  seg.rotation.y = Math.atan2(x1 - x0, z1 - z0);
+  g.add(seg);
+  return g;
+}
