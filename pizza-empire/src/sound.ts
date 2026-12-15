@@ -83,6 +83,7 @@ class SoundImpl {
     [1319, 1568, 2093].forEach((f, i) => this.tone(f, 0.09, 'triangle', 0.16, undefined, i * 0.05));
   }
   scooter() {
+    if (this.throttle('scooter', 300)) return;
     this.tone(160, 0.5, 'sawtooth', 0.08, 260);
   }
 }

@@ -262,10 +262,10 @@ export function makeBuilding(w: number, d: number, h: number, name: string, tier
 }
 
 /** Moto de delivery. Frente hacia +X. */
-export function makeScooter() {
+export function makeScooter(color: number = C.red) {
   const g = new THREE.Group();
-  g.add(box(1.2, 0.3, 0.4, C.red, 0, 0.35, 0));
-  g.add(box(0.5, 0.45, 0.5, C.white, -0.35, 0.65, 0)); // caja
+  g.add(box(1.2, 0.3, 0.4, color, 0, 0.35, 0));
+  g.add(box(0.5, 0.45, 0.5, color, -0.35, 0.65, 0)); // caja de la app
   g.add(box(0.1, 0.7, 0.1, C.dark, 0.5, 0.4, 0));
   g.add(box(0.1, 0.05, 0.6, C.dark, 0.5, 1.1, 0));
   for (const x of [-0.45, 0.5]) {
@@ -453,4 +453,21 @@ export function makeTV() {
   group.add(screen);
   shadowAll(group);
   return { group, ctx, tex };
+}
+
+/** Auto (mira hacia +Z). */
+export function makeCar(color: number) {
+  const g = new THREE.Group();
+  g.add(box(1.7, 0.6, 3.2, color, 0, 0.3, 0));
+  g.add(box(1.5, 0.55, 1.7, color, 0, 0.9, -0.2));
+  g.add(box(1.52, 0.4, 0.05, C.glass, 0, 0.98, 0.66));
+  g.add(box(0.05, 0.38, 1.4, C.glass, 0.76, 0.98, -0.2), box(0.05, 0.38, 1.4, C.glass, -0.76, 0.98, -0.2));
+  for (const [x, z] of [[-0.85, 1.05], [0.85, 1.05], [-0.85, -1.05], [0.85, -1.05]]) {
+    const w = cyl(0.33, 0.25, 0x222222, x, 0.33, z, 12);
+    w.rotation.z = Math.PI / 2;
+    w.position.y = 0.33;
+    g.add(w);
+  }
+  shadowAll(g);
+  return g;
 }

@@ -44,6 +44,9 @@ const lazy = process.env.LAZY === '1';
           // primero los clientes sentados (pagan más), si no al mostrador
           const d = g.diners.filter((d) => d.state === 'wait' && !d.claimed).sort((a, b) => Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) - Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z))[0];
           target = d && g.counter.pile > 2 ? { x: d.pos.x, z: d.pos.z + 0.9 } : { x: g.counter.pos.x, z: g.counter.pos.z - 1.1 };
+          // ventanillas sin empleado con alguien esperando (pagan más)
+          const w = g.windows.find((w) => !w.staff && g.windowHead(w));
+          if (w && g.counter.pile > 1) target = { x: w.cfg.spot[0], z: w.cfg.spot[1] };
         } else target = src || { x: 0, z: 0 };
       }
       // con cocina aparte: pasar por la puerta de la cocina
@@ -70,6 +73,7 @@ const lazy = process.env.LAZY === '1';
   console.log(res.buys.map((b) => `${b.id}@${b.t}s`).join('  '));
   console.log(res.log.join('\n'));
   console.log(`vendidas ${res.sold}, con propina ${res.stats.tips}, se fueron enojados ${res.stats.angry}`);
+  if (process.env.SHOTAT) { const [x, z] = process.env.SHOTAT.split(',').map(Number); await page.evaluate(([x, z]) => { window.__pe.game.player.pos.set(x, 0, z); }, [x, z]); await page.waitForTimeout(1500); }
   if (shot) { await page.waitForTimeout(800); await page.screenshot({ path: shot }); }
   if (errors.length) console.log('ERRORES:', errors);
   await browser.close();

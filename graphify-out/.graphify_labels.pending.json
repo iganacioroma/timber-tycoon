@@ -16,10 +16,10 @@
   "14": "deploy.yml",
   "15": "vite-env.d.ts",
   "16": "playtest.cjs",
-  "17": "config/balance.ts",
+  "17": ".constructor",
   "18": "HUD",
   "19": "HUD.ts",
-  "20": "GameState.ts",
+  "20": "CrazySDK.ts",
   "21": "src/Game.ts",
   "22": "src/models.ts",
   "23": "src/balance.ts",
@@ -27,8 +27,9 @@
   "25": "save.ts",
   "26": "SoundImpl",
   "27": "compilerOptions",
-  "28": "plankValue",
+  "28": "start",
   "29": "hud.ts",
+  "30": "fmt",
   "31": "Joystick",
   "32": "pizza-empire/README.md"
 }

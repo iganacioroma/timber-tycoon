@@ -68,12 +68,43 @@ export const TIP = {
   hintSeconds: 7,
 };
 
-export const SCOOTER = {
-  /** Cada cuánto sale la moto de delivery. */
-  tripTime: 7,
-  carry: 4,
-  /** El delivery paga más por pizza. */
-  priceMult: 2,
+/**
+ * Ventanillas: delivery (motos de apps, pared izquierda) y auto-pizza (autos, pared derecha).
+ * Llegan vehículos, hacen fila afuera y el primero espera en la ventanilla. Les das la pizza
+ * parado adentro, al lado de la ventanilla (o un empleado lo hace por vos). Pagan más que el mostrador.
+ */
+export const WINDOWS = {
+  delivery: {
+    /** Lugar adentro donde te parás para atender. */
+    spot: [-9.0, 0.6] as [number, number],
+    /** Dónde frena el primero (afuera) y hacia dónde crece la fila. */
+    head: [-11.3, 0.6] as [number, number],
+    step: [0, 1.4] as [number, number],
+    spawn: [-11.3, 14] as [number, number],
+    leave: [-24, 0.6] as [number, number],
+    every: 5.5,
+    queueMax: 5,
+    priceMult: 1.8,
+    patience: 35,
+    sign: 'DELIVERY',
+  },
+  drive: {
+    spot: [9.0, 0.6] as [number, number],
+    head: [12, 0.6] as [number, number],
+    step: [0, 2.6] as [number, number],
+    spawn: [12, 15] as [number, number],
+    leave: [12, -16] as [number, number],
+    every: 7,
+    queueMax: 4,
+    priceMult: 2.2,
+    patience: 40,
+    sign: 'DRIVE-THRU',
+  },
+  /** Distancia a la ventanilla para atender. */
+  reach: 1.3,
+  /** Colores de las apps de delivery (inventadas) y de los autos. */
+  appColors: [0xd9443a, 0x37b37e, 0xff8c1a, 0x9b5de5, 0x00bbf9],
+  carColors: [0x2f7dd1, 0xf2c230, 0xd9443a, 0xeeeeee, 0x37b37e, 0x333a44],
 };
 
 /** Etapas del local: cambian el edificio, el precio y cuántas filas de clientes hay (x de cada fila). */
@@ -104,7 +135,7 @@ export const FIRST_MINUTE = {
 
 export type PadId =
   | 'oven2' | 'bag1' | 'helper1' | 'pizzeria' | 'oven3' | 'cashier' | 'dining' | 'helper2' | 'waiter1' | 'reception' | 'fastOvens'
-  | 'oven4' | 'restaurant' | 'hall' | 'bag2' | 'waiter2' | 'scooter' | 'oven5' | 'helper3' | 'oven6' | 'newCity';
+  | 'oven4' | 'restaurant' | 'hall' | 'bag2' | 'waiter2' | 'delivery' | 'deliveryStaff' | 'oven5' | 'drive' | 'helper3' | 'driveStaff' | 'oven6' | 'newCity';
 
 export interface PadDef {
   id: PadId;
@@ -138,11 +169,14 @@ export const PADS: PadDef[] = [
   { id: 'hall', icon: '🪑', title: 'BIG HALL', cost: 1500, at: [-6.5, 6.5], msg: 'BIG HALL OPEN!' },
   { id: 'bag2', icon: '🎒', title: 'HUGE BAG', cost: 1700, at: [8.4, 2], msg: 'CARRY x2!' },
   { id: 'waiter2', icon: '🤵', title: 'WAITER #2', cost: 1900, at: [-4.5, 1.6], msg: 'WAITER HIRED!' },
-  { id: 'scooter', icon: '🛵', title: 'DELIVERY', cost: 2200, at: [-8.4, -1.2], msg: 'DELIVERY OPEN!' },
+  { id: 'delivery', icon: '🛵', title: 'DELIVERY', cost: 1000, at: [-8.4, -1.4], msg: 'DELIVERY WINDOW OPEN!' },
+  { id: 'deliveryStaff', icon: '🧑‍💼', title: 'DELIVERY STAFF', cost: 1700, at: [-6, -1.4], msg: 'STAFF HIRED!' },
   { id: 'oven5', icon: '🔥', title: 'OVEN #5', cost: 2000, at: [0, 0], msg: '5th OVEN!' },
+  { id: 'drive', icon: '🚗', title: 'DRIVE-THRU', cost: 2200, at: [8.4, -1.4], msg: 'DRIVE-THRU OPEN!' },
   { id: 'helper3', icon: '👨‍🍳', title: 'CHEF #3', cost: 2300, at: [4.5, 1.6], msg: 'CHEF HIRED!' },
-  { id: 'oven6', icon: '🔥', title: 'OVEN #6', cost: 2500, at: [0, 0], msg: '6th OVEN!' },
-  { id: 'newCity', icon: '✈️', title: 'NEW CITY', cost: 4500, at: [-8.4, 2], msg: '' },
+  { id: 'driveStaff', icon: '🧑‍💼', title: 'DRIVE STAFF', cost: 2600, at: [6, -1.4], msg: 'STAFF HIRED!' },
+  { id: 'oven6', icon: '🔥', title: 'OVEN #6', cost: 2800, at: [0, 0], msg: '6th OVEN!' },
+  { id: 'newCity', icon: '✈️', title: 'NEW CITY', cost: 5500, at: [-8.4, 2], msg: '' },
 ];
 
 /**
@@ -175,7 +209,6 @@ export const LAYOUT = {
   pass: { x: 0, len: 3.2, max: 32 },
   spawn: [10, 14] as [number, number],
   exit: [-10, 14] as [number, number],
-  scooterHome: [-12.6, 4] as [number, number],
 };
 
 /**

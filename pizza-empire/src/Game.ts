@@ -83,6 +83,23 @@ interface Waiter {
   cd: number;
   target: Diner | null;
 }
+interface Vehicle {
+  group: THREE.Group;
+  pos: THREE.Vector3;
+  state: 'queue' | 'leave';
+  patience: number;
+  bar: THREE.Group;
+  bubble: THREE.Sprite;
+  /** Qué tan rápido va (las motos más que los autos). */
+  speed: number;
+}
+interface Win {
+  kind: 'delivery' | 'drive';
+  cfg: (typeof B.WINDOWS)['delivery'];
+  vehicles: Vehicle[];
+  t: number;
+  staff: { m: M.PersonModel; pos: THREE.Vector3; carry: number; cd: number } | null;
+}
 interface Box2 {
   x0: number;
   x1: number;
@@ -113,7 +130,8 @@ export class Game {
   stats = { angry: 0, tips: 0 };
   customers: Customer[] = [];
   helpers: Helper[] = [];
-  scooter: { group: THREE.Group; state: 'wait' | 'out'; t: number; load: number; home: THREE.Vector3 } | null = null;
+  /** Ventanillas de delivery y auto-pizza. */
+  windows: Win[] = [];
   pads = new Map<B.PadId, Pad>();
   seats: Seat[] = [];
   diners: Diner[] = [];
@@ -348,21 +366,43 @@ export class Game {
       this.receptionist = r;
     }
 
-    // moto de delivery
-    if (Save.has('scooter') && !this.scooter) {
-      const g = M.makeScooter();
-      const rider = M.makePerson(0xff6b00, { hair: 0xd9443a });
-      M.sitPerson(rider, true);
-      rider.group.position.set(-0.05, 0.3, 0);
-      rider.group.rotation.y = Math.PI / 2;
-      g.add(rider.group);
-      const home = new THREE.Vector3(B.LAYOUT.scooterHome[0], 0, B.LAYOUT.scooterHome[1]);
-      g.position.copy(home);
-      this.dyn.add(g);
-      this.scooter = { group: g, state: 'wait', t: 0, load: 0, home };
-    } else if (!Save.has('scooter') && this.scooter) {
-      this.dyn.remove(this.scooter.group);
-      this.scooter = null;
+    // ventanillas (delivery a la izquierda, auto-pizza a la derecha)
+    for (const kind of ['delivery', 'drive'] as const) {
+      let w = this.windows.find((x) => x.kind === kind);
+      if (!Save.has(kind)) {
+        if (w) {
+          for (const v of w.vehicles) this.dyn.remove(v.group);
+          if (w.staff) this.dyn.remove(w.staff.m.group);
+          this.windows = this.windows.filter((x) => x !== w);
+        }
+        continue;
+      }
+      if (!w) {
+        w = { kind, cfg: B.WINDOWS[kind], vehicles: [], t: 0, staff: null };
+        this.windows.push(w);
+      }
+      const cfg = w.cfg;
+      // marco de la ventanilla y cartel sobre la pared
+      const sx = Math.sign(cfg.spot[0]);
+      const wx = sx * B.LAYOUT.big.x;
+      this.world.add(M.box(0.6, 0.12, 1.8, M.C.yellow, wx, 1.1, cfg.spot[1]));
+      for (const dz of [-0.9, 0.9]) this.world.add(M.box(0.3, 2.4, 0.2, M.C.dark, wx, 0, cfg.spot[1] + dz));
+      const sg = M.makeSign(cfg.sign, 2.6, 0.55, kind === 'drive' ? '#2f7dd1' : '#d9443a');
+      sg.position.set(wx + sx * 0.2, 2.7, cfg.spot[1]);
+      sg.rotation.y = sx * Math.PI / 2;
+      this.world.add(sg);
+      // carril / estacionamiento afuera
+      const lane = M.box(kind === 'drive' ? 3 : 2.2, 0.03, 16, kind === 'drive' ? 0x5b5f66 : 0x6b6f76, cfg.head[0], 0, cfg.head[1] + 6);
+      lane.castShadow = false;
+      this.world.add(lane);
+      const staffPad = kind === 'delivery' ? 'deliveryStaff' : 'driveStaff';
+      if (Save.has(staffPad) && !w.staff) {
+        const m = M.makePerson(kind === 'drive' ? 0x2f7dd1 : 0xd9443a, { pants: 0x2a2f3a });
+        const pos = new THREE.Vector3(cfg.spot[0], 0, cfg.spot[1]);
+        m.group.position.copy(pos);
+        this.dyn.add(m.group);
+        w.staff = { m, pos, carry: 0, cd: 0 };
+      }
     }
 
     // clientes iniciales
@@ -627,7 +667,7 @@ export class Game {
     this.updateOvens(dt);
     for (const h of this.helpers) this.updateHelper(h, dt);
     this.updateCustomers(dt);
-    this.updateScooter(dt);
+    for (const w of this.windows) this.updateWindow(w, dt);
     this.updatePads(dt);
     this.updateGuide();
     this.animateStacks(dt);
@@ -712,6 +752,18 @@ export class Game {
         syncStack(p.m.stack, p.carry, 'carry');
         this.serveDiner(d, true);
         return;
+      }
+    }
+    // atender una ventanilla (delivery / auto-pizza)
+    if (p.carry > 0) {
+      for (const w of this.windows) {
+        if (dist2(p.pos, new THREE.Vector3(w.cfg.spot[0], 0, w.cfg.spot[1])) < B.WINDOWS.reach && this.windowHead(w)) {
+          p.carry--;
+          p.cd = B.PLAYER.dropInterval * 3;
+          syncStack(p.m.stack, p.carry, 'carry');
+          this.serveWindow(w, true);
+          return;
+        }
       }
     }
     // dejar en el mostrador
@@ -1068,33 +1120,127 @@ export class Game {
     for (const c of this.customers) c.m.group.position.copy(c.pos);
   }
 
-  private updateScooter(dt: number) {
-    const s = this.scooter;
-    if (!s) return;
-    if (s.state === 'wait') {
-      s.group.position.lerp(s.home, 1 - Math.exp(-dt * 4));
-      s.group.rotation.y = Math.PI / 2;
-      s.t += dt;
-      if (s.t > 1 && this.counter.pile > 0) {
-        s.load = Math.min(B.SCOOTER.carry, this.counter.pile);
-        this.takeFromCounter(s.load);
-        s.state = 'out';
-        s.t = 0;
-        Sound.scooter();
-      }
-    } else {
-      s.t += dt;
-      const half = B.SCOOTER.tripTime / 2;
-      const away = s.t < half ? s.t / half : 2 - s.t / half;
-      s.group.position.set(s.home.x - away * 14, 0, s.home.z + Math.min(1, away * 3) * 9);
-      s.group.rotation.y = s.t < half ? -Math.PI / 2 : Math.PI / 2;
-      if (s.t >= B.SCOOTER.tripTime) {
-        this.earn(Math.round(s.load * this.price() * B.SCOOTER.priceMult), s.home);
-        s.state = 'wait';
-        s.t = 0;
-        s.load = 0;
-      }
+  // ---------- Ventanillas (delivery y auto-pizza) ----------
+  private updateWindow(w: Win, dt: number) {
+    const cfg = w.cfg;
+    const queued = w.vehicles.filter((v) => v.state === 'queue');
+    w.t += dt;
+    if (w.t >= cfg.every && queued.length < cfg.queueMax) {
+      w.t = 0;
+      const group = w.kind === 'drive' ? M.makeCar(pick(B.WINDOWS.carColors)) : this.makeRiderScooter(pick(B.WINDOWS.appColors));
+      const bar = M.makePatienceBar();
+      bar.position.y = 2.4;
+      const bubble = M.makeBubble(w.kind === 'drive' ? '🍕' : '📦');
+      bubble.position.y = 2.9;
+      bubble.visible = false;
+      group.add(bar, bubble);
+      const pos = new THREE.Vector3(cfg.spawn[0], 0, cfg.spawn[1]);
+      group.position.copy(pos);
+      this.dyn.add(group);
+      const v: Vehicle = { group, pos, state: 'queue', patience: cfg.patience, bar, bubble, speed: w.kind === 'drive' ? 5 : 6 };
+      w.vehicles.push(v);
+      queued.push(v);
     }
+    queued.forEach((v, i) => {
+      const spot = new THREE.Vector3(cfg.head[0] + cfg.step[0] * i, 0, cfg.head[1] + cfg.step[1] * i);
+      const moving = moveTo(v.pos, spot, v.speed, dt);
+      v.group.rotation.y = Math.PI; // mirando hacia el fondo (-Z)
+      v.bubble.visible = i === 0 && !moving;
+      if (i === 0 && !moving) {
+        v.bubble.position.y = 2.9 + Math.sin(this.time * 4) * 0.08;
+        v.patience -= dt;
+      } else if (!moving) v.patience -= dt * 0.5;
+      const frac = v.patience / cfg.patience;
+      v.bar.visible = frac < B.CUSTOMER.patienceShowBelow;
+      if (v.bar.visible) {
+        M.setPatience(v.bar, frac);
+        v.bar.quaternion.copy(this.camera.quaternion).premultiply(v.group.quaternion.clone().invert());
+      }
+      if (v.patience <= 0) {
+        v.state = 'leave';
+        v.bar.visible = v.bubble.visible = false;
+        this.stats.angry++;
+        Sound.angry();
+        const sp = this.toScreen(v.pos.clone().add(new THREE.Vector3(0, 2.2, 0)));
+        this.hud.float('😡', sp.x, sp.y, 'angry');
+      }
+    });
+    // empleado de la ventanilla: busca en la mesada y atiende
+    const st = w.staff;
+    if (st) {
+      st.cd -= dt;
+      const spot = new THREE.Vector3(cfg.spot[0], 0, cfg.spot[1]);
+      let target = spot;
+      if (st.carry === 0) {
+        target = new THREE.Vector3(this.pass.pos.x + Math.sign(cfg.spot[0]) * 1.0, 0, B.LAYOUT.big.kitchenWall + 1.1);
+        if (dist2(st.pos, target) < 0.35 && st.cd <= 0 && this.pass.pile > 0) {
+          const n = Math.min(3, this.pass.pile);
+          this.pass.pile -= n;
+          st.carry = n;
+          st.cd = 0.3;
+          syncStack(this.pass.pileGroup, this.pass.pile, 'counter');
+          syncStack(st.m.stack, st.carry, 'carry');
+        }
+      } else if (dist2(st.pos, spot) < 0.35 && st.cd <= 0 && this.windowHead(w)) {
+        st.carry--;
+        st.cd = 0.4;
+        syncStack(st.m.stack, st.carry, 'carry');
+        this.serveWindow(w, false);
+      }
+      const moving = moveTo(st.pos, target, B.CASHIER.speed, dt);
+      st.m.group.rotation.y = moving ? Math.atan2(target.x - st.pos.x, target.z - st.pos.z) : -Math.sign(cfg.spot[0]) * Math.PI / 2 + Math.PI;
+      st.m.group.position.copy(st.pos);
+      M.animatePerson(st.m, this.time + 7, moving);
+    }
+    // los que se van
+    for (let i = w.vehicles.length - 1; i >= 0; i--) {
+      const v = w.vehicles[i];
+      if (v.state === 'leave') {
+        const to = new THREE.Vector3(cfg.leave[0], 0, cfg.leave[1]);
+        const moving = moveTo(v.pos, to, v.speed * 1.3, dt);
+        v.group.rotation.y = Math.atan2(to.x - v.pos.x, to.z - v.pos.z);
+        if (!moving) {
+          this.dyn.remove(v.group);
+          w.vehicles.splice(i, 1);
+        }
+      }
+      v.group.position.copy(v.pos);
+    }
+  }
+
+  /** El vehículo que está esperando en la ventanilla (si llegó). */
+  windowHead(w: Win) {
+    const v = w.vehicles.find((x) => x.state === 'queue');
+    if (!v) return null;
+    return dist2(v.pos, new THREE.Vector3(w.cfg.head[0], 0, w.cfg.head[1])) < 0.2 ? v : null;
+  }
+
+  private serveWindow(w: Win, hot: boolean) {
+    const v = this.windowHead(w);
+    if (!v) return;
+    v.state = 'leave';
+    v.bar.visible = v.bubble.visible = false;
+    const box = M.makePizzaBox();
+    box.position.set(0, w.kind === 'drive' ? 1.25 : 1.2, w.kind === 'drive' ? 0 : -0.35);
+    v.group.add(box);
+    if (hot) this.stats.tips++;
+    this.earn(this.price() * w.cfg.priceMult * (hot ? B.TIP.mult : 1), v.pos, hot);
+    Save.data.sold++;
+    Sound.scooter();
+  }
+
+  private makeRiderScooter(color: number) {
+    const g = M.makeScooter(color);
+    const rider = M.makePerson(color, { hair: 0x222222 });
+    M.sitPerson(rider, true);
+    rider.group.position.set(-0.05, 0.3, 0);
+    rider.group.rotation.y = Math.PI / 2;
+    g.add(rider.group);
+    // la moto mira a +X: la giramos para que el grupo mire a +Z como los demás
+    const wrap = new THREE.Group();
+    g.rotation.y = -Math.PI / 2;
+    wrap.add(g);
+    return wrap;
   }
 
   private earn(amount: number, at: THREE.Vector3, tip = false) {
@@ -1208,6 +1354,11 @@ export class Game {
     for (const seat of this.seats) if (seat.plate) this.dyn.remove(seat.plate);
     this.diners = [];
     this.seats = [];
+    for (const w of this.windows) {
+      for (const v of w.vehicles) this.dyn.remove(v.group);
+      if (w.staff) this.dyn.remove(w.staff.m.group);
+    }
+    this.windows = [];
   }
 
   private resetAll() {
@@ -1275,7 +1426,7 @@ export class Game {
   /** Las cajas nuevas aparecen con un "pop". */
   private animateStacks(dt: number) {
     const k = 1 - Math.exp(-dt * 14);
-    const groups = [this.player.m.stack, this.counter.pileGroup, ...this.ovens.map((o) => o.pileGroup), ...this.helpers.map((h) => h.m.stack), ...this.waiters.map((w) => w.m.stack)];
+    const groups = [this.player.m.stack, this.counter.pileGroup, ...this.ovens.map((o) => o.pileGroup), ...this.helpers.map((h) => h.m.stack), ...this.waiters.map((w) => w.m.stack), ...this.windows.filter((w) => w.staff).map((w) => w.staff!.m.stack)];
     for (const g of groups) for (const c of g.children) if (c.scale.x < 0.999) c.scale.setScalar(c.scale.x + (1 - c.scale.x) * k);
     // la pila del jugador se balancea un poco al caminar
     this.player.m.stack.rotation.z = this.player.moving ? Math.sin(this.time * 6) * 0.04 * Math.min(1, this.player.carry / 6) : 0;
@@ -1346,6 +1497,9 @@ function idxSeed(o: object) {
 }
 const SHIRTS = [0x2f7dd1, 0x37b37e, 0xf2c230, 0x9b5de5, 0xf15bb5, 0x00bbf9, 0xfb8500, 0x8ac926];
 const HAIRS = [0x4a2e1a, 0x1b1b1b, 0xd9a441, 0x8a3b12, 0x777777];
+function pick<T>(a: T[]) {
+  return a[Math.floor(Math.random() * a.length)];
+}
 function randomShirt() {
   return SHIRTS[Math.floor(Math.random() * SHIRTS.length)];
 }
