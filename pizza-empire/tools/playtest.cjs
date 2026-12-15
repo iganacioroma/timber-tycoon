@@ -3,6 +3,8 @@
 const { chromium } = require('playwright');
 const minutes = Number(process.argv[2] || 15);
 const shot = process.argv[3];
+// LAZY=1: cuando ya hay un chef, el jugador sólo compra cuadros (mide si el jugador importa)
+const lazy = process.env.LAZY === '1';
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 420, height: 860 } });
@@ -13,7 +15,7 @@ const shot = process.argv[3];
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.waitForFunction(() => window.__pe);
-  const res = await page.evaluate(async (minutes) => {
+  const res = await page.evaluate(async ([minutes, lazy]) => {
     const { game: g, Save } = window.__pe;
     g.paused = true;
     const dt = 0.05;
@@ -31,6 +33,7 @@ const shot = process.argv[3];
         const paid = (g.padPaid && g.padPaid[pad.def.id]) || 0;
         if (Save.data.money + paid >= cost) { target = { x: pad.def.at[0], z: pad.def.at[1] }; break; }
       }
+      if (!target && lazy && g.helpers.length) target = { x: p.pos.x, z: p.pos.z };
       if (!target) {
         const cap = g.carryCap();
         const ov = [...g.ovens].sort((a, b) => b.pile - a.pile)[0];
@@ -49,7 +52,7 @@ const shot = process.argv[3];
     g.steer = null;
     g.paused = false;
     return { buys: g.buyLog, log, city: Save.data.city };
-  }, minutes);
+  }, [minutes, lazy]);
   console.log(res.buys.map((b) => `${b.id}@${b.t}s`).join('  '));
   console.log(res.log.join('\n'));
   if (shot) { await page.waitForTimeout(800); await page.screenshot({ path: shot }); }

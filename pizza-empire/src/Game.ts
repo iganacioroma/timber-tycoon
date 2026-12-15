@@ -635,6 +635,8 @@ export class Game {
       return;
     }
     Save.data.bought.push(def.id);
+    // si aparece un horno donde estás parado, quedás adelante (al lado de su pila), no atrás
+    if (B.OVEN_SLOTS.some((o) => o.pad === def.id)) this.player.pos.set(def.at[0], 0, def.at[1] + 1.9);
     Sound.buy();
     this.hud.banner(def.msg, def.id === 'pizzeria' || def.id === 'restaurant');
     this.build(false);
@@ -650,14 +652,19 @@ export class Game {
     this.player.carry = 0;
     syncStack(this.player.m.stack, 0, 'carry');
     this.player.pos.set(-1.4, 0, -0.6);
-    for (const o of this.ovens) o.pile = 0;
-    this.ovens = [];
+    this.clearOvens();
     this.build(true);
     this.ovens[0].pile = B.OVEN.startPile;
     syncStack(this.ovens[0].pileGroup, this.ovens[0].pile, 'column');
     this.persist();
     this.paused = false;
     this.hud.banner(`WELCOME TO ${B.CITIES[Save.data.city % B.CITIES.length].name.toUpperCase()}!`, true);
+  }
+
+  /** Saca los hornos y sus pilas de cajas del mundo (al mudarse o reiniciar). */
+  private clearOvens() {
+    for (const o of this.ovens) this.dyn.remove(o.pileGroup);
+    this.ovens = [];
   }
 
   private resetAll() {
@@ -667,7 +674,7 @@ export class Game {
     this.player.carry = 0;
     syncStack(this.player.m.stack, 0, 'carry');
     this.player.pos.set(-1.4, 0, -0.6);
-    this.ovens = [];
+    this.clearOvens();
     for (const h of this.helpers) this.dyn.remove(h.m.group);
     this.helpers = [];
     for (const p of this.pads.values()) this.dyn.remove(p.mesh.mesh);
