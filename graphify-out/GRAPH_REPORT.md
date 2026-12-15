@@ -1,17 +1,17 @@
 # Graph Report - timber-tycoon  (2026-12-15)
 
 ## Corpus Check
-- 37 files · ~58,800 words
+- 37 files · ~58,904 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 1 file(s) not represented in the graph (top: (none) 1)
 
 ## Summary
-- 742 nodes · 1683 edges · 38 communities (25 shown, 13 thin omitted)
+- 743 nodes · 1685 edges · 32 communities (22 shown, 10 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 22 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `b1e41331`
+- Built from commit: `f48b627f`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -33,31 +33,25 @@
 - deploy.yml
 - vite-env.d.ts
 - playtest.cjs
-- config/balance.ts
 - HUD
 - HUD.ts
 - GameState.ts
 - src/Game.ts
 - src/models.ts
 - src/balance.ts
-- src/main.ts
 - save.ts
 - SoundImpl
 - compilerOptions
-- missionsFor
 - CrazySDK.ts
 - fmt
 - Joystick
 - pizza-empire/README.md
-- effectText
 - .constructor
-- .updateLabels
 - .buildShop
-- toolTier
 
 ## God Nodes (most connected - your core abstractions)
 1. `Game` - 93 edges
-2. `Game` - 80 edges
+2. `Game` - 81 edges
 3. `GameStateImpl` - 33 edges
 4. `box()` - 31 edges
 5. `tr()` - 29 edges
@@ -82,27 +76,27 @@
 ## Import Cycles
 - 3-file cycle: `src/systems/CrazySDK.ts -> src/systems/Sound.ts -> src/systems/GameState.ts -> src/systems/CrazySDK.ts`
 
-## Communities (38 total, 13 thin omitted)
+## Communities (32 total, 10 thin omitted)
 
 ### Community 0 - "three/Game.ts"
-Cohesion: 0.07
-Nodes (28): ActiveOrder, CASH_SPOTS, CashPile, chainTier(), chipGeo, Feeder, FloatText, GroundLog (+20 more)
+Cohesion: 0.05
+Nodes (56): beltLength(), carryCapacity(), cartSpeed(), CHAIN_IDS, COMPANY_STAGES, exportBonus(), furnitureCraftSeconds(), furnitureValueMult() (+48 more)
 
 ### Community 1 - "models.ts"
-Cohesion: 0.07
-Nodes (46): territoryInfo(), truckTripSeconds(), disposeTree(), mk(), mergeStatic(), zoneLayout(), box(), boxGeo (+38 more)
+Cohesion: 0.09
+Nodes (42): shirtColor(), mk(), box(), boxGeo, C, cyl(), logBodyGeo, logEndGeo (+34 more)
 
 ### Community 2 - "Game"
-Cohesion: 0.08
-Nodes (12): axeDamage(), axeSwingSeconds(), furnitureValueMult(), paperValueFrac(), plankValue(), storageCapacity(), treeHp(), tr() (+4 more)
+Cohesion: 0.06
+Nodes (22): axeDamage(), axeSwingSeconds(), plankValue(), shipCapacity(), storageCapacity(), territoryInfo(), toolTier(), treeHp() (+14 more)
 
 ### Community 3 - "package.json"
 Cohesion: 0.09
 Nodes (24): dependencies, three@^0.170.0, description, devDependencies, @types/three@^0.170.0, typescript@^5.9.0, vite@^6.4.0, name (+16 more)
 
 ### Community 5 - "GameStateImpl"
-Cohesion: 0.09
-Nodes (14): MissionId, perkCost(), PerkId, perkInfo(), upgradeCost(), UpgradeId, zeroLevels(), zeroPerks() (+6 more)
+Cohesion: 0.10
+Nodes (12): perkCost(), PerkId, perkInfo(), upgradeCost(), UpgradeId, zeroLevels(), zeroPerks(), zoneCost() (+4 more)
 
 ### Community 6 - "CrazySDKImpl"
 Cohesion: 0.16
@@ -114,7 +108,7 @@ Nodes (11): compilerOptions, esModuleInterop, isolatedModules, lib, module, modu
 
 ### Community 8 - "Game"
 Cohesion: 0.05
-Nodes (16): cityCostMult(), cityIncomeMult(), dist2(), Game, patience(), walk(), idxSeed(), lerpAngle() (+8 more)
+Nodes (14): cityIncomeMult(), dist2(), Game, patience(), walk(), idxSeed(), moveTo(), pick() (+6 more)
 
 ### Community 9 - "🌲 Timber Tycoon: Exit & Expand"
 Cohesion: 0.22
@@ -132,25 +126,21 @@ Nodes (26): concurrency, cancel-in-progress, group, environment, runs-on, steps,
 Cohesion: 0.21
 Nodes (8): { chromium }, minutes, botStep(), { chromium }, fs, levelOf(), pickPurchase(), steer()
 
-### Community 17 - "config/balance.ts"
-Cohesion: 0.12
-Nodes (15): beltLength(), CHAIN_IDS, COMPANY_STAGES, exportBonus(), harvesterSpeed(), PERK_IDS, sawValueMult(), shirtColor() (+7 more)
-
 ### Community 18 - "HUD"
-Cohesion: 0.19
-Nodes (5): HUD, open(), render(), open(), render()
+Cohesion: 0.16
+Nodes (7): ActiveOrder, OrderOffer, HUD, open(), render(), open(), render()
 
 ### Community 19 - "HUD.ts"
-Cohesion: 0.20
-Nodes (8): Lang, lang, listeners, onLangChange(), setLang(), T, toolName(), upgradeName()
+Cohesion: 0.24
+Nodes (10): companyStage(), saleGoal(), Lang, lang, listeners, onLangChange(), setLang(), stageName() (+2 more)
 
 ### Community 20 - "GameState.ts"
-Cohesion: 0.42
-Nodes (7): BALANCE, LookNeed, saleGoal(), CrazySDK, GameState, Listener, Sound
+Cohesion: 0.18
+Nodes (10): BALANCE, LookNeed, MissionId, Bridge, CrazySDK, GameState, Listener, MissionDone (+2 more)
 
 ### Community 21 - "src/Game.ts"
 Cohesion: 0.08
-Nodes (23): BOUNDS, Box2, CAM_OFFSET, Cashier, Customer, Diner, EXIT, HAIRS (+15 more)
+Nodes (24): BOUNDS, Box2, CAM_OFFSET, Cashier, Customer, Diner, EXIT, HAIRS (+16 more)
 
 ### Community 22 - "src/models.ts"
 Cohesion: 0.10
@@ -158,7 +148,7 @@ Nodes (33): box(), boxGeo, bubbleTex, C, cyl(), makeBelt(), makeBuilding(), make
 
 ### Community 23 - "src/balance.ts"
 Cohesion: 0.06
-Nodes (33): AWARDS, BIG_COUNTER, CAMERA, CASHIER, CITIES, CITY_MULT_STEP, COUNTER, COUNTER_AT (+25 more)
+Nodes (34): AWARDS, BIG_COUNTER, CAMERA, CASHIER, CITIES, CITY_MULT_STEP, cityCostMult(), COUNTER (+26 more)
 
 ### Community 25 - "save.ts"
 Cohesion: 0.21
@@ -173,34 +163,26 @@ Cohesion: 0.13
 Nodes (3): CGAdCallbacks, CGSdk, IS_CRAZYGAMES_BUILD
 
 ### Community 30 - "fmt"
-Cohesion: 0.22
-Nodes (7): companyStage(), stageName(), territoryName(), start(), rewardGold(), updateAdButton(), fmt()
-
-### Community 33 - "effectText"
-Cohesion: 0.18
-Nodes (11): cartSpeed(), furnitureCraftSeconds(), harvesterCount(), harvesterInterval(), paperCraftSeconds(), sawMouths(), sawProcessSeconds(), shipTripSeconds() (+3 more)
-
-### Community 35 - ".updateLabels"
-Cohesion: 0.40
-Nodes (3): harvesterLoad(), shipCapacity(), streakMult()
+Cohesion: 0.33
+Nodes (3): start(), rewardGold(), updateAdButton()
 
 ## Knowledge Gaps
-- **13 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **10 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `three` connect `package.json` to `three/Game.ts`, `models.ts`, `src/Game.ts`, `src/models.ts`?**
-  _High betweenness centrality (0.407) - this node is a cross-community bridge._
+  _High betweenness centrality (0.408) - this node is a cross-community bridge._
 - **Should `three/Game.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.07142857142857142 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.05257936507936508 - nodes in this community are weakly interconnected._
 - **Why does `Game` connect `Game` to `save.ts`, `.buildShop`, `src/Game.ts`, `Joystick`?**
-  _High betweenness centrality (0.143) - this node is a cross-community bridge._
+  _High betweenness centrality (0.145) - this node is a cross-community bridge._
 - **Should `models.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.07219548315438726 - nodes in this community are weakly interconnected._
-- **Why does `Game` connect `Game` to `three/Game.ts`, `models.ts`, `.updateLabels`, `toolTier`, `GameState.ts`, `src/main.ts`, `fmt`?**
-  _High betweenness centrality (0.130) - this node is a cross-community bridge._
+  _Cohesion score 0.08944793850454227 - nodes in this community are weakly interconnected._
+- **Why does `Game` connect `Game` to `three/Game.ts`, `models.ts`, `GameState.ts`, `fmt`?**
+  _High betweenness centrality (0.129) - this node is a cross-community bridge._
 - **Should `Game` be split into smaller, more focused modules?**
-  _Cohesion score 0.07725607725607726 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.05958499904816295 - nodes in this community are weakly interconnected._
 - **Should `package.json` be split into smaller, more focused modules?**
   _Cohesion score 0.08547008547008547 - nodes in this community are weakly interconnected._

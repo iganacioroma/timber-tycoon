@@ -162,7 +162,7 @@ export class Game {
   preps: Prep[] = [];
   counter = { pos: new THREE.Vector3(...[B.COUNTER_AT[0], 0, B.COUNTER_AT[1]]), pile: 0, pileGroup: new THREE.Group(), hot: [] as boolean[] };
   /** Estadísticas para el bot: clientes que se fueron enojados y propinas cobradas. */
-  stats = { angry: 0, tips: 0 };
+  stats = { angry: 0, tips: 0, waiterServed: 0, dinerAngry: 0 };
   customers: Customer[] = [];
   helpers: Helper[] = [];
   /** Ventanillas de delivery y auto-pizza. */
@@ -623,7 +623,9 @@ export class Game {
     if (a === b) return target;
     const here = new THREE.Vector3(a ? P.x + 0.9 : P.x - 0.9, 0, P.openZ);
     const there = new THREE.Vector3(b ? P.x + 0.9 : P.x - 0.9, 0, P.openZ);
-    return dist2(pos, here) < 0.3 ? there : here;
+    // ya en el pasaje (entre un lado y otro del cantero): seguir hacia el otro lado
+    const inGap = Math.abs(pos.z - P.openZ) < 0.3 && Math.abs(pos.x - P.x) < 1.0;
+    return inGap || dist2(pos, here) < 0.3 ? there : here;
   }
 
   /** ¿Está del lado de adelante de la mesada, a mano para agarrar? */
@@ -1139,6 +1141,7 @@ export class Game {
         }
         if (d.patience <= 0) {
           this.dinerLeaves(d);
+          this.stats.dinerAngry++;
           this.stats.angry++;
           this.rate(1);
           Sound.angry();
@@ -1178,6 +1181,7 @@ export class Game {
   }
 
   private serveDiner(d: Diner, hot: boolean) {
+    if (!hot) this.stats.waiterServed++;
     d.state = 'eat';
     d.t = B.DINING.eatTime;
     d.hot = hot;
@@ -1230,6 +1234,14 @@ export class Game {
     r.group.position.copy(h.pos);
     r.group.rotation.y = moving ? Math.atan2(target.x - h.pos.x, target.z - h.pos.z) : -Math.PI / 2;
     M.animatePerson(r, this.time + 5, moving);
+  }
+
+  /** Pizzas del mostrador que quedan para los mozos (si hay mesas esperando). */
+  private waiterReserve() {
+    const free = this.waiters.filter((w) => w.carry === 0).length;
+    if (!free) return 0;
+    const waiting = this.diners.filter((d) => d.state === 'wait' && !d.claimed).length;
+    return Math.min(waiting, free * B.WAITER.carry);
   }
 
   /** Mozo: agarra tantas pizzas como clientes esperando (y ya se los reserva), las reparte y vuelve. */
@@ -1563,7 +1575,7 @@ export class Game {
     pickup.forEach((c, i) => {
       const spot = new THREE.Vector3(this.counter.pos.x - 1.1 + (i % 4) * 0.75, 0, B.REGISTERS.frontZ + Math.floor(i / 4) * 0.85);
       const moving = walk(c, spot, i + 7, Math.PI);
-      if (!moving && i === 0 && this.counter.pile > 0) {
+      if (!moving && i === 0 && this.counter.pile > this.waiterReserve()) {
         c.wait += dt;
         if (c.wait >= B.CUSTOMER.serveTime) {
           const hot = this.takeFromCounter(1) > 0;

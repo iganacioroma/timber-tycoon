@@ -5,6 +5,7 @@ const minutes = Number(process.argv[2] || 15);
 const shot = process.argv[3];
 // LAZY=1: cuando ya hay un chef, el jugador sólo compra cuadros (mide si el jugador importa)
 const lazy = process.env.LAZY === '1';
+if (process.env.NOTABLES) console.log('sin servir mesas');
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 420, height: 860 } });
@@ -15,7 +16,7 @@ const lazy = process.env.LAZY === '1';
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.waitForFunction(() => window.__pe);
-  const res = await page.evaluate(async ([minutes, lazy]) => {
+  const res = await page.evaluate(async ([minutes, lazy, notables]) => {
     const { game: g, Save } = window.__pe;
     g.paused = true;
     const dt = 0.05;
@@ -41,7 +42,7 @@ const lazy = process.env.LAZY === '1';
         const src = passPile >= (ov ? ov.pile : 0) && passPile > 0 ? { x: g.pass.pos.x, z: g.pass.pos.z + 1.0, pile: passPile } : ov ? { x: ov.pilePos.x, z: ov.pilePos.z + 0.7, pile: ov.pile } : null;
         const serve = () => {
           const d = g.diners.filter((d) => d.state === 'wait' && !d.claimed).sort((a, b) => Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) - Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z))[0];
-          let t = d && g.counter.pile > 2 ? { x: d.pos.x, z: d.pos.z + 0.9 } : { x: g.counter.pos.x, z: g.counter.pos.z - 1.1 };
+          let t = d && !notables && g.counter.pile > 2 ? { x: d.pos.x, z: d.pos.z + 0.9 } : { x: g.counter.pos.x, z: g.counter.pos.z - 1.1 };
           const w = g.windows.find((w) => !w.staff && g.windowHead(w));
           if (w && g.counter.pile > 1) t = { x: w.cfg.spot[0], z: w.cfg.spot[1] };
           return t;
@@ -82,16 +83,16 @@ const lazy = process.env.LAZY === '1';
       g.update(dt);
       const t = i * dt;
       if (firstSale === null && Save.data.sold > 0) firstSale = t;
-      if (t >= nextLog) { log.push(`${Math.round(t)}s p=(${p.pos.x.toFixed(1)},${p.pos.z.toFixed(1)}) carry=${p.carry} raw=${p.raw} pass=${g.bigShop ? g.pass.pile : "-"} $${Math.round(Save.data.money)} sold=${Save.data.sold} stage=${g.stage} city=${Save.data.city} q=${g.customers.length} counter=${g.counter.pile} H=${g.helpers.map(h=>`${h.pos.x.toFixed(1)},${h.pos.z.toFixed(1)}c${h.carry}r${h.raw}`).join("|")} ov=${g.ovens.map(o=>o.pile+"/"+o.baking.length).join(",")} prod=${g.production.toFixed(2)} prep=${g.prepRate.toFixed(2)} rate=${g.spawnRate().toFixed(2)} ang=${g.stats.angry} st=${g.rating.toFixed(1)}`); nextLog += logStep; }
+      if (t >= nextLog) { log.push(`${Math.round(t)}s p=(${p.pos.x.toFixed(1)},${p.pos.z.toFixed(1)}) carry=${p.carry} raw=${p.raw} pass=${g.bigShop ? g.pass.pile : "-"} $${Math.round(Save.data.money)} sold=${Save.data.sold} stage=${g.stage} city=${Save.data.city} q=${g.customers.length} counter=${g.counter.pile} H=${g.helpers.map(h=>`${h.pos.x.toFixed(1)},${h.pos.z.toFixed(1)}c${h.carry}r${h.raw}`).join("|")} ov=${g.ovens.map(o=>o.pile+"/"+o.baking.length).join(",")} prod=${g.production.toFixed(2)} prep=${g.prepRate.toFixed(2)} rate=${g.spawnRate().toFixed(2)} ang=${g.stats.angry} D=${JSON.stringify(g.diners.reduce((m,d)=>(m[d.state]=(m[d.state]||0)+1,m),{}))} host=${g.host.mode} DP=${g.diners.filter(d=>d.state==="toSeat").slice(0,3).map(d=>d.pos.x.toFixed(1)+","+d.pos.z.toFixed(1)+">"+d.seat.pos.x.toFixed(1)+","+d.seat.pos.z.toFixed(1)).join(" ")} st=${g.rating.toFixed(1)}`); nextLog += logStep; }
     }
     g.steer = null;
     g.paused = false;
     return { firstSale, buys: g.buyLog, log, city: Save.data.city, stats: g.stats, sold: Save.data.sold };
-  }, [minutes, lazy]);
+  }, [minutes, lazy, !!process.env.NOTABLES]);
   console.log('primera venta: ' + res.firstSale + 's');
   console.log(res.buys.map((b) => `${b.id}@${b.t}s`).join('  '));
   console.log(res.log.join('\n'));
-  console.log(`vendidas ${res.sold}, con propina ${res.stats.tips}, se fueron enojados ${res.stats.angry}`);
+  console.log(`vendidas ${res.sold}, con propina ${res.stats.tips}, se fueron enojados ${res.stats.angry} (mesas ${res.stats.dinerAngry}), mozos sirvieron ${res.stats.waiterServed}`);
   if (process.env.SHOTAT) { const [x, z] = process.env.SHOTAT.split(',').map(Number); await page.evaluate(([x, z]) => { window.__pe.game.player.pos.set(x, 0, z); }, [x, z]); await page.waitForTimeout(1500); }
   if (shot) { await page.waitForTimeout(800); await page.screenshot({ path: shot }); }
   if (errors.length) console.log('ERRORES:', errors);

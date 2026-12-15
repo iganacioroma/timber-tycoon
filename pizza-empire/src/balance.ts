@@ -257,7 +257,7 @@ export const RECEPTION = {
   dinerSpawnMult: 1.7,
   /** Atril en la entrada del salón: la recepcionista lleva a cada grupo a su mesa. */
   podium: [4.6, 9.7] as [number, number],
-  speed: 2.8,
+  speed: 4.2,
 };
 
 /** Salones a los costados: canteros bajos que los separan del pasillo del medio. */
