@@ -48,6 +48,33 @@ interface Pad {
   def: B.PadDef;
   mesh: M.PadMesh;
 }
+interface Seat {
+  pos: THREE.Vector3;
+  table: THREE.Vector3;
+  diner: Diner | null;
+  /** Caja de pizza sobre la mesa mientras come. */
+  plate: THREE.Object3D | null;
+}
+interface Diner {
+  m: M.PersonModel;
+  pos: THREE.Vector3;
+  state: 'toSeat' | 'wait' | 'eat' | 'leave';
+  seat: Seat;
+  t: number;
+  patience: number;
+  bar: THREE.Group;
+  bubble: THREE.Sprite;
+  hot: boolean;
+  /** Mozo que ya viene con su pizza. */
+  claimed: boolean;
+}
+interface Waiter {
+  m: M.PersonModel;
+  pos: THREE.Vector3;
+  carry: number;
+  cd: number;
+  target: Diner | null;
+}
 interface Box2 {
   x0: number;
   x1: number;
@@ -80,6 +107,11 @@ export class Game {
   helpers: Helper[] = [];
   scooter: { group: THREE.Group; state: 'wait' | 'out'; t: number; load: number; home: THREE.Vector3 } | null = null;
   pads = new Map<B.PadId, Pad>();
+  seats: Seat[] = [];
+  diners: Diner[] = [];
+  waiters: Waiter[] = [];
+  private dinerT = 0;
+  private tableHintUntil = 0;
   private padPaid: Partial<Record<B.PadId, number>> = {};
   private obstacles: Box2[] = [];
   private spawnT = 0;
@@ -88,7 +120,6 @@ export class Game {
   private stageBuilt = -1;
   /** Hasta cuándo se muestra el aviso de la propina (al contratar el primer chef). */
   private tipHintUntil = 0;
-  private seated: THREE.Object3D[] = [];
   /** Para el bot de pruebas: segundos de juego en que se hizo cada compra. */
   buyLog: { id: string; t: number }[] = [];
 
@@ -151,8 +182,7 @@ export class Game {
   }
   price() {
     const st = B.STAGES[this.stage];
-    const tables = Save.has('tables') ? B.EFFECTS.tablesPriceMult : 1;
-    return Math.round(B.CUSTOMER.price * st.priceMult * tables * B.cityIncomeMult(Save.data.city));
+    return Math.round(B.CUSTOMER.price * st.priceMult * B.cityIncomeMult(Save.data.city));
   }
   cost(def: B.PadDef) {
     return Math.round(def.cost * B.cityCostMult(Save.data.city));
@@ -193,25 +223,24 @@ export class Game {
       b.position.set(1.6, 0, 1.3);
       this.world.add(b);
     }
-    // mesas
-    this.seated = [];
-    if (Save.has('tables')) {
-      const spots = stage >= 2 ? [[4.5, 5], [7.5, 5], [4.5, 8], [7.5, 8], [-4.5, 8], [-7.5, 8]] : [[4.5, 5], [7.5, 5], [4.5, 8], [7.5, 8]];
-      for (const [x, z] of spots) {
+    // mesas de los salones (cada mesa, 2 sillas). Los clientes sentados se conservan.
+    const oldSeats = this.seats;
+    this.seats = [];
+    for (const room of ['dining', 'hall'] as B.PadId[]) {
+      if (!Save.has(room)) continue;
+      for (const [x, z] of B.DINING.rooms[room]) {
         const t = M.makeTable();
         t.position.set(x, 0, z);
         this.world.add(t);
-        this.obstacles.push({ x0: x - 1.3, x1: x + 1.3, z0: z - 0.6, z1: z + 0.6 });
-        // un cliente sentado comiendo
-        const p = M.makePerson(randomShirt(), { hair: randomHair() });
-        p.group.position.set(x - 0.85, 0.05, z);
-        p.group.rotation.y = Math.PI / 2;
-        p.legL.rotation.x = p.legR.rotation.x = -1.3;
-        p.body.position.y = 0.0;
-        this.world.add(p.group);
-        this.seated.push(p.body);
+        this.obstacles.push({ x0: x - 0.6, x1: x + 0.6, z0: z - 0.6, z1: z + 0.6 });
+        for (const sx of [-1, 1]) {
+          const old = oldSeats[this.seats.length];
+          this.seats.push({ pos: new THREE.Vector3(x + sx * 0.85, 0, z), table: new THREE.Vector3(x, 0, z), diner: old?.diner ?? null, plate: old?.plate ?? null });
+        }
       }
     }
+    for (const seat of this.seats) if (seat.diner) seat.diner.seat = seat;
+
     // árboles de decoración
     for (const [x, z, s] of [[-13, -7, 1.2], [-15, 2, 1], [16, -6, 1.3], [17, 4, 1], [-12, 9, 0.9], [14, 9, 1], [-18, -3, 1.4], [20, 0, 1.2]]) {
       const t = M.makeTree(s);
@@ -255,10 +284,22 @@ export class Game {
     }
     while (this.helpers.length > wantHelpers) this.dyn.remove(this.helpers.pop()!.m.group);
 
+    // mozos
+    const wantWaiters = (['waiter1', 'waiter2'] as B.PadId[]).filter((h) => Save.has(h)).length;
+    while (this.waiters.length < wantWaiters) {
+      const m = M.makePerson(0x1f2d3d, { pants: 0x111111 });
+      m.body.add(M.box(0.2, 0.08, 0.04, 0xd9443a, 0, 1.0, 0.21)); // moñito
+      const pos = new THREE.Vector3(3 + this.waiters.length, 0, 3.5);
+      m.group.position.copy(pos);
+      this.dyn.add(m.group);
+      this.waiters.push({ m, pos, carry: 0, cd: 0, target: null });
+    }
+    while (this.waiters.length > wantWaiters) this.dyn.remove(this.waiters.pop()!.m.group);
+
     // moto de delivery
     if (Save.has('scooter') && !this.scooter) {
       const g = M.makeScooter();
-      const home = new THREE.Vector3(-5.2, 0, 5.2);
+      const home = new THREE.Vector3(-10.4, 0, 3.2);
       g.position.copy(home);
       this.dyn.add(g);
       this.scooter = { group: g, state: 'wait', t: 0, load: 0, home };
@@ -345,7 +386,8 @@ export class Game {
     this.updatePads(dt);
     this.updateGuide();
     this.animateStacks(dt);
-    for (const s of this.seated) s.rotation.x = Math.sin(this.time * 3 + s.id) * 0.05;
+    this.updateDiners(dt);
+    for (const w of this.waiters) this.updateWaiter(w, dt);
     this.hud.setMoney(Save.data.money);
     this.saveT += dt;
     if (this.saveT > B.SAVE_EVERY) {
@@ -401,6 +443,17 @@ export class Game {
           Sound.pickup();
           return;
         }
+      }
+    }
+    // llevarle la pizza a un cliente sentado (paga más y con propina)
+    if (p.carry > 0) {
+      const d = this.diners.find((d) => d.state === 'wait' && !d.claimed && dist2(p.pos, d.pos) < B.DINING.reach);
+      if (d) {
+        p.carry--;
+        p.cd = B.PLAYER.dropInterval * 2;
+        syncStack(p.m.stack, p.carry, 'carry');
+        this.serveDiner(d, true);
+        return;
       }
     }
     // dejar en el mostrador
@@ -507,6 +560,142 @@ export class Game {
     if (moving) h.m.group.rotation.y = Math.atan2(target.x - h.pos.x, target.z - h.pos.z);
     h.m.group.position.copy(h.pos);
     M.animatePerson(h.m, this.time + idxSeed(h), moving);
+  }
+
+  // ---------- Salón ----------
+  private updateDiners(dt: number) {
+    // llega gente a sentarse si hay silla libre
+    const free = this.seats.filter((s) => !s.diner);
+    this.dinerT += dt;
+    if (free.length && this.dinerT >= B.DINING.spawnEvery) {
+      this.dinerT = 0;
+      const seat = free[Math.floor(Math.random() * free.length)];
+      const m = M.makePerson(randomShirt(), { hair: randomHair(), pants: Math.random() < 0.5 ? 0x2a3a5a : 0x3a3f47 });
+      const bar = M.makePatienceBar();
+      const bubble = M.makeBubble('🍕');
+      bubble.visible = false;
+      m.group.add(bar, bubble);
+      const pos = SPAWN.clone();
+      m.group.position.copy(pos);
+      this.dyn.add(m.group);
+      const d: Diner = { m, pos, state: 'toSeat', seat, t: 0, patience: B.DINING.patience, bar, bubble, hot: false, claimed: false };
+      seat.diner = d;
+      this.diners.push(d);
+    }
+    for (let i = this.diners.length - 1; i >= 0; i--) {
+      const d = this.diners[i];
+      if (d.state === 'toSeat') {
+        const moving = moveTo(d.pos, d.seat.pos, B.CUSTOMER.speed, dt);
+        d.m.group.rotation.y = Math.atan2(d.seat.pos.x - d.pos.x, d.seat.pos.z - d.pos.z);
+        M.animatePerson(d.m, this.time + i, moving);
+        if (!moving) {
+          d.state = 'wait';
+          M.sitPerson(d.m, true);
+          d.m.group.rotation.y = Math.atan2(d.seat.table.x - d.pos.x, d.seat.table.z - d.pos.z);
+          d.bubble.visible = true;
+        }
+      } else if (d.state === 'wait') {
+        d.patience -= dt;
+        d.bubble.position.y = 2.5 + Math.sin(this.time * 4 + i) * 0.08;
+        const frac = d.patience / B.DINING.patience;
+        d.bar.visible = frac < B.CUSTOMER.patienceShowBelow;
+        if (d.bar.visible) {
+          M.setPatience(d.bar, frac);
+          d.bar.quaternion.copy(this.camera.quaternion).premultiply(d.m.group.quaternion.clone().invert());
+        }
+        if (d.patience <= 0) {
+          this.dinerLeaves(d);
+          this.stats.angry++;
+          Sound.angry();
+          const sp = this.toScreen(d.pos.clone().add(new THREE.Vector3(0, 2.2, 0)));
+          this.hud.float('😡', sp.x, sp.y, 'angry');
+        }
+      } else if (d.state === 'eat') {
+        d.t -= dt;
+        d.m.body.rotation.x = Math.sin(this.time * 8 + i) * 0.06;
+        if (d.t <= 0) {
+          d.m.body.rotation.x = 0;
+          const amount = this.price() * B.DINING.priceMult * (d.hot ? B.TIP.mult : 1);
+          if (d.hot) this.stats.tips++;
+          this.earn(amount, d.pos, d.hot);
+          Save.data.sold++;
+          this.dinerLeaves(d);
+        }
+      } else {
+        const moving = moveTo(d.pos, EXIT, B.CUSTOMER.speed * 1.2, dt);
+        d.m.group.rotation.y = Math.atan2(EXIT.x - d.pos.x, EXIT.z - d.pos.z);
+        M.animatePerson(d.m, this.time + i, true);
+        if (!moving) {
+          this.dyn.remove(d.m.group);
+          this.diners.splice(i, 1);
+        }
+      }
+      d.m.group.position.copy(d.pos);
+    }
+  }
+
+  private serveDiner(d: Diner, hot: boolean) {
+    d.state = 'eat';
+    d.t = B.DINING.eatTime;
+    d.hot = hot;
+    d.bubble.visible = false;
+    d.bar.visible = false;
+    const plate = M.makePizzaBox();
+    M.setBoxHot(plate, hot);
+    plate.position.set(d.seat.table.x + (d.seat.pos.x - d.seat.table.x) * 0.35, 0.73, d.seat.table.z);
+    this.dyn.add(plate);
+    d.seat.plate = plate;
+    Sound.drop();
+  }
+
+  private dinerLeaves(d: Diner) {
+    d.state = 'leave';
+    d.bubble.visible = false;
+    d.bar.visible = false;
+    M.sitPerson(d.m, false);
+    if (d.seat.plate) this.dyn.remove(d.seat.plate);
+    d.seat.plate = null;
+    d.seat.diner = null;
+  }
+
+  private updateWaiter(w: Waiter, dt: number) {
+    w.cd -= dt;
+    let target: THREE.Vector3;
+    if (w.target && w.target.state !== 'wait') w.target = null;
+    if (w.carry === 0) {
+      // a buscar pizzas al mostrador (lado de los clientes, a un costado de la fila)
+      const idx = this.waiters.indexOf(w);
+      target = new THREE.Vector3(this.counter.pos.x + 2.3 + idx * 0.2, 0, this.counter.pos.z + 0.9);
+      const waiting = this.diners.filter((d) => d.state === 'wait' && !d.claimed).length;
+      if (dist2(w.pos, target) < 0.4 && w.cd <= 0 && this.counter.pile > 0 && waiting > 0) {
+        const n = Math.min(B.WAITER.carry, waiting, this.counter.pile);
+        this.takeFromCounter(n);
+        w.carry = n;
+        w.cd = B.WAITER.pickInterval;
+        syncStack(w.m.stack, w.carry, 'carry');
+      }
+    } else {
+      if (!w.target) {
+        const free = this.diners.filter((d) => d.state === 'wait' && !d.claimed).sort((a, b) => a.patience - b.patience);
+        w.target = free[0] ?? null;
+        if (w.target) w.target.claimed = true;
+      }
+      if (!w.target) {
+        target = w.pos.clone();
+      } else {
+        target = w.target.pos.clone().add(new THREE.Vector3(0, 0, 0.9));
+        if (dist2(w.pos, target) < 0.4) {
+          w.carry--;
+          syncStack(w.m.stack, w.carry, 'carry');
+          this.serveDiner(w.target, false);
+          w.target = null;
+        }
+      }
+    }
+    const moving = moveTo(w.pos, target, B.WAITER.speed, dt);
+    if (moving) w.m.group.rotation.y = Math.atan2(target.x - w.pos.x, target.z - w.pos.z);
+    w.m.group.position.copy(w.pos);
+    M.animatePerson(w.m, this.time + idxSeed(w), moving);
   }
 
   /** Clientes por segundo: un poco más que lo que producen los hornos. */
@@ -681,6 +870,7 @@ export class Game {
     }
     Save.data.bought.push(def.id);
     if (def.id === 'helper1') this.tipHintUntil = this.time + B.TIP.hintSeconds;
+    if (def.id === 'dining') this.tableHintUntil = this.time + B.DINING.hintSeconds;
     // si aparece un horno donde estás parado, quedás adelante (al lado de su pila), no atrás
     if (B.OVEN_SLOTS.some((o) => o.pad === def.id)) this.player.pos.set(def.at[0], 0, def.at[1] + 1.9);
     Sound.buy();
@@ -708,10 +898,15 @@ export class Game {
     this.hud.banner(`WELCOME TO ${B.CITIES[Save.data.city % B.CITIES.length].name.toUpperCase()}!`, true);
   }
 
-  /** Saca los hornos y sus pilas de cajas del mundo (al mudarse o reiniciar). */
+  /** Saca hornos, pilas de cajas y el salón (al mudarse o reiniciar). */
   private clearOvens() {
     for (const o of this.ovens) this.dyn.remove(o.pileGroup);
     this.ovens = [];
+    // también el salón: clientes sentados y pizzas en las mesas
+    for (const d of this.diners) this.dyn.remove(d.m.group);
+    for (const seat of this.seats) if (seat.plate) this.dyn.remove(seat.plate);
+    this.diners = [];
+    this.seats = [];
   }
 
   private resetAll() {
@@ -756,6 +951,7 @@ export class Game {
     }
     // no mostrar la flecha si ya estás ahí
     if (this.time < this.tipHintUntil) text = '🔥 Pizzas YOU serve pay x2 TIPS!';
+    if (this.time < this.tableHintUntil) text = '🪑 Bring pizzas to the tables!';
     if (target && dist2(p.pos, target) < 1.2) target = null;
     this.arrow.visible = !!target;
     if (target) {
@@ -778,7 +974,7 @@ export class Game {
   /** Las cajas nuevas aparecen con un "pop". */
   private animateStacks(dt: number) {
     const k = 1 - Math.exp(-dt * 14);
-    const groups = [this.player.m.stack, this.counter.pileGroup, ...this.ovens.map((o) => o.pileGroup), ...this.helpers.map((h) => h.m.stack)];
+    const groups = [this.player.m.stack, this.counter.pileGroup, ...this.ovens.map((o) => o.pileGroup), ...this.helpers.map((h) => h.m.stack), ...this.waiters.map((w) => w.m.stack)];
     for (const g of groups) for (const c of g.children) if (c.scale.x < 0.999) c.scale.setScalar(c.scale.x + (1 - c.scale.x) * k);
     // la pila del jugador se balancea un poco al caminar
     this.player.m.stack.rotation.z = this.player.moving ? Math.sin(this.time * 6) * 0.04 * Math.min(1, this.player.carry / 6) : 0;

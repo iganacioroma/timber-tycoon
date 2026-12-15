@@ -101,8 +101,8 @@ export const FIRST_MINUTE = {
 };
 
 export type PadId =
-  | 'oven2' | 'bag1' | 'helper1' | 'pizzeria' | 'oven3' | 'tables' | 'helper2' | 'fastOvens'
-  | 'oven4' | 'restaurant' | 'bag2' | 'scooter' | 'oven5' | 'helper3' | 'oven6' | 'newCity';
+  | 'oven2' | 'bag1' | 'helper1' | 'pizzeria' | 'dining' | 'oven3' | 'waiter1' | 'helper2' | 'fastOvens'
+  | 'oven4' | 'restaurant' | 'hall' | 'bag2' | 'waiter2' | 'scooter' | 'oven5' | 'helper3' | 'oven6' | 'newCity';
 
 export interface PadDef {
   id: PadId;
@@ -124,18 +124,21 @@ export const PADS: PadDef[] = [
   { id: 'bag1', icon: '🎒', title: 'BIG BAG', cost: 25, at: [4.4, 0.4], msg: 'CARRY x2!' },
   { id: 'helper1', icon: '👨‍🍳', title: 'CHEF', cost: 45, at: [-4.4, 0.4], msg: 'CHEF HIRED!' },
   { id: 'pizzeria', icon: '🏠', title: 'PIZZERIA', cost: 300, at: [4.4, 0.4], msg: 'NOW A PIZZERIA!' },
-  { id: 'oven3', icon: '🔥', title: 'OVEN #3', cost: 450, at: [4.6, -3.2], msg: '3rd OVEN!' },
-  { id: 'tables', icon: '🪑', title: 'TABLES', cost: 650, at: [5.2, 5.2], msg: 'PRICES UP!' },
-  { id: 'helper2', icon: '👨‍🍳', title: 'CHEF #2', cost: 850, at: [-7.2, 0.4], msg: 'CHEF HIRED!' },
-  { id: 'fastOvens', icon: '⚡', title: 'FAST OVENS', cost: 1200, at: [7.4, 0.4], msg: 'OVENS x2 SPEED!' },
+  { id: 'dining', icon: '🪑', title: 'DINING ROOM', cost: 400, at: [6, 6.5], msg: 'DINING ROOM OPEN!' },
+  { id: 'oven3', icon: '🔥', title: 'OVEN #3', cost: 500, at: [4.6, -3.2], msg: '3rd OVEN!' },
+  { id: 'waiter1', icon: '🤵', title: 'WAITER', cost: 700, at: [9.4, 2.4], msg: 'WAITER HIRED!' },
+  { id: 'helper2', icon: '👨‍🍳', title: 'CHEF #2', cost: 900, at: [-7.2, 0.4], msg: 'CHEF HIRED!' },
+  { id: 'fastOvens', icon: '⚡', title: 'FAST OVENS', cost: 1000, at: [7.4, 0.4], msg: 'OVENS x2 SPEED!' },
   { id: 'oven4', icon: '🔥', title: 'OVEN #4', cost: 1500, at: [7.6, -3.2], msg: '4th OVEN!' },
-  { id: 'restaurant', icon: '🏛️', title: 'RESTAURANT', cost: 2400, at: [4.4, 0.4], msg: 'NOW A RESTAURANT!' },
-  { id: 'bag2', icon: '🎒', title: 'HUGE BAG', cost: 2700, at: [-4.4, 0.4], msg: 'CARRY x2!' },
-  { id: 'scooter', icon: '🛵', title: 'DELIVERY', cost: 3400, at: [-5.2, 5.2], msg: 'DELIVERY OPEN!' },
-  { id: 'oven5', icon: '🔥', title: 'OVEN #5', cost: 4200, at: [-4.4, -3.2], msg: '5th OVEN!' },
-  { id: 'helper3', icon: '👨‍🍳', title: 'CHEF #3', cost: 4800, at: [-7.2, 0.4], msg: 'CHEF HIRED!' },
-  { id: 'oven6', icon: '🔥', title: 'OVEN #6', cost: 5600, at: [10.6, -3.2], msg: '6th OVEN!' },
-  { id: 'newCity', icon: '✈️', title: 'NEW CITY', cost: 10000, at: [4.4, 0.4], msg: '' },
+  { id: 'restaurant', icon: '🏛️', title: 'RESTAURANT', cost: 2000, at: [4.4, 0.4], msg: 'NOW A RESTAURANT!' },
+  { id: 'hall', icon: '🪑', title: 'BIG HALL', cost: 2200, at: [-6, 6.5], msg: 'BIG HALL OPEN!' },
+  { id: 'bag2', icon: '🎒', title: 'HUGE BAG', cost: 2400, at: [-4.4, 0.4], msg: 'CARRY x2!' },
+  { id: 'waiter2', icon: '🤵', title: 'WAITER #2', cost: 2600, at: [9.4, 2.4], msg: 'WAITER HIRED!' },
+  { id: 'scooter', icon: '🛵', title: 'DELIVERY', cost: 3000, at: [-10.4, 3.2], msg: 'DELIVERY OPEN!' },
+  { id: 'oven5', icon: '🔥', title: 'OVEN #5', cost: 3400, at: [-4.4, -3.2], msg: '5th OVEN!' },
+  { id: 'helper3', icon: '👨‍🍳', title: 'CHEF #3', cost: 3800, at: [-7.2, 0.4], msg: 'CHEF HIRED!' },
+  { id: 'oven6', icon: '🔥', title: 'OVEN #6', cost: 4400, at: [10.6, -3.2], msg: '6th OVEN!' },
+  { id: 'newCity', icon: '✈️', title: 'NEW CITY', cost: 9000, at: [4.4, 0.4], msg: '' },
 ];
 
 /** Hornos: posición (x, z) de cada uno y qué compra lo habilita (el 1 viene de entrada). */
@@ -155,7 +158,32 @@ export const COUNTER_AT: [number, number] = [0, 2.2];
 export const EFFECTS = {
   bagMult: 2,
   fastOvensMult: 0.5,
-  tablesPriceMult: 1.4,
+};
+
+/** Salón: clientes que se sientan y hay que llevarles la pizza (vos o un mozo). */
+export const DINING = {
+  /** Mesas (x, z) de cada salón. Cada mesa tiene 2 sillas. */
+  rooms: {
+    dining: [[4.5, 5], [7.5, 5], [4.5, 8], [7.5, 8]],
+    hall: [[-4.5, 5], [-7.5, 5], [-4.5, 8], [-7.5, 8]],
+  } as Record<string, [number, number][]>,
+  /** Cada cuánto llega un cliente para sentarse (si hay silla libre). */
+  spawnEvery: 3.2,
+  /** El cliente sentado paga más que el de mostrador. */
+  priceMult: 1.5,
+  /** Paciencia esperando la comida (corre siempre). */
+  patience: 30,
+  eatTime: 4,
+  /** Distancia para entregarle la pizza. */
+  reach: 1.4,
+  /** Segundos del aviso al abrir el salón. */
+  hintSeconds: 7,
+};
+
+export const WAITER = {
+  speed: 3.0,
+  carry: 2,
+  pickInterval: 0.3,
 };
 
 /** El costo de todo sube un poco en cada ciudad nueva (pero ganás más). */
@@ -174,7 +202,7 @@ export const CAMERA = {
   tallPortrait: 19,
   tallLandscape: 14,
   /** +% de alejamiento por etapa del local. */
-  stageZoom: 0.18,
+  stageZoom: 0.25,
   /** Mínimo de metros a lo ancho (celular parado). */
   minUnitsWide: 13,
   follow: 5,

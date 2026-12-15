@@ -38,7 +38,11 @@ const lazy = process.env.LAZY === '1';
         const cap = g.carryCap();
         const ov = [...g.ovens].sort((a, b) => b.pile - a.pile)[0];
         if (p.carry < cap && ov && ov.pile > 0 && !(p.carry > 0 && g.counter.pile === 0 && ov.pile < 2)) target = { x: ov.pilePos.x, z: ov.pilePos.z + 0.7 };
-        else if (p.carry > 0) target = { x: g.counter.pos.x, z: g.counter.pos.z - 1.0 };
+        else if (p.carry > 0) {
+          // primero los clientes sentados (pagan más), si no al mostrador
+          const d = g.diners.filter((d) => d.state === 'wait' && !d.claimed).sort((a, b) => Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) - Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z))[0];
+          target = d && g.counter.pile > 2 ? { x: d.pos.x, z: d.pos.z + 0.9 } : { x: g.counter.pos.x, z: g.counter.pos.z - 1.0 };
+        }
         else target = { x: ov.pilePos.x, z: ov.pilePos.z + 0.7 };
       }
       const dx = target.x - p.pos.x, dz = target.z - p.pos.z, d = Math.hypot(dx, dz);

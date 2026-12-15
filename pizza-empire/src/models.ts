@@ -368,3 +368,40 @@ export class PadMesh {
     this.tex.needsUpdate = true;
   }
 }
+
+/** Globito con un emoji arriba de la cabeza (siempre mira a la cámara). */
+const bubbleTex = new Map<string, THREE.CanvasTexture>();
+export function makeBubble(emoji: string) {
+  let tex = bubbleTex.get(emoji);
+  if (!tex) {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 128;
+    const c = cv.getContext('2d')!;
+    c.fillStyle = '#fff';
+    c.beginPath();
+    c.arc(64, 58, 50, 0, Math.PI * 2);
+    c.moveTo(50, 100);
+    c.lineTo(64, 124);
+    c.lineTo(78, 100);
+    c.fill();
+    c.font = '60px sans-serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(emoji, 64, 62);
+    tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    bubbleTex.set(emoji, tex);
+  }
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false }));
+  s.scale.set(0.9, 0.9, 1);
+  s.position.y = 2.5;
+  s.renderOrder = 10;
+  return s;
+}
+
+/** Postura sentada (piernas hacia adelante). */
+export function sitPerson(p: PersonModel, seated: boolean) {
+  p.legL.rotation.x = p.legR.rotation.x = seated ? -1.4 : 0;
+  p.legL.position.y = p.legR.position.y = seated ? 0.35 : 0.21;
+  p.body.position.y = seated ? 0.05 : 0;
+}

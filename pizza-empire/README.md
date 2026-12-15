@@ -14,3 +14,4 @@ primera compra en segundos, todo en inglés, pensado para celular parado.
 
 Bot (v0.2, 15/12/2026): con propina x2 y clientes que se van. Jugando activo: restaurante 4:36, nueva ciudad 9:07. Sin cargar vos (LAZY=1): restaurante 11:16 (el jugador importa).
 Una persona real tarda más o menos 1,5 veces lo que tarda el bot.
+Bot (v0.3): salón con mesas que hay que atender y mozos. Activo: pizzería 0:55, salón 1:35, restaurante 5:54.
