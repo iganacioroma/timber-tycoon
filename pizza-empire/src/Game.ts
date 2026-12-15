@@ -79,7 +79,9 @@ interface Seat {
 interface Diner {
   m: M.PersonModel;
   pos: THREE.Vector3;
-  state: 'toSeat' | 'wait' | 'eat' | 'leave';
+  state: 'toHost' | 'follow' | 'toSeat' | 'wait' | 'eat' | 'leave';
+  /** Lugar en la fila de la recepción. */
+  hostSpot: number;
   seat: Seat;
   t: number;
   patience: number;
@@ -95,6 +97,8 @@ interface Waiter {
   carry: number;
   cd: number;
   target: Diner | null;
+  /** Clientes que ya le tocan (uno por pizza que lleva). */
+  targets: Diner[];
 }
 interface Vehicle {
   group: THREE.Group;
@@ -154,6 +158,7 @@ export class Game {
   /** Cajas registradoras (desde la pizzería). */
   regs: { x: number; cust: Customer | null; staff: M.PersonModel | null; t: number }[] = [];
   receptionist: M.PersonModel | null = null;
+  host = { pos: new THREE.Vector3(), mode: 'idle' as 'idle' | 'lead' | 'back', table: null as THREE.Vector3 | null, group: [] as Diner[] };
   /** Teles con las órdenes (restaurante). */
   private tvs: { ctx: CanvasRenderingContext2D; tex: THREE.CanvasTexture }[] = [];
   private tvShown = -1;
@@ -290,18 +295,21 @@ export class Game {
     // mesas de los salones (cada mesa, 2 sillas). Los clientes sentados se conservan.
     const oldSeats = this.seats;
     this.seats = [];
-    for (const room of ['dining', 'hall'] as B.PadId[]) {
-      if (!Save.has(room)) continue;
-      for (const [x, z] of B.DINING.rooms[room]) {
-        const t = M.makeTable();
+    if (Save.has('dining')) {
+      const family = Save.has('hall');
+      for (const [x, z] of B.DINING.tables) {
+        const t = M.makeTable(family ? B.DINING.familySeats : 2);
         t.position.set(x, 0, z);
         this.world.add(t);
-        this.obstacles.push({ x0: x - 0.6, x1: x + 0.6, z0: z - 0.6, z1: z + 0.6 });
-        for (const sx of [-1, 1]) {
+        this.obstacles.push({ x0: x - 0.7, x1: x + 0.7, z0: z - 0.7, z1: z + 0.7 });
+        const spots: [number, number][] = family ? [[-0.85, 0], [0.85, 0], [0, -0.85], [0, 0.85]] : [[-0.85, 0], [0.85, 0]];
+        for (const [sx, sz] of spots) {
           const old = oldSeats[this.seats.length];
-          this.seats.push({ pos: new THREE.Vector3(x + sx * 0.85, 0, z), table: new THREE.Vector3(x, 0, z), diner: old?.diner ?? null, plate: old?.plate ?? null });
+          this.seats.push({ pos: new THREE.Vector3(x + sx, 0, z + sz), table: new THREE.Vector3(x, 0, z), diner: old?.diner ?? null, plate: old?.plate ?? null });
         }
       }
+      // si quedaron clientes de sillas que ya no existen, se van
+      for (const o of oldSeats.slice(this.seats.length)) if (o.diner && o.diner.state !== 'leave') o.diner.state = 'leave';
     }
     for (const seat of this.seats) if (seat.diner) seat.diner.seat = seat;
 
@@ -402,7 +410,7 @@ export class Game {
       const pos = new THREE.Vector3(3 + this.waiters.length, 0, 3.5);
       m.group.position.copy(pos);
       this.dyn.add(m.group);
-      this.waiters.push({ m, pos, carry: 0, cd: 0, target: null });
+      this.waiters.push({ m, pos, carry: 0, cd: 0, target: null, targets: [] });
     }
     while (this.waiters.length > wantWaiters) this.dyn.remove(this.waiters.pop()!.m.group);
 
@@ -413,14 +421,18 @@ export class Game {
     }
     if (Save.has('reception')) {
       const [px, pz] = B.RECEPTION.podium;
-      this.world.add(M.box(0.8, 1.1, 0.5, 0x5a3a1b, px + 0.7, 0, pz));
-      this.world.add(M.box(0.9, 0.06, 0.6, M.C.yellow, px + 0.7, 1.1, pz));
-      this.obstacles.push({ x0: px + 0.3, x1: px + 1.1, z0: pz - 0.25, z1: pz + 0.25 });
+      this.world.add(M.box(0.5, 1.1, 0.8, 0x5a3a1b, px - 0.7, 0, pz));
+      this.world.add(M.box(0.6, 0.06, 0.9, M.C.yellow, px - 0.7, 1.1, pz));
+      this.obstacles.push({ x0: px - 0.95, x1: px - 0.45, z0: pz - 0.4, z1: pz + 0.4 });
       const r = M.makePerson(0xd94f8a, { hair: 0x1b1b1b, pants: 0x2a2f3a });
       r.group.position.set(px, 0, pz);
-      r.group.rotation.y = Math.PI / 2;
+      r.group.rotation.y = -Math.PI / 2;
       this.dyn.add(r.group);
       this.receptionist = r;
+      this.host.pos.set(px, 0, pz);
+      this.host.mode = 'idle';
+      for (const d of this.host.group) if (d.state === 'follow') d.state = 'toSeat';
+      this.host.group = [];
     }
 
     // ventanillas (delivery a la izquierda, auto-pizza a la derecha)
@@ -547,10 +559,10 @@ export class Game {
     for (const [room, sx] of [['dining', 1]] as [B.PadId, number][]) {
       if (!Save.has(room)) continue;
       const x = sx * P.x;
-      const len = g.front - P.z0;
+      const len = P.z1 - P.z0;
       this.world.add(M.box(0.5, 0.6, len, 0x8a5a33, x, 0, P.z0 + len / 2));
-      for (let z = P.z0 + 0.5; z < g.front - 0.3; z += 0.9) this.world.add(M.makeBush(x, z));
-      this.obstacles.push({ x0: x - 0.25, x1: x + 0.25, z0: P.z0, z1: g.front });
+      for (let z = P.z0 + 0.4; z < P.z1 - 0.2; z += 0.9) this.world.add(M.makeBush(x, z));
+      this.obstacles.push({ x0: x - 0.25, x1: x + 0.25, z0: P.z0, z1: P.z1 });
     }
     // teles con las órdenes arriba del mostrador (restaurante)
     this.tvs = [];
@@ -581,19 +593,17 @@ export class Game {
     return new THREE.Vector3(Math.max(d0 + 0.8, Math.min(d1 - 0.8, target.x)), 0, outside ? f + 1.2 : f - 1.2);
   }
 
-  /** Para cruzar entre el pasillo y un salón, rodear el cantero por adelante del mostrador. */
+  /** Para entrar/salir del salón (derecha) se pasa por adelante del cantero, junto a la recepción. */
   private viaPartition(pos: THREE.Vector3, target: THREE.Vector3) {
     const P = B.PARTITION;
     const f = B.LAYOUT.big.front;
-    const side = (v: THREE.Vector3) => (v.z > f ? 0 : v.x > P.x ? 1 : v.x < -P.x ? -1 : 0);
+    const side = (v: THREE.Vector3) => (v.z <= f && v.x > P.x && v.z > P.z0 - 0.6 ? 1 : 0);
     const a = side(pos);
     const b = side(target);
     if (a === b) return target;
-    const low = P.z0 - 0.8;
-    if (pos.z > P.z0 - 0.4) return new THREE.Vector3(pos.x, 0, low);
-    // ya abajo de los canteros: pasar por la punta
-    if (a !== 0) return new THREE.Vector3(a * (P.x - 0.6), 0, low);
-    return new THREE.Vector3(b * (P.x + 0.6), 0, low);
+    const here = new THREE.Vector3(a ? P.x + 0.9 : P.x - 0.9, 0, P.openZ);
+    const there = new THREE.Vector3(b ? P.x + 0.9 : P.x - 0.9, 0, P.openZ);
+    return dist2(pos, here) < 0.3 ? there : here;
   }
 
   /** ¿Está del lado de adelante de la mesada, a mano para agarrar? */
@@ -733,7 +743,7 @@ export class Game {
     this.updateCashier(dt);
     this.updateRegisters();
     this.updateTVs();
-    if (this.receptionist) this.receptionist.body.rotation.z = Math.sin(this.time * 2) * 0.05;
+    this.updateHost(dt);
     this.hud.setMoney(Save.data.money);
     this.saveT += dt;
     if (this.saveT > B.SAVE_EVERY) {
@@ -1011,28 +1021,56 @@ export class Game {
 
   // ---------- Salón ----------
   private updateDiners(dt: number) {
-    // llega gente a sentarse si hay silla libre
+    // llegan grupos (familias con FAMILY TABLES) a una mesa libre
     const free = this.seats.filter((s) => !s.diner);
     this.dinerT += dt;
-    const every = B.DINING.spawnEvery / (Save.has('reception') ? B.RECEPTION.dinerSpawnMult : 1);
-    if (free.length && this.dinerT >= every) {
+    const rec = !!this.receptionist;
+    const every = B.DINING.spawnEvery / (rec ? B.RECEPTION.dinerSpawnMult : 1);
+    const hostLine = this.diners.filter((d) => d.state === 'toHost');
+    if (free.length && this.dinerT >= every && hostLine.length < 8) {
       this.dinerT = 0;
-      const seat = free[Math.floor(Math.random() * free.length)];
-      const m = M.makePerson(randomShirt(), { hair: randomHair(), pants: Math.random() < 0.5 ? 0x2a3a5a : 0x3a3f47 });
-      const bar = M.makePatienceBar();
-      const bubble = M.makeBubble('🍕');
-      bubble.visible = false;
-      m.group.add(bar, bubble);
-      const pos = SPAWN.clone();
-      m.group.position.copy(pos);
-      this.dyn.add(m.group);
-      const d: Diner = { m, pos, state: 'toSeat', seat, t: 0, patience: B.DINING.patience, bar, bubble, hot: false, claimed: false };
-      seat.diner = d;
-      this.diners.push(d);
+      // mesa con más sillas libres
+      const byTable = new Map<THREE.Vector3, Seat[]>();
+      for (const st of free) byTable.set(st.table, [...(byTable.get(st.table) ?? []), st]);
+      const best = [...byTable.values()].sort((a, b) => b.length - a.length)[0];
+      const n = best.length > 2 ? 2 + Math.floor(Math.random() * (best.length - 1)) : best.length;
+      for (let k = 0; k < n; k++) {
+        const seat = best[k];
+        const m = M.makePerson(randomShirt(), { hair: randomHair(), pants: Math.random() < 0.5 ? 0x2a3a5a : 0x3a3f47 });
+        if (k >= 2) m.group.scale.setScalar(0.72); // chicos
+        const bar = M.makePatienceBar();
+        const bubble = M.makeBubble('🍕');
+        bubble.visible = false;
+        m.group.add(bar, bubble);
+        const pos = SPAWN.clone().add(new THREE.Vector3(k * 0.6, 0, 0));
+        m.group.position.copy(pos);
+        this.dyn.add(m.group);
+        const d: Diner = { m, pos, state: rec ? 'toHost' : 'toSeat', hostSpot: 0, seat, t: 0, patience: B.DINING.patience, bar, bubble, hot: false, claimed: false };
+        seat.diner = d;
+        this.diners.push(d);
+      }
     }
+    // fila de la recepción (afuera del salón, a la izquierda del atril)
+    this.diners.filter((d) => d.state === 'toHost').forEach((d, i) => (d.hostSpot = i));
     for (let i = this.diners.length - 1; i >= 0; i--) {
       const d = this.diners[i];
-      if (d.state === 'toSeat') {
+      if (d.state === 'toHost') {
+        const [px, pz] = B.RECEPTION.podium;
+        const spot = new THREE.Vector3(px - 1.8 - (d.hostSpot % 4) * 0.7, 0, pz + 0.2 - Math.floor(d.hostSpot / 4) * 0.7);
+        const to = this.viaDoor(d.pos, spot);
+        const moving = moveTo(d.pos, to, B.CUSTOMER.speed, dt) || to !== spot;
+        d.m.group.rotation.y = moving ? Math.atan2(to.x - d.pos.x, to.z - d.pos.z) : Math.PI / 2;
+        M.animatePerson(d.m, this.time + i, moving);
+      } else if (d.state === 'follow') {
+        // sigue a la recepcionista en fila
+        const k = this.host.group.indexOf(d);
+        const back = new THREE.Vector3(B.RECEPTION.podium[0], 0, B.RECEPTION.podium[1]).sub(this.host.pos);
+        if (back.lengthSq() > 0.01) back.normalize();
+        const spot = this.host.pos.clone().addScaledVector(back, 0.75 * (k + 1));
+        const moving = moveTo(d.pos, spot, B.RECEPTION.speed * 1.15, dt);
+        if (moving) d.m.group.rotation.y = Math.atan2(spot.x - d.pos.x, spot.z - d.pos.z);
+        M.animatePerson(d.m, this.time + i, moving);
+      } else if (d.state === 'toSeat') {
         const to = this.viaPartition(d.pos, this.viaDoor(d.pos, d.seat.pos));
         const moving = moveTo(d.pos, to, B.CUSTOMER.speed, dt) || to !== d.seat.pos;
         d.m.group.rotation.y = Math.atan2(to.x - d.pos.x, to.z - d.pos.z);
@@ -1109,40 +1147,77 @@ export class Game {
     d.seat.diner = null;
   }
 
+  /** Recepcionista: lleva al primer grupo de la fila hasta su mesa y vuelve al atril. */
+  private updateHost(dt: number) {
+    const r = this.receptionist;
+    if (!r) return;
+    const h = this.host;
+    const podium = new THREE.Vector3(B.RECEPTION.podium[0], 0, B.RECEPTION.podium[1]);
+    let target = podium;
+    if (h.mode === 'idle') {
+      const first = this.diners.find((d) => d.state === 'toHost' && d.hostSpot === 0 && dist2(d.pos, podium) < 2.6);
+      if (first) {
+        h.group = this.diners.filter((d) => d.state === 'toHost' && d.seat.table === first.seat.table);
+        for (const d of h.group) d.state = 'follow';
+        h.table = first.seat.table;
+        h.mode = 'lead';
+        Sound.pickup();
+      }
+    }
+    if (h.mode === 'lead' && h.table) {
+      target = h.table.clone().add(new THREE.Vector3(h.table.x < 7 ? -1.4 : 1.4, 0, 0));
+      if (dist2(h.pos, target) < 0.3) {
+        for (const d of h.group) if (d.state === 'follow') d.state = 'toSeat';
+        h.group = [];
+        h.mode = 'back';
+      }
+    } else if (h.mode === 'back' && dist2(h.pos, podium) < 0.2) h.mode = 'idle';
+    const moving = moveTo(h.pos, target, B.RECEPTION.speed, dt);
+    r.group.position.copy(h.pos);
+    r.group.rotation.y = moving ? Math.atan2(target.x - h.pos.x, target.z - h.pos.z) : -Math.PI / 2;
+    M.animatePerson(r, this.time + 5, moving);
+  }
+
+  /** Mozo: agarra tantas pizzas como clientes esperando (y ya se los reserva), las reparte y vuelve. */
   private updateWaiter(w: Waiter, dt: number) {
     w.cd -= dt;
+    const idx = this.waiters.indexOf(w);
     let target: THREE.Vector3;
-    if (w.target && w.target.state !== 'wait') w.target = null;
+    w.targets = w.targets.filter((d) => d.state === 'wait');
+    if (w.carry > 0 && w.targets.length < w.carry) {
+      // se fue alguno: buscar otro que espere
+      const more = this.diners.filter((d) => d.state === 'wait' && !d.claimed).sort((a, b) => a.patience - b.patience);
+      for (const d of more.slice(0, w.carry - w.targets.length)) {
+        d.claimed = true;
+        w.targets.push(d);
+      }
+    }
     if (w.carry === 0) {
-      // a buscar pizzas al mostrador (lado de los clientes, a un costado de la fila)
-      const idx = this.waiters.indexOf(w);
-      target = new THREE.Vector3(this.counter.pos.x + 2.3 + idx * 0.2, 0, this.counter.pos.z + 0.9);
-      const waiting = this.diners.filter((d) => d.state === 'wait' && !d.claimed).length;
-      if (dist2(w.pos, target) < 0.4 && w.cd <= 0 && this.counter.pile > 0 && waiting > 0) {
-        const n = Math.min(B.WAITER.carry, waiting, this.counter.pile);
+      target = new THREE.Vector3(this.counter.pos.x + 1.9 + idx * 0.45, 0, this.counter.pos.z + 0.95);
+      const waiting = this.diners.filter((d) => d.state === 'wait' && !d.claimed).sort((a, b) => a.patience - b.patience);
+      if (!waiting.length) target = new THREE.Vector3(5 + idx * 2.2, 0, 4.1); // espera en el salón
+      else if (dist2(w.pos, target) < 0.4 && w.cd <= 0 && this.counter.pile > 0) {
+        const n = Math.min(B.WAITER.carry, waiting.length, this.counter.pile);
         this.takeFromCounter(n);
         w.carry = n;
+        w.targets = waiting.slice(0, n);
+        for (const d of w.targets) d.claimed = true;
         w.cd = B.WAITER.pickInterval;
         syncStack(w.m.stack, w.carry, 'carry');
       }
-    } else {
-      if (!w.target) {
-        const free = this.diners.filter((d) => d.state === 'wait' && !d.claimed).sort((a, b) => a.patience - b.patience);
-        w.target = free[0] ?? null;
-        if (w.target) w.target.claimed = true;
+    } else if (w.targets.length) {
+      // el más cercano primero
+      w.targets.sort((a, b) => dist2(w.pos, a.pos) - dist2(w.pos, b.pos));
+      const d = w.targets[0];
+      const off = d.seat.pos.clone().sub(d.seat.table).normalize().multiplyScalar(0.7);
+      target = d.pos.clone().add(new THREE.Vector3(off.z, 0, -off.x)).add(off);
+      if (dist2(w.pos, target) < 0.45) {
+        w.carry--;
+        syncStack(w.m.stack, w.carry, 'carry');
+        this.serveDiner(d, false);
+        w.targets.shift();
       }
-      if (!w.target) {
-        target = w.pos.clone();
-      } else {
-        target = w.target.pos.clone().add(new THREE.Vector3(0, 0, 0.9));
-        if (dist2(w.pos, target) < 0.4) {
-          w.carry--;
-          syncStack(w.m.stack, w.carry, 'carry');
-          this.serveDiner(w.target, false);
-          w.target = null;
-        }
-      }
-    }
+    } else target = new THREE.Vector3(5 + idx * 2.2, 0, 4.1);
     const moving = moveTo(w.pos, target, B.WAITER.speed, dt);
     if (moving) w.m.group.rotation.y = Math.atan2(target.x - w.pos.x, target.z - w.pos.z);
     w.m.group.position.copy(w.pos);
@@ -1370,7 +1445,7 @@ export class Game {
     this.regs.forEach((r, i) => {
       if (r.cust && r.cust.state !== 'pay') r.cust = null;
       const open = i === 0 || r.staff;
-      if (!r.cust && open && snake.length) {
+      if (!r.cust && open && snake.length && pickup.length + this.regs.filter((x) => x.cust).length < B.REGISTERS.pickupMax) {
         const c = snake.shift()!;
         c.state = 'pay';
         c.reg = i;
@@ -1409,7 +1484,7 @@ export class Game {
     });
     snake.forEach((c, i) => {
       walk(c, this.snakeSpot(i), i, Math.floor(i / B.SNAKE.perRow) % 2 === 0 ? Math.PI / 2 : -Math.PI / 2);
-      if (Save.data.bought.length > 0 && !anyCharging) patience(c, 0.5, B.CUSTOMER.patience);
+      if (Save.data.bought.length > 0) patience(c, anyCharging ? B.SNAKE.patienceRate : 0.5, B.CUSTOMER.patience);
     });
     // pagando
     this.regs.forEach((r, i) => {
@@ -1767,6 +1842,9 @@ export class Game {
     this.windows = [];
     for (const r of this.regs) if (r.staff) this.dyn.remove(r.staff.group);
     this.regs = [];
+    this.host.group = [];
+    this.host.mode = 'idle';
+    for (const w of this.waiters) w.targets = [];
   }
 
   private resetAll() {

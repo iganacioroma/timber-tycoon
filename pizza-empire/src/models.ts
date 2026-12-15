@@ -201,14 +201,19 @@ export function makeCounter(len: number) {
 }
 
 /** Mesa con 2 sillas. */
-export function makeTable() {
+export function makeTable(seats = 2) {
   const g = new THREE.Group();
+  const big = seats > 2;
   g.add(cyl(0.08, 0.7, C.dark, 0, 0, 0, 6));
-  g.add(cyl(0.55, 0.06, C.white, 0, 0.7, 0, 14));
+  g.add(cyl(big ? 0.75 : 0.55, 0.06, C.white, 0, 0.7, 0, 16));
   g.add(box(0.32, 0.03, 0.32, C.red, 0, 0.76, 0));
   for (const s of [-1, 1]) {
     g.add(box(0.45, 0.45, 0.45, C.red, s * 0.85, 0, 0));
     g.add(box(0.08, 0.5, 0.45, C.red, s * 1.05, 0.45, 0));
+    if (big) {
+      g.add(box(0.45, 0.45, 0.45, C.red, 0, 0, s * 0.85));
+      g.add(box(0.45, 0.5, 0.08, C.red, 0, 0.45, s * 1.05));
+    }
   }
   shadowAll(g);
   return g;

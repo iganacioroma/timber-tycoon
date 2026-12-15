@@ -188,12 +188,12 @@ export const PADS: PadDef[] = [
   { id: 'dining', icon: '🪑', title: 'DINING ROOM', cost: 500, at: [6.5, 6.5], msg: 'DINING ROOM OPEN!' },
   { id: 'helper2', icon: '👨‍🍳', title: 'COOK #2', cost: 600, at: [4.5, 1.6], msg: 'COOK HIRED!' },
   { id: 'waiter1', icon: '🤵', title: 'WAITER', cost: 700, at: [8.4, 2], msg: 'WAITER HIRED!' },
-  { id: 'reception', icon: '💁', title: 'RECEPTION', cost: 800, at: [-4.2, 8.2], msg: 'RECEPTION OPEN!' },
+  { id: 'reception', icon: '💁', title: 'RECEPTION', cost: 800, at: [7.0, 9.3], msg: 'RECEPTION OPEN!' },
   { id: 'fastPrep', icon: '⚡', title: 'FAST PREP', cost: 900, at: [-8.4, 2], msg: 'PREP x2 SPEED!' },
   { id: 'ovenLv3', icon: '🔥', title: 'OVEN LV3', cost: 1000, at: [-2, -4.7], msg: 'FASTER OVENS!' },
   { id: 'cashier2', icon: '💵', title: 'CASHIER #2', cost: 1100, at: [-5.6, 1.0], msg: '2nd REGISTER OPEN!' },
   { id: 'restaurant', icon: '🏛️', title: 'RESTAURANT', cost: 1300, at: [-8.4, 2], msg: 'NOW A RESTAURANT!' },
-  { id: 'hall', icon: '🪑', title: 'BIG HALL', cost: 1500, at: [-6.5, 6.5], msg: 'BIG HALL OPEN!' },
+  { id: 'hall', icon: '👨‍👩‍👧', title: 'FAMILY TABLES', cost: 1500, at: [7.0, 6.65], msg: 'FAMILIES WELCOME!' },
   { id: 'bag2', icon: '🎒', title: 'HUGE BAG', cost: 1700, at: [8.4, 2], msg: 'CARRY x2!' },
   { id: 'delivery', icon: '🛵', title: 'DELIVERY', cost: 1000, at: [-8.4, -1.4], msg: 'DELIVERY WINDOW OPEN!' },
   { id: 'deliveryStaff', icon: '🧑‍💼', title: 'DELIVERY STAFF', cost: 1700, at: [-6, -1.4], msg: 'STAFF HIRED!' },
@@ -254,11 +254,14 @@ export const RECEPTION = {
   outsideX0: 2.8,
   /** Clientes de mesa llegan más seguido (ella los ubica). */
   dinerSpawnMult: 1.7,
-  podium: [-3.3, 9.4] as [number, number],
+  /** Atril en la entrada del salón: la recepcionista lleva a cada grupo a su mesa. */
+  podium: [4.6, 9.7] as [number, number],
+  speed: 2.8,
 };
 
 /** Salones a los costados: canteros bajos que los separan del pasillo del medio. */
-export const PARTITION = { x: 3.6, z0: 6.6 };
+/** Cantero que separa el salón (derecha). Se pasa por adelante (openZ) o por atrás, junto al mostrador. */
+export const PARTITION = { x: 3.6, z0: 4.8, z1: 8.6, openZ: 9.7 };
 
 /**
  * Mostrador grande (desde la pizzería): una "caja" cerrada de la que sólo sale el jugador
@@ -283,6 +286,8 @@ export const REGISTERS = {
   playerPay: 0.4,
   staffPay: 0.9,
   playerReach: 1.0,
+  /** Máximo esperando su pizza: si hay más, las cajas no cobran (la fila espera). */
+  pickupMax: 6,
 };
 /** Fila en zigzag con cintas (adelante a la izquierda). */
 export const SNAKE = {
@@ -293,6 +298,8 @@ export const SNAKE = {
   rowGap: 1.2,
   /** Filas según la etapa (pizzería, restaurante). */
   rows: [0, 2, 4],
+  /** En la fila se impacientan despacio (más si nadie cobra). */
+  patienceRate: 0.25,
 };
 
 /** Empleado de mostrador: lleva pizzas de la mesada al mostrador. */
@@ -310,10 +317,9 @@ export const EFFECTS = {
 /** Salón: clientes que se sientan y hay que llevarles la pizza (vos o un mozo). */
 export const DINING = {
   /** Mesas (x, z) de cada salón. Cada mesa tiene 2 sillas. */
-  rooms: {
-    dining: [[5, 5.2], [8, 5.2], [5, 8.2], [8, 8.2]],
-    hall: [[-5, 5.2], [-8, 5.2], [-5, 8.2], [-8, 8.2]],
-  } as Record<string, [number, number][]>,
+  tables: [[5.6, 5.3], [8.5, 5.3], [5.6, 7.9], [8.5, 7.9]] as [number, number][],
+  /** Con FAMILY TABLES las mesas son de 4 y llegan familias. */
+  familySeats: 4,
   /** Cada cuánto llega un cliente para sentarse (si hay silla libre). */
   spawnEvery: 3.2,
   /** El cliente sentado paga más que el de mostrador. */
@@ -328,7 +334,7 @@ export const DINING = {
 };
 
 export const WAITER = {
-  speed: 3.0,
+  speed: 3.6,
   carry: 3,
   pickInterval: 0.3,
 };
