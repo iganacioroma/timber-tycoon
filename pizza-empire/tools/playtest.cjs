@@ -20,7 +20,7 @@ const lazy = process.env.LAZY === '1';
     g.paused = true;
     const dt = 0.05;
     const log = [];
-    let nextLog = 0;
+    let nextLog = 0; const logStep = 60;
     const steps = (minutes * 60) / dt;
     for (let i = 0; i < steps; i++) {
       // modal de ciudad nueva: apretar el botón
@@ -31,19 +31,29 @@ const lazy = process.env.LAZY === '1';
       for (const pad of g.pads.values()) {
         const cost = g.cost(pad.def);
         const paid = (g.padPaid && g.padPaid[pad.def.id]) || 0;
-        if (Save.data.money + paid >= cost) { target = { x: pad.def.at[0], z: pad.def.at[1] }; break; }
+        if (Save.data.money + paid >= cost) { target = { x: pad.at[0], z: pad.at[1] }; break; }
       }
       if (!target && lazy && g.helpers.length) target = { x: p.pos.x, z: p.pos.z };
       if (!target) {
         const cap = g.carryCap();
         const ov = [...g.ovens].sort((a, b) => b.pile - a.pile)[0];
-        if (p.carry < cap && ov && ov.pile > 0 && !(p.carry > 0 && g.counter.pile === 0 && ov.pile < 2)) target = { x: ov.pilePos.x, z: ov.pilePos.z + 0.7 };
+        const passPile = g.bigShop ? g.pass.pile : 0;
+        const src = passPile >= (ov ? ov.pile : 0) && passPile > 0 ? { x: g.pass.pos.x, z: g.pass.pos.z + 1.0, pile: passPile } : ov ? { x: ov.pilePos.x, z: ov.pilePos.z + 0.7, pile: ov.pile } : null;
+        if (p.carry < cap && src && src.pile > 0 && !(p.carry > 0 && g.counter.pile === 0 && src.pile < 2)) target = src;
         else if (p.carry > 0) {
           // primero los clientes sentados (pagan más), si no al mostrador
           const d = g.diners.filter((d) => d.state === 'wait' && !d.claimed).sort((a, b) => Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) - Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z))[0];
           target = d && g.counter.pile > 2 ? { x: d.pos.x, z: d.pos.z + 0.9 } : { x: g.counter.pos.x, z: g.counter.pos.z - 1.1 };
+        } else target = src || { x: 0, z: 0 };
+      }
+      // con cocina aparte: pasar por la puerta de la cocina
+      if (g.bigShop) {
+        const kw = -3, door = 3.4;
+        if ((p.pos.z < kw) !== (target.z < kw)) {
+          const near = { x: door, z: kw + (p.pos.z < kw ? -1.0 : 1.0) };
+          const far = { x: door, z: kw + (p.pos.z < kw ? 1.0 : -1.0) };
+          target = Math.abs(p.pos.x - door) < 0.5 ? far : near;
         }
-        else target = { x: ov.pilePos.x, z: ov.pilePos.z + 0.7 };
       }
       const dx = target.x - p.pos.x, dz = target.z - p.pos.z, d = Math.hypot(dx, dz);
       const v = p.pos.clone();
@@ -51,7 +61,7 @@ const lazy = process.env.LAZY === '1';
       g.steer = v;
       g.update(dt);
       const t = i * dt;
-      if (t >= nextLog) { log.push(`${Math.round(t)}s $${Math.round(Save.data.money)} sold=${Save.data.sold} stage=${g.stage} city=${Save.data.city} q=${g.customers.length} counter=${g.counter.pile}`); nextLog += 60; }
+      if (t >= nextLog) { log.push(`${Math.round(t)}s p=(${p.pos.x.toFixed(1)},${p.pos.z.toFixed(1)}) carry=${p.carry} pass=${g.bigShop ? g.pass.pile : "-"} $${Math.round(Save.data.money)} sold=${Save.data.sold} stage=${g.stage} city=${Save.data.city} q=${g.customers.length} counter=${g.counter.pile}`); nextLog += logStep; }
     }
     g.steer = null;
     g.paused = false;

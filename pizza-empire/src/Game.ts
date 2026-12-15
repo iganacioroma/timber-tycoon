@@ -14,9 +14,9 @@ import { Joystick } from './joystick';
 const SCREEN_RIGHT = new THREE.Vector3(1, 0, -1).normalize();
 const SCREEN_DOWN = new THREE.Vector3(1, 0, 1).normalize();
 const CAM_OFFSET = new THREE.Vector3(30, 34, 30);
-const SPAWN = new THREE.Vector3(10, 0, 14);
-const EXIT = new THREE.Vector3(-10, 0, 14);
-const BOUNDS = { x0: -14, x1: 17, z0: -4.6, z1: 15 };
+const SPAWN = new THREE.Vector3(B.LAYOUT.spawn[0], 0, B.LAYOUT.spawn[1]);
+const EXIT = new THREE.Vector3(B.LAYOUT.exit[0], 0, B.LAYOUT.exit[1]);
+const BOUNDS = { x0: -16, x1: 17, z0: -8.2, z1: 15 };
 
 interface Oven {
   group: THREE.Group;
@@ -47,6 +47,14 @@ interface Helper {
 interface Pad {
   def: B.PadDef;
   mesh: M.PadMesh;
+  /** Dónde está el cuadro (los de hornos van donde va el horno según la etapa). */
+  at: [number, number];
+}
+interface Cashier {
+  m: M.PersonModel;
+  pos: THREE.Vector3;
+  carry: number;
+  cd: number;
 }
 interface Seat {
   pos: THREE.Vector3;
@@ -110,6 +118,9 @@ export class Game {
   seats: Seat[] = [];
   diners: Diner[] = [];
   waiters: Waiter[] = [];
+  cashier: Cashier | null = null;
+  /** Mesada en la ventana de la cocina (desde la pizzería). */
+  pass = { pos: new THREE.Vector3(B.LAYOUT.pass.x, 0, B.LAYOUT.big.kitchenWall), pile: 0, pileGroup: new THREE.Group() };
   private dinerT = 0;
   private tableHintUntil = 0;
   private padPaid: Partial<Record<B.PadId, number>> = {};
@@ -158,7 +169,7 @@ export class Game {
     document.addEventListener('visibilitychange', () => document.hidden && Save.save());
 
     this.padPaid = { ...Save.data.padPaid };
-    this.dyn.add(this.player.m.group, this.counter.pileGroup);
+    this.dyn.add(this.player.m.group, this.counter.pileGroup, this.pass.pileGroup);
     this.build(true);
     this.camTarget.copy(this.player.pos);
     this.resize();
@@ -173,6 +184,14 @@ export class Game {
   }
   get ovenCount() {
     return B.OVEN_SLOTS.filter((s) => !s.pad || Save.has(s.pad)).length;
+  }
+  /** ¿Ya hay cocina aparte (desde la pizzería)? */
+  get bigShop() {
+    return this.stage >= 1;
+  }
+  /** Dónde va el horno de ese lugar según la etapa. */
+  slotAt(slot: (typeof B.OVEN_SLOTS)[number]): [number, number] {
+    return this.bigShop || !slot.mini ? slot.kitchen : slot.mini;
   }
   carryCap() {
     let c = B.PLAYER.carryBase;
@@ -209,20 +228,8 @@ export class Game {
     this.world.add(walk, street);
     for (let x = -40; x < 40; x += 4) this.world.add(M.box(1.8, 0.05, 0.25, 0xffffff, x, 0, 16));
 
-    // piso de la cocina (cuadriculado) según la etapa
-    const [fw, fd] = B.STAGES[stage].floor;
-    this.world.add(checkerFloor(fw, fd, 1.6, -5.2 + fd / 2));
+    this.buildShop(stage);
 
-    if (stage === 0) {
-      const truck = M.makeFoodTruck();
-      truck.position.set(0.5, 0, -6.2);
-      this.world.add(truck);
-    } else {
-      const w = stage === 1 ? 21 : 27;
-      const b = M.makeBuilding(w, 13, stage === 1 ? 3.2 : 4.2, stage === 1 ? 'PIZZERIA' : 'RISTORANTE', stage);
-      b.position.set(1.6, 0, 1.3);
-      this.world.add(b);
-    }
     // mesas de los salones (cada mesa, 2 sillas). Los clientes sentados se conservan.
     const oldSeats = this.seats;
     this.seats = [];
@@ -264,16 +271,17 @@ export class Game {
     this.ovens = [];
     B.OVEN_SLOTS.forEach((slot, i) => {
       if (slot.pad && !Save.has(slot.pad)) return;
+      const at = this.slotAt(slot);
       const g = M.makeOven();
-      g.position.set(slot.at[0], 0, slot.at[1]);
+      g.position.set(at[0], 0, at[1]);
       this.world.add(g);
       const pileGroup = new THREE.Group();
-      const pilePos = new THREE.Vector3(slot.at[0], 0, slot.at[1] + 1.35);
+      const pilePos = new THREE.Vector3(at[0], 0, at[1] + 1.35);
       pileGroup.position.copy(pilePos);
       this.dyn.add(pileGroup);
       const startPile = fresh && i === 0 && Save.data.sold === 0 ? B.OVEN.startPile : 0;
       this.ovens.push({ group: g, fire: g.getObjectByName('fire') as THREE.Mesh, pos: g.position.clone(), pilePos, pile: oldPiles[this.ovens.length] ?? startPile, pileGroup, t: 0 });
-      this.obstacles.push({ x0: slot.at[0] - 0.85, x1: slot.at[0] + 0.85, z0: slot.at[1] - 0.75, z1: slot.at[1] + 0.75 });
+      this.obstacles.push({ x0: at[0] - 0.85, x1: at[0] + 0.85, z0: at[1] - 0.75, z1: at[1] + 0.75 });
     });
     for (const o of this.ovens) syncStack(o.pileGroup, o.pile, 'column');
 
@@ -287,6 +295,25 @@ export class Game {
       this.helpers.push({ m, pos, carry: 0, mode: 'get', cd: 0, oven: null });
     }
     while (this.helpers.length > wantHelpers) this.dyn.remove(this.helpers.pop()!.m.group);
+    // si la cocina se mudó atrás, los chefs pasan a la cocina
+    if (this.bigShop) {
+      this.helpers.forEach((h, i) => {
+        if (h.pos.z > B.LAYOUT.big.kitchenWall) h.pos.set(-1 + i, 0, B.LAYOUT.big.kitchenWall - 1.2);
+        h.oven = null;
+      });
+    }
+
+    // empleado de mostrador (lleva de la mesada al mostrador)
+    if (Save.has('cashier') && !this.cashier) {
+      const m = M.makePerson(0xffb703, { pants: 0x2a2f3a });
+      const pos = new THREE.Vector3(0, 0, B.LAYOUT.big.kitchenWall + 1.2);
+      m.group.position.copy(pos);
+      this.dyn.add(m.group);
+      this.cashier = { m, pos, carry: 0, cd: 0 };
+    } else if (!Save.has('cashier') && this.cashier) {
+      this.dyn.remove(this.cashier.m.group);
+      this.cashier = null;
+    }
 
     // mozos
     const wantWaiters = (['waiter1', 'waiter2'] as B.PadId[]).filter((h) => Save.has(h)).length;
@@ -308,7 +335,7 @@ export class Game {
       rider.group.position.set(-0.05, 0.3, 0);
       rider.group.rotation.y = Math.PI / 2;
       g.add(rider.group);
-      const home = new THREE.Vector3(-10.4, 0, 3.2);
+      const home = new THREE.Vector3(B.LAYOUT.scooterHome[0], 0, B.LAYOUT.scooterHome[1]);
       g.position.copy(home);
       this.dyn.add(g);
       this.scooter = { group: g, state: 'wait', t: 0, load: 0, home };
@@ -326,15 +353,145 @@ export class Game {
     }
     this.syncCounter();
     this.counter.pileGroup.position.set(this.counter.pos.x, 1.03, this.counter.pos.z);
+    this.pass.pileGroup.visible = this.bigShop;
+    this.pass.pileGroup.position.set(this.pass.pos.x, 0.98, this.pass.pos.z);
+    syncStack(this.pass.pileGroup, this.pass.pile, 'counter');
 
     this.refreshPads();
     this.resize();
   }
 
+  /** Paredes, pisos y muebles fijos del local según la etapa. */
+  private buildShop(stage: number) {
+    const L = B.LAYOUT;
+    const wallC = stage >= 2 ? 0xf7f1e8 : M.C.wall;
+    const trim = stage >= 2 ? 0x2c6f4f : M.C.roof;
+    /** Pared de (x0,z0) a (x1,z1) (sólo horizontales o verticales). También frena al jugador. */
+    const wall = (x0: number, z0: number, x1: number, z1: number, h: number, color = wallC) => {
+      const w = Math.max(0.3, Math.abs(x1 - x0));
+      const d = Math.max(0.3, Math.abs(z1 - z0));
+      const cx = (x0 + x1) / 2;
+      const cz = (z0 + z1) / 2;
+      this.world.add(M.box(w, h, d, color, cx, 0, cz));
+      this.world.add(M.box(w + 0.06, 0.12, d + 0.06, trim, cx, h, cz));
+      this.obstacles.push({ x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2 });
+    };
+    const sign = (text: string, w: number, x: number, z: number, h: number) => {
+      const sg = M.makeSign(text, w, w * 0.18, stage >= 2 ? '#2c6f4f' : '#c8362e');
+      sg.position.set(x, h + w * 0.12, z + 0.18);
+      this.world.add(sg);
+    };
+    if (stage === 0) {
+      // local chico: horno a la vista, mostrador al frente
+      const m = L.mini;
+      this.world.add(checkerFloor(m.x * 2, m.front - m.back, 0, (m.front + m.back) / 2));
+      wall(-m.x, m.back, m.x, m.back, 2.6);
+      wall(-m.x, m.back, -m.x, -0.3, 2.6);
+      wall(m.x, m.back, m.x, -0.3, 2.6);
+      sign('PIZZA', 4.2, 0, m.back, 2.6);
+      const awn = M.box(m.x * 2 + 0.4, 0.1, 1.2, M.C.yellow, 0, 2.6, m.back + 0.5);
+      this.world.add(awn);
+      return;
+    }
+    const g = L.big;
+    // piso del salón (a cuadros) y de la cocina (gris)
+    this.world.add(checkerFloor(g.x * 2, g.front - g.kitchenWall, 0, (g.front + g.kitchenWall) / 2));
+    const kf = M.box(g.x * 2, 0.02, g.kitchenWall - g.back, 0xcfd6dc, 0, 0, (g.kitchenWall + g.back) / 2);
+    kf.castShadow = false;
+    this.world.add(kf);
+    // pared del fondo con el cartel
+    wall(-g.x, g.back, g.x, g.back, 3.4);
+    sign(stage >= 2 ? 'RISTORANTE' : 'PIZZERIA', 8, 0, g.back, 3.4);
+    // pared de la cocina: ventana con la mesada en el medio y puerta a la derecha
+    const pl = L.pass.len / 2;
+    wall(-g.x, g.kitchenWall, L.pass.x - pl, g.kitchenWall, 2.4);
+    wall(L.pass.x + pl, g.kitchenWall, L.kitchenDoor[0], g.kitchenWall, 2.4);
+    wall(L.kitchenDoor[1], g.kitchenWall, g.x, g.kitchenWall, 2.4);
+    this.world.add(M.box(L.pass.len, 0.4, 0.3, wallC, L.pass.x, 2.0, g.kitchenWall)); // dintel sobre la ventana
+    const pass = M.makeCounter(L.pass.len);
+    pass.position.set(L.pass.x, 0, g.kitchenWall);
+    this.world.add(pass);
+    this.obstacles.push({ x0: L.pass.x - pl, x1: L.pass.x + pl, z0: g.kitchenWall - 0.5, z1: g.kitchenWall + 0.5 });
+    // costados de la cocina (altos) y del salón (bajitos, para ver adentro)
+    wall(-g.x, g.back, -g.x, g.kitchenWall, 3.4);
+    wall(g.x, g.back, g.x, g.kitchenWall, 3.4);
+    wall(-g.x, g.kitchenWall, -g.x, g.front, 1.1);
+    wall(g.x, g.kitchenWall, g.x, g.front, 1.1);
+    // frente con la puerta
+    wall(-g.x, g.front, L.frontDoor[0], g.front, 1.1);
+    wall(L.frontDoor[1], g.front, g.x, g.front, 1.1);
+    for (const x of L.frontDoor) this.world.add(M.cyl(0.18, 2.6, trim, x, 0, g.front, 8));
+    const door = M.makeSign('OPEN', 2.6, 0.6, '#2c6f4f');
+    door.position.set(0, 2.9, g.front + 0.05);
+    this.world.add(door);
+  }
+
+  /**
+   * Las personas de afuera entran y salen por la puerta del frente.
+   * Devuelve el próximo punto al que ir (la puerta, o el destino si ya pasó).
+   */
+  private viaDoor(pos: THREE.Vector3, target: THREE.Vector3) {
+    if (!this.bigShop) return target;
+    const f = B.LAYOUT.big.front;
+    const outside = pos.z > f + 0.2;
+    const tOutside = target.z > f + 0.2;
+    if (outside === tOutside) return target;
+    const [d0, d1] = B.LAYOUT.frontDoor;
+    const inDoor = pos.x > d0 + 0.5 && pos.x < d1 - 0.5;
+    if (inDoor && Math.abs(pos.z - f) < 1.4) return new THREE.Vector3(pos.x, 0, tOutside ? f + 1.5 : f - 1.5);
+    return new THREE.Vector3(Math.max(d0 + 0.8, Math.min(d1 - 0.8, target.x)), 0, outside ? f + 1.2 : f - 1.2);
+  }
+
+  /** ¿Está del lado de adelante de la mesada, a mano para agarrar? */
+  private nearPassFront(pos: THREE.Vector3, r: number) {
+    const p = this.pass.pos;
+    const dx = Math.max(0, Math.abs(pos.x - p.x) - B.LAYOUT.pass.len / 2);
+    const dz = pos.z - (p.z + 0.5);
+    return dx < 0.3 && dz > -0.1 && dz < r;
+  }
+
+  private updateCashier(dt: number) {
+    const c = this.cashier;
+    if (!c) return;
+    c.cd -= dt;
+    let target: THREE.Vector3;
+    const kw = B.LAYOUT.big.kitchenWall;
+    if (c.carry === 0 || (this.pass.pile > 0 && c.carry < B.CASHIER.carry && c.pos.z < kw + 1.5)) {
+      target = new THREE.Vector3(this.pass.pos.x - 0.6, 0, kw + 1.1);
+      if (dist2(c.pos, target) < 0.35 && c.cd <= 0 && this.pass.pile > 0 && c.carry < B.CASHIER.carry) {
+        this.pass.pile--;
+        c.carry++;
+        c.cd = B.CASHIER.pickInterval;
+        syncStack(this.pass.pileGroup, this.pass.pile, 'counter');
+        syncStack(c.m.stack, c.carry, 'carry');
+      }
+      if (c.carry > 0 && this.pass.pile === 0) target = this.counterDropSpot(0.6);
+    } else {
+      target = this.counterDropSpot(0.6);
+      if (dist2(c.pos, target) < 0.35 && c.cd <= 0 && this.counter.pile < B.COUNTER.pileMax) {
+        c.carry--;
+        this.addToCounter(false);
+        c.cd = B.CASHIER.pickInterval;
+        syncStack(c.m.stack, c.carry, 'carry');
+      }
+    }
+    const moving = moveTo(c.pos, target, B.CASHIER.speed, dt);
+    if (moving) c.m.group.rotation.y = Math.atan2(target.x - c.pos.x, target.z - c.pos.z);
+    c.m.group.position.copy(c.pos);
+    M.animatePerson(c.m, this.time + 3, moving);
+  }
+
+  /** Punto parado en la alfombra de entrega (dx corre a los costados para no pisarse). */
+  private counterDropSpot(dx: number) {
+    return new THREE.Vector3(this.counter.pos.x + dx, 0, this.counter.pos.z - 0.5 - B.COUNTER.dropZone.d / 2);
+  }
+
   private refreshPads() {
     const visible = new Set(this.visiblePadIds());
     for (const [id, p] of this.pads) {
-      if (!visible.has(id)) {
+      const slot = B.OVEN_SLOTS.find((o) => o.pad === id);
+      const moved = slot && this.slotAt(slot)[0] !== p.at[0];
+      if (!visible.has(id) || moved || (slot && this.slotAt(slot)[1] !== p.at[1])) {
         this.dyn.remove(p.mesh.mesh);
         this.pads.delete(id);
       }
@@ -343,10 +500,12 @@ export class Game {
       if (this.pads.has(id)) continue;
       const def = B.PADS.find((d) => d.id === id)!;
       const mesh = new M.PadMesh(def.id === 'newCity' ? 2.6 : 2.2);
-      mesh.mesh.position.set(def.at[0], 0.04, def.at[1]);
+      const slot = B.OVEN_SLOTS.find((o) => o.pad === id);
+      const at = slot ? this.slotAt(slot) : def.at;
+      mesh.mesh.position.set(at[0], 0.04, at[1]);
       mesh.mesh.scale.setScalar(0.01);
       this.dyn.add(mesh.mesh);
-      this.pads.set(id, { def, mesh });
+      this.pads.set(id, { def, mesh, at });
     }
   }
 
@@ -397,6 +556,7 @@ export class Game {
     this.animateStacks(dt);
     this.updateDiners(dt);
     for (const w of this.waiters) this.updateWaiter(w, dt);
+    this.updateCashier(dt);
     this.hud.setMoney(Save.data.money);
     this.saveT += dt;
     if (this.saveT > B.SAVE_EVERY) {
@@ -452,6 +612,16 @@ export class Game {
           Sound.pickup();
           return;
         }
+      }
+      // agarrar de la mesada de la cocina (desde la pizzería)
+      if (this.bigShop && this.pass.pile > 0 && this.nearPassFront(p.pos, B.PLAYER.reach)) {
+        this.pass.pile--;
+        p.carry++;
+        p.cd = B.PLAYER.pickInterval;
+        syncStack(this.pass.pileGroup, this.pass.pile, 'counter');
+        syncStack(p.m.stack, p.carry, 'carry');
+        Sound.pickup();
+        return;
       }
     }
     // llevarle la pizza a un cliente sentado (paga más y con propina)
@@ -550,11 +720,19 @@ export class Game {
       }
     } else {
       const idx = this.helpers.indexOf(h);
-      target = new THREE.Vector3(this.counter.pos.x - 1.0 + idx * 1.0, 0, this.counter.pos.z - 1.0);
+      // local chico: al mostrador. Con cocina aparte: a la mesada (del lado de la cocina)
+      const toPass = this.bigShop;
+      target = toPass
+        ? new THREE.Vector3(this.pass.pos.x - 1.0 + idx * 1.0, 0, this.pass.pos.z - 1.0)
+        : this.counterDropSpot(-0.6 + idx * 0.6);
+      const room = toPass ? this.pass.pile < B.LAYOUT.pass.max : this.counter.pile < B.COUNTER.pileMax;
       if (dist2(h.pos, target) < 0.35) {
-        if (h.cd <= 0 && h.carry > 0 && this.counter.pile < B.COUNTER.pileMax) {
+        if (h.cd <= 0 && h.carry > 0 && room) {
           h.carry--;
-          this.addToCounter(false);
+          if (toPass) {
+            this.pass.pile++;
+            syncStack(this.pass.pileGroup, this.pass.pile, 'counter');
+          } else this.addToCounter(false);
           h.cd = B.HELPER.pickInterval;
           syncStack(h.m.stack, h.carry, 'carry');
         }
@@ -593,8 +771,9 @@ export class Game {
     for (let i = this.diners.length - 1; i >= 0; i--) {
       const d = this.diners[i];
       if (d.state === 'toSeat') {
-        const moving = moveTo(d.pos, d.seat.pos, B.CUSTOMER.speed, dt);
-        d.m.group.rotation.y = Math.atan2(d.seat.pos.x - d.pos.x, d.seat.pos.z - d.pos.z);
+        const to = this.viaDoor(d.pos, d.seat.pos);
+        const moving = moveTo(d.pos, to, B.CUSTOMER.speed, dt) || to !== d.seat.pos;
+        d.m.group.rotation.y = Math.atan2(to.x - d.pos.x, to.z - d.pos.z);
         M.animatePerson(d.m, this.time + i, moving);
         if (!moving) {
           d.state = 'wait';
@@ -630,8 +809,9 @@ export class Game {
           this.dinerLeaves(d);
         }
       } else {
-        const moving = moveTo(d.pos, EXIT, B.CUSTOMER.speed * 1.2, dt);
-        d.m.group.rotation.y = Math.atan2(EXIT.x - d.pos.x, EXIT.z - d.pos.z);
+        const to = this.viaDoor(d.pos, EXIT);
+        const moving = moveTo(d.pos, to, B.CUSTOMER.speed * 1.2, dt) || to !== EXIT;
+        d.m.group.rotation.y = Math.atan2(to.x - d.pos.x, to.z - d.pos.z);
         M.animatePerson(d.m, this.time + i, true);
         if (!moving) {
           this.dyn.remove(d.m.group);
@@ -729,8 +909,9 @@ export class Game {
     byLane.forEach((queue, lane) =>
       queue.forEach((c, i) => {
         const spot = this.queueSpot(lane, i);
-        const moving = moveTo(c.pos, spot, B.CUSTOMER.speed, dt);
-        c.m.group.rotation.y = moving ? Math.atan2(spot.x - c.pos.x, spot.z - c.pos.z) : Math.PI;
+        const to = this.viaDoor(c.pos, spot);
+        const moving = moveTo(c.pos, to, B.CUSTOMER.speed, dt) || to !== spot;
+        c.m.group.rotation.y = moving ? Math.atan2(to.x - c.pos.x, to.z - c.pos.z) : Math.PI;
         M.animatePerson(c.m, this.time + i, moving);
         if (i === 0 && !moving && this.counter.pile > 0) {
           c.wait += dt;
@@ -766,8 +947,9 @@ export class Game {
     for (let i = this.customers.length - 1; i >= 0; i--) {
       const c = this.customers[i];
       if (c.state !== 'leave') continue;
-      const moving = moveTo(c.pos, EXIT, B.CUSTOMER.speed * 1.2, dt);
-      c.m.group.rotation.y = Math.atan2(EXIT.x - c.pos.x, EXIT.z - c.pos.z);
+      const to = this.viaDoor(c.pos, EXIT);
+      const moving = moveTo(c.pos, to, B.CUSTOMER.speed * 1.2, dt) || to !== EXIT;
+      c.m.group.rotation.y = Math.atan2(to.x - c.pos.x, to.z - c.pos.z);
       M.animatePerson(c.m, this.time + i, true);
       if (!moving) {
         this.dyn.remove(c.m.group);
@@ -844,7 +1026,7 @@ export class Game {
       const sc = pad.mesh.mesh.scale.x;
       if (sc < 1) pad.mesh.mesh.scale.setScalar(Math.min(1, sc + dt * 4));
       const half = (pad.def.id === 'newCity' ? 2.6 : 2.2) / 2;
-      const on = Math.abs(p.pos.x - pad.def.at[0]) < half && Math.abs(p.pos.z - pad.def.at[1]) < half;
+      const on = Math.abs(p.pos.x - pad.at[0]) < half && Math.abs(p.pos.z - pad.at[1]) < half;
       if (on && Save.data.money > 0 && paid < cost) {
         const rate = Math.max(cost / B.FIRST_MINUTE.payTime, 20);
         const pay = Math.min(Save.data.money, rate * dt, cost - paid);
@@ -852,7 +1034,7 @@ export class Game {
         this.padPaid[id] = paid + pay;
         Sound.pay();
         if (paid + pay >= cost - 1e-6) {
-          this.buy(pad.def);
+          this.buy(pad.def, pad.at);
           return;
         }
       }
@@ -860,7 +1042,7 @@ export class Game {
     }
   }
 
-  private buy(def: B.PadDef) {
+  private buy(def: B.PadDef, at: [number, number]) {
     delete this.padPaid[def.id];
     this.buyLog.push({ id: def.id, t: Math.round(this.time) });
     if (def.id === 'newCity') {
@@ -880,7 +1062,9 @@ export class Game {
     if (def.id === 'helper1') this.tipHintUntil = this.time + B.TIP.hintSeconds;
     if (def.id === 'dining') this.tableHintUntil = this.time + B.DINING.hintSeconds;
     // si aparece un horno donde estás parado, quedás adelante (al lado de su pila), no atrás
-    if (B.OVEN_SLOTS.some((o) => o.pad === def.id)) this.player.pos.set(def.at[0], 0, def.at[1] + 1.9);
+    if (B.OVEN_SLOTS.some((o) => o.pad === def.id)) this.player.pos.set(at[0], 0, at[1] + 1.9);
+    // al agrandar el local, el jugador queda frente al mostrador (no adentro de una pared)
+    if (def.id === 'pizzeria') this.player.pos.set(0, 0, B.LAYOUT.big.kitchenWall + 1.6);
     Sound.buy();
     this.hud.banner(def.msg, def.id === 'pizzeria' || def.id === 'restaurant');
     this.build(false);
@@ -943,7 +1127,7 @@ export class Game {
     if (Save.data.bought.length === 0 && Save.data.city === 0) {
       const affordable = firstPad && Save.data.money + (this.padPaid[firstPad.def.id] ?? 0) >= this.cost(firstPad.def);
       if (affordable && firstPad) {
-        target = new THREE.Vector3(firstPad.def.at[0], 0, firstPad.def.at[1]);
+        target = new THREE.Vector3(firstPad.at[0], 0, firstPad.at[1]);
         text = 'Step on the square to buy!';
       } else if (p.carry > 0) {
         target = this.counter.pos.clone().add(new THREE.Vector3(0, 0.9, -0.2));
@@ -955,7 +1139,7 @@ export class Game {
       }
     } else if (firstPad && Save.data.money + (this.padPaid[firstPad.def.id] ?? 0) >= this.cost(firstPad.def)) {
       // después: la flecha marca cuando te alcanza para el próximo cuadro
-      target = new THREE.Vector3(firstPad.def.at[0], 0, firstPad.def.at[1]);
+      target = new THREE.Vector3(firstPad.at[0], 0, firstPad.at[1]);
     }
     // no mostrar la flecha si ya estás ahí
     if (this.time < this.tipHintUntil) text = '🔥 Pizzas YOU serve pay x2 TIPS!';
