@@ -561,3 +561,26 @@ export function makeBelt(x0: number, x1: number, z: number) {
   shadowAll(g);
   return g;
 }
+
+/** Negocio vecino (lote que todavía no es tuyo). Frente hacia +Z. */
+export function makeNeighbor(w: number, d: number, color: number, name: string, forSale: boolean) {
+  const g = new THREE.Group();
+  const h = 1.0;
+  g.add(box(w, h, d, color, 0, 0, 0));
+  g.add(box(w + 0.2, 0.25, d + 0.2, 0x5a4636, 0, h, 0)); // techo
+  // vidriera y puerta
+  g.add(box(w * 0.55, 0.5, 0.06, C.glass, -w * 0.12, 0.3, d / 2 + 0.02));
+  
+  const awn = box(w * 0.8, 0.08, 0.5, 0xffffff, 0, 0.9, d / 2 + 0.25);
+  g.add(awn);
+  const sg = makeSign(name, Math.min(w * 0.7, 4), 0.6, '#3a3f47');
+  sg.position.set(0, h + 0.45, d / 2 - 0.3);
+  g.add(sg);
+  if (forSale) {
+    const fs = makeSign('FOR SALE', 1.8, 0.7, '#d9443a');
+    fs.position.set(0, h + 0.5, 0);
+    g.add(fs);
+  }
+  shadowAll(g);
+  return g;
+}

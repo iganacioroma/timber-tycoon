@@ -309,6 +309,7 @@ export class Game {
     for (let x = -40; x < 40; x += 4) this.world.add(M.box(1.8, 0.05, 0.25, 0xffffff, x, 0, 16));
 
     this.buildShop(stage);
+    this.buildNeighbors();
     this.buildAwards();
 
     // mesas de los salones (cada mesa, 2 sillas). Los clientes sentados se conservan.
@@ -511,6 +512,20 @@ export class Game {
     this.resize();
   }
 
+  /** Los negocios vecinos que todavía no compraste (con FOR SALE si es el próximo). */
+  private buildNeighbors() {
+    const next = new Set(this.visiblePadIds());
+    for (const lot of Object.values(B.LOTS)) {
+      if (Save.has(lot.pad)) continue;
+      const w = lot.x1 - lot.x0 - 0.6;
+      const d = lot.z1 - lot.z0 - 0.6;
+      const n = M.makeNeighbor(w, d, lot.color, lot.name, next.has(lot.pad));
+      n.position.set((lot.x0 + lot.x1) / 2, 0, (lot.z0 + lot.z1) / 2);
+      this.world.add(n);
+      this.obstacles.push({ x0: lot.x0 + 0.3, x1: lot.x1 - 0.3, z0: lot.z0 + 0.3, z1: lot.z1 - 0.3 });
+    }
+  }
+
   /** Paredes, pisos y muebles fijos del local según la etapa. */
   private buildShop(stage: number) {
     const L = B.LAYOUT;
@@ -544,8 +559,11 @@ export class Game {
       return;
     }
     const g = L.big;
-    // piso del salón (a cuadros) y de la cocina (gris)
-    this.world.add(checkerFloor(g.x * 2, g.front - g.kitchenWall, 0, (g.front + g.kitchenWall) / 2));
+    const own = { left: Save.has('orderHall'), right: Save.has('dining') };
+    const xL = own.left ? -g.x : B.LOTS.left.x1;
+    const xR = own.right ? g.x : B.LOTS.right.x0;
+    // piso del salón (a cuadros, sólo lo que es tuyo) y de la cocina (gris)
+    this.world.add(checkerFloor(xR - xL, g.front - g.kitchenWall, (xL + xR) / 2, (g.front + g.kitchenWall) / 2));
     const kf = M.box(g.x * 2, 0.02, g.kitchenWall - g.back, 0xcfd6dc, 0, 0, (g.kitchenWall + g.back) / 2);
     kf.castShadow = false;
     this.world.add(kf);
@@ -565,11 +583,11 @@ export class Game {
     // costados de la cocina (altos) y del salón (bajitos, para ver adentro)
     wall(-g.x, g.back, -g.x, g.kitchenWall, 3.4);
     wall(g.x, g.back, g.x, g.kitchenWall, 3.4);
-    wall(-g.x, g.kitchenWall, -g.x, g.front, 1.1);
-    wall(g.x, g.kitchenWall, g.x, g.front, 1.1);
+    wall(xL, g.kitchenWall, xL, g.front, 1.1);
+    wall(xR, g.kitchenWall, xR, g.front, 1.1);
     // frente con la puerta
-    wall(-g.x, g.front, L.frontDoor[0], g.front, 1.1);
-    wall(L.frontDoor[1], g.front, g.x, g.front, 1.1);
+    wall(xL, g.front, L.frontDoor[0], g.front, 1.1);
+    wall(L.frontDoor[1], g.front, xR, g.front, 1.1);
     for (const x of L.frontDoor) this.world.add(M.cyl(0.18, 2.6, trim, x, 0, g.front, 8));
     const door = M.makeSign('OPEN', 2.6, 0.6, '#2c6f4f');
     door.position.set(0, 2.9, g.front + 0.05);
@@ -717,7 +735,7 @@ export class Game {
 
   /** Cuadros que se ven ahora: al principio de a uno (primer minuto limpio). */
   visiblePadIds(): B.PadId[] {
-    const left = B.PADS.filter((d) => !Save.has(d.id));
+    const left = B.PADS.filter((d) => !Save.has(d.id) && (!d.needs || Save.has(d.needs)));
     const n = Save.data.bought.length < B.FIRST_MINUTE.oneAtATimeUntil ? 1 : B.FIRST_MINUTE.maxVisible;
     return left.slice(0, n).map((d) => d.id);
   }
@@ -1400,26 +1418,30 @@ export class Game {
   private buildBigCounter(fresh: boolean) {
     const BC = B.BIG_COUNTER;
     const z = B.COUNTER_AT[1];
+    const own = { left: Save.has('orderHall'), right: Save.has('dining') };
+    const regFrom = own.left ? BC.regFrom : B.LOTS.left.x1;
     const pickupL = this.counter.pos.x - 1.6;
-    const len = pickupL - BC.regFrom;
+    const len = pickupL - regFrom;
     const regC = M.makeCounter(len);
-    regC.position.set(BC.regFrom + len / 2, 0, z);
+    regC.position.set(regFrom + len / 2, 0, z);
     this.world.add(regC);
-    this.obstacles.push({ x0: BC.regFrom, x1: pickupL, z0: z - 0.5, z1: z + 0.5 });
+    this.obstacles.push({ x0: regFrom, x1: pickupL, z0: z - 0.5, z1: z + 0.5 });
     // paredes bajas que cierran la caja a los costados (la puertita queda libre)
     const lowWall = (x0: number, x1: number) => {
       this.world.add(M.box(x1 - x0, 1.0, 0.3, 0x8a5a33, (x0 + x1) / 2, 0, z));
       this.obstacles.push({ x0, x1, z0: z - 0.2, z1: z + 0.2 });
     };
-    lowWall(-B.LAYOUT.big.x, BC.regFrom);
-    lowWall(BC.gate[1], B.LAYOUT.big.x);
-    if (this.counter.pos.x + 1.6 < BC.gate[0]) lowWall(this.counter.pos.x + 1.6, BC.gate[0]);
-    const gate = M.box(BC.gate[1] - BC.gate[0] - 0.1, 0.06, 0.6, 0xffc93c, (BC.gate[0] + BC.gate[1]) / 2, 0, z);
-    gate.castShadow = false;
-    this.world.add(gate);
+    if (own.left) lowWall(-B.LAYOUT.big.x, BC.regFrom);
+    if (own.right) {
+      lowWall(BC.gate[1], B.LAYOUT.big.x);
+      if (this.counter.pos.x + 1.6 < BC.gate[0]) lowWall(this.counter.pos.x + 1.6, BC.gate[0]);
+      const gate = M.box(BC.gate[1] - BC.gate[0] - 0.1, 0.06, 0.6, 0xffc93c, (BC.gate[0] + BC.gate[1]) / 2, 0, z);
+      gate.castShadow = false;
+      this.world.add(gate);
+    } else lowWall(this.counter.pos.x + 1.6, B.LOTS.right.x0);
     // cajas registradoras
     const prev = this.regs;
-    this.regs = B.REGISTERS.xs.map((x, i) => {
+    this.regs = B.REGISTERS.xs.filter((_, i) => i === 0 || own.left).map((x, i) => {
       const r = M.makeRegister();
       r.position.set(x, 1.0, z - 0.1);
       this.world.add(r);
@@ -1441,7 +1463,7 @@ export class Game {
     });
     // cintas de la fila en zigzag
     const S = B.SNAKE;
-    const rows = S.rows[Math.min(this.stage, S.rows.length - 1)];
+    const rows = this.snakeRows;
     const xL = S.x0 - (S.perRow - 1) * S.gap;
     for (let r = -1; r < rows; r++) {
       const bz = S.z0 + r * S.rowGap + S.rowGap / 2;
@@ -1454,8 +1476,14 @@ export class Game {
   }
 
   /** Lugar i de la fila en zigzag. */
+  /** Filas del zigzag: 0 hasta comprar el local de la izquierda (fila derecha simple). */
+  private get snakeRows() {
+    const S = B.SNAKE;
+    return Save.has('orderHall') ? S.rows[Math.min(this.stage, S.rows.length - 1)] : 0;
+  }
   private snakeSpot(i: number) {
     const S = B.SNAKE;
+    if (!this.snakeRows) return new THREE.Vector3(B.REGISTERS.xs[0] - 0.4, 0, S.z0 - 0.2 + i * S.gap);
     const row = Math.floor(i / S.perRow);
     const k = i % S.perRow;
     const x = row % 2 === 0 ? S.x0 - k * S.gap : S.x0 - (S.perRow - 1 - k) * S.gap;
@@ -1463,7 +1491,7 @@ export class Game {
   }
   private get snakeMax() {
     const S = B.SNAKE;
-    return S.perRow * S.rows[Math.min(this.stage, S.rows.length - 1)];
+    return this.snakeRows ? S.perRow * this.snakeRows : S.smallMax;
   }
   /** ¿Quién cobra en la caja i? 'staff', 'player' o null. */
   private regCharger(i: number): 'staff' | 'player' | null {
@@ -2033,9 +2061,12 @@ export class Game {
     }
   }
 
+  private signing = false;
   private buy(def: B.PadDef, at: [number, number]) {
-    delete this.padPaid[def.id];
-    this.buyLog.push({ id: def.id, t: Math.round(this.time) });
+    if (!this.signing) {
+      delete this.padPaid[def.id];
+      this.buyLog.push({ id: def.id, t: Math.round(this.time) });
+    }
     if (def.id === 'newCity') {
       this.persist();
       this.paused = true;
@@ -2046,6 +2077,24 @@ export class Game {
         `Open a new restaurant in <b>${next}</b>.<br>Earnings <b>x${B.cityIncomeMult(Save.data.city + 1).toFixed(1)}</b> forever!`,
         `FLY TO ${next.toUpperCase()} ✈️`,
         () => this.moveCity(),
+      );
+      return;
+    }
+    if (def.lot && !this.signing) {
+      // contrato para firmar
+      this.signing = true;
+      this.paused = true;
+      Sound.buy();
+      this.hud.modal(
+        '📜 CONTRACT',
+        `You are buying ${def.lot}.<br><br><i>Price: $${fmt(this.cost(def))}</i><br><br><span class="sig">✍️ sign here</span>`,
+        'SIGN ✍️',
+        () => {
+          this.paused = false;
+          this.buy(def, at);
+          this.signing = false;
+          Sound.fanfare();
+        },
       );
       return;
     }

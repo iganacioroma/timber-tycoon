@@ -69,7 +69,7 @@ if (process.env.NOTABLES) console.log('sin servir mesas');
       }
       // con cocina aparte: pasar por la puerta de la cocina
       if (g.bigShop) {
-        const kw = -3, door = 3.4;
+        const kw = -3, door = 2.6;
         if ((p.pos.z < kw) !== (target.z < kw)) {
           const near = { x: door, z: kw + (p.pos.z < kw ? -1.0 : 1.0) };
           const far = { x: door, z: kw + (p.pos.z < kw ? 1.0 : -1.0) };
