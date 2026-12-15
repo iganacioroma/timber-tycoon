@@ -344,6 +344,18 @@ export class Game {
     const street = M.box(160, 0.03, 6, city.street, 0, 0, 16);
     this.world.add(walk, street);
     for (let x = -40; x < 40; x += 4) this.world.add(M.box(1.8, 0.05, 0.25, 0xffffff, x, 0, 16));
+    // farolas en la vereda y macetas en la puerta
+    for (let x = -26; x <= 26; x += 9) {
+      if (x > -14 && x < -10 && Save.has('delivery')) continue;
+      const l = M.makeLamp();
+      l.position.set(x, 0, 13.6);
+      this.world.add(l);
+    }
+    if (this.bigShop) for (const x of [-3.0, 3.0]) {
+      const pl = M.makePlanter();
+      pl.position.set(x, 0, B.LAYOUT.big.front + 0.7);
+      this.world.add(pl);
+    }
 
     this.buildShop(stage);
     this.buildNeighbors();

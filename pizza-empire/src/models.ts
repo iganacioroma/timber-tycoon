@@ -27,11 +27,22 @@ export const C = {
   glass: 0x9fd3e6,
 };
 
-const matCache = new Map<number, THREE.MeshLambertMaterial>();
+/** Sombreado "cartoon" de 3 tonos (más lindo y barato que el realista). */
+let toonRamp: THREE.DataTexture | null = null;
+function ramp() {
+  if (!toonRamp) {
+    const d = new Uint8Array([150, 150, 150, 255, 210, 210, 210, 255, 255, 255, 255, 255]);
+    toonRamp = new THREE.DataTexture(d, 3, 1, THREE.RGBAFormat);
+    toonRamp.minFilter = toonRamp.magFilter = THREE.NearestFilter;
+    toonRamp.needsUpdate = true;
+  }
+  return toonRamp;
+}
+const matCache = new Map<number, THREE.MeshToonMaterial>();
 export function mat(color: number) {
   let m = matCache.get(color);
   if (!m) {
-    m = new THREE.MeshLambertMaterial({ color, flatShading: true });
+    m = new THREE.MeshToonMaterial({ color, gradientMap: ramp() });
     matCache.set(color, m);
   }
   return m;
@@ -567,12 +578,15 @@ export function makeNeighbor(w: number, d: number, color: number, name: string, 
   const g = new THREE.Group();
   const h = 1.0;
   g.add(box(w, h, d, color, 0, 0, 0));
-  g.add(box(w + 0.2, 0.25, d + 0.2, 0x5a4636, 0, h, 0)); // techo
+  g.add(box(w - 0.1, 0.08, d - 0.1, 0xe9e2d4, 0, h, 0)); // techo claro
+  for (const [px, pz, pw, pd] of [[0, d / 2 - 0.1, w, 0.2], [0, -d / 2 + 0.1, w, 0.2], [w / 2 - 0.1, 0, 0.2, d], [-w / 2 + 0.1, 0, 0.2, d]]) g.add(box(pw, 0.3, pd, color, px, h, pz)); // pretil
+  g.add(box(0.9, 0.5, 0.7, 0xb9c2c9, -w / 4, h + 0.08, -d / 4)); // aire acondicionado
+  g.add(box(0.6, 0.35, 0.6, 0xb9c2c9, w / 5, h + 0.08, d / 6));
   // vidriera y puerta
   g.add(box(w * 0.55, 0.5, 0.06, C.glass, -w * 0.12, 0.3, d / 2 + 0.02));
   
-  const awn = box(w * 0.8, 0.08, 0.5, 0xffffff, 0, 0.9, d / 2 + 0.25);
-  g.add(awn);
+  const stripes = 7;
+  for (let i = 0; i < stripes; i++) g.add(box((w * 0.8) / stripes, 0.08, 0.5, i % 2 ? 0xffffff : color, -w * 0.4 + ((i + 0.5) * w * 0.8) / stripes, 0.9, d / 2 + 0.25));
   const sg = makeSign(name, Math.min(w * 0.7, 4), 0.6, '#3a3f47');
   sg.position.set(0, h + 0.45, d / 2 - 0.3);
   g.add(sg);
@@ -609,5 +623,27 @@ export function makeRail(x0: number, z0: number, x1: number, z1: number, y: numb
   seg.position.set((x0 + x1) / 2, y, (z0 + z1) / 2);
   seg.rotation.y = Math.atan2(x1 - x0, z1 - z0);
   g.add(seg);
+  return g;
+}
+
+/** Farola de vereda. */
+export function makeLamp() {
+  const g = new THREE.Group();
+  g.add(cyl(0.07, 2.6, 0x2f3a45, 0, 0, 0, 6));
+  g.add(box(0.5, 0.08, 0.12, 0x2f3a45, 0.2, 2.55, 0));
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff1b8 }));
+  bulb.position.set(0.42, 2.45, 0);
+  g.add(bulb);
+  shadowAll(g);
+  return g;
+}
+/** Maceta con planta. */
+export function makePlanter() {
+  const g = new THREE.Group();
+  g.add(box(0.7, 0.45, 0.7, 0xb5533c, 0, 0, 0));
+  const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 0), mat(0x3f9d4a));
+  leaf.position.y = 0.75;
+  g.add(leaf);
+  shadowAll(g);
   return g;
 }

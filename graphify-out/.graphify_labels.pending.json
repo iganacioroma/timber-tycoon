@@ -1,5 +1,5 @@
 {
-  "0": ".applyUpgrades",
+  "0": "config/balance.ts",
   "1": "models.ts",
   "2": "Game",
   "3": "package.json",
@@ -19,7 +19,7 @@
   "17": "three/Game.ts",
   "18": "HUD",
   "19": "HUD.ts",
-  "20": "src/main.ts",
+  "20": ".saleSummaryHTML",
   "21": "src/Game.ts",
   "22": "src/models.ts",
   "23": "src/balance.ts",
@@ -27,17 +27,11 @@
   "25": "save.ts",
   "26": "SoundImpl",
   "27": "compilerOptions",
-  "28": ".updateWindow",
+  "28": ".update",
   "29": ".updateDiners",
   "30": "CrazySDK.ts",
   "31": "Joystick",
   "32": "pizza-empire/README.md",
   "33": "HUD",
-  "34": ".constructor",
-  "35": ".updatePads",
-  "36": ".buildShop",
-  "37": ".looksModal",
-  "38": ".applyLook",
-  "39": "PadMesh",
-  "40": ".viaPartition"
+  "34": ".constructor"
 }
