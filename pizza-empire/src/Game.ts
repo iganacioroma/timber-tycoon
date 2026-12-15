@@ -237,6 +237,11 @@ export class Game {
     this.padPaid = { ...Save.data.padPaid };
     this.dyn.add(this.player.m.group, this.counter.pileGroup, this.pass.pileGroup);
     this.build(true);
+    // diario de presentación (corto, se saltea tocando)
+    if (Save.data.sold === 0 && Save.data.bought.length === 0) {
+      const city = B.CITIES[Save.data.city % B.CITIES.length].name;
+      this.hud.newspaper(`New pizzeria opens in ${city}!`, '"Tiny shop, big dreams," says the young owner.', true, B.PAPER.introSeconds);
+    }
     this.camTarget.copy(this.player.pos);
     this.resize();
     this.renderer.setAnimationLoop(() => this.frame());
@@ -265,9 +270,37 @@ export class Game {
     if (Save.has('bag2')) c *= B.EFFECTS.bagMult;
     return c;
   }
+  /** Nivel de una mejora de fama (0 a 3). */
+  perk(id: string) {
+    return Save.data.perks[id] ?? 0;
+  }
+  private perkMult(id: string) {
+    const p = B.FAME.perks.find((x) => x.id === id)!;
+    return 1 + p.mult * this.perk(id);
+  }
+  get staffMult() {
+    return this.perkMult('staff');
+  }
+  private addFame(n: number) {
+    Save.data.fame += n;
+  }
+  /** Compra una mejora con fama (el bot también la usa). */
+  buyPerk(id: string) {
+    const p = B.FAME.perks.find((x) => x.id === id);
+    if (!p) return false;
+    const lv = this.perk(id);
+    const cost = p.costs[lv];
+    if (cost === undefined || Save.data.fame < cost) return false;
+    Save.data.fame -= cost;
+    Save.data.perks[id] = lv + 1;
+    Sound.buy();
+    this.hud.banner(`${p.title} LV${lv + 1}!`, false);
+    this.persist();
+    return true;
+  }
   price() {
     const st = B.STAGES[this.stage];
-    return Math.round(B.CUSTOMER.price * st.priceMult * B.cityIncomeMult(Save.data.city));
+    return Math.round(B.CUSTOMER.price * st.priceMult * B.cityIncomeMult(Save.data.city) * this.perkMult('quality'));
   }
   cost(def: { cost: number }) {
     return Math.round(def.cost * B.cityCostMult(Save.data.city));
@@ -700,7 +733,7 @@ export class Game {
         syncStack(c.m.stack, c.carry, 'carry');
       }
     }
-    const moving = moveTo(c.pos, target, B.CASHIER.speed, dt);
+    const moving = moveTo(c.pos, target, B.CASHIER.speed * this.staffMult, dt);
     if (moving) c.m.group.rotation.y = Math.atan2(target.x - c.pos.x, target.z - c.pos.z);
     c.m.group.position.copy(c.pos);
     M.animatePerson(c.m, this.time + 3, moving);
@@ -1129,7 +1162,7 @@ export class Game {
         target = null;
       }
     }
-    const moving = target ? moveTo(h.pos, target, B.HELPER.speed, dt) : false;
+    const moving = target ? moveTo(h.pos, target, B.HELPER.speed * this.staffMult, dt) : false;
     if (moving && target) h.m.group.rotation.y = Math.atan2(target.x - h.pos.x, target.z - h.pos.z);
     h.m.group.position.copy(h.pos);
     M.animatePerson(h.m, this.time + idxSeed(h), moving);
@@ -1210,7 +1243,7 @@ export class Game {
         const back = new THREE.Vector3(B.RECEPTION.podium[0], 0, B.RECEPTION.podium[1]).sub(this.host.pos);
         if (back.lengthSq() > 0.01) back.normalize();
         const spot = this.host.pos.clone().addScaledVector(back, 0.75 * (k + 1));
-        const moving = moveTo(d.pos, spot, B.RECEPTION.speed * 1.15, dt);
+        const moving = moveTo(d.pos, spot, B.RECEPTION.speed * this.staffMult * 1.15, dt);
         if (moving) d.m.group.rotation.y = Math.atan2(spot.x - d.pos.x, spot.z - d.pos.z);
         M.animatePerson(d.m, this.time + i, moving);
       } else if (d.state === 'toSeat') {
@@ -1324,7 +1357,7 @@ export class Game {
         h.mode = 'back';
       }
     } else if (h.mode === 'back' && dist2(h.pos, podium) < 0.2) h.mode = 'idle';
-    const moving = moveTo(h.pos, target, B.RECEPTION.speed, dt);
+    const moving = moveTo(h.pos, target, B.RECEPTION.speed * this.staffMult, dt);
     r.group.position.copy(h.pos);
     r.group.rotation.y = moving ? Math.atan2(target.x - h.pos.x, target.z - h.pos.z) : -Math.PI / 2;
     M.animatePerson(r, this.time + 5, moving);
@@ -1378,7 +1411,7 @@ export class Game {
         w.targets.shift();
       }
     } else target = new THREE.Vector3(5 + idx * 2.2, 0, 4.1);
-    const moving = moveTo(w.pos, target, B.WAITER.speed, dt);
+    const moving = moveTo(w.pos, target, B.WAITER.speed * this.staffMult, dt);
     if (moving) w.m.group.rotation.y = Math.atan2(target.x - w.pos.x, target.z - w.pos.z);
     w.m.group.position.copy(w.pos);
     M.animatePerson(w.m, this.time + idxSeed(w), moving);
@@ -1388,7 +1421,7 @@ export class Game {
   spawnRate() {
     const base = Math.max(B.CUSTOMER.minRate, B.CUSTOMER.demandFactor * Math.min(this.production, this.prepRate));
     // buena fama = viene más gente
-    return base * (B.RATING.demandBase + B.RATING.demandPerStar * this.rating);
+    return base * (B.RATING.demandBase + B.RATING.demandPerStar * this.rating) * this.perkMult('ads');
   }
 
   private updateCustomers(dt: number) {
@@ -1859,7 +1892,7 @@ export class Game {
         syncStack(st.m.stack, st.carry, 'carry');
         this.serveWindow(w, false);
       }
-      const moving = moveTo(st.pos, target, B.WINDOW_STAFF.speed, dt);
+      const moving = moveTo(st.pos, target, B.WINDOW_STAFF.speed * this.staffMult, dt);
       st.m.group.rotation.y = moving ? Math.atan2(target.x - st.pos.x, target.z - st.pos.z) : -Math.PI / 2;
       st.m.group.position.copy(st.pos);
       M.animatePerson(st.m, this.time + 7, moving);
@@ -2058,7 +2091,9 @@ export class Game {
       const bonus = Math.round(a.bonus * B.cityIncomeMult(Save.data.city));
       Save.data.money += bonus;
       Sound.fanfare();
-      this.hud.banner(`🏆 ${a.title}! +$${fmt(bonus)}`, true);
+      this.hud.banner(`🏆 +$${fmt(bonus)}`, false);
+      this.addFame(B.FAME.perAward);
+      this.hud.newspaper(a.title, `${pick(B.PAPER.awardLines)}<br><b>+${B.FAME.perAward} 🌟 FAME</b>`, false, B.PAPER.noteSeconds);
       this.buildAwards();
       this.persist();
       return;
@@ -2143,7 +2178,7 @@ export class Game {
   }
   private refreshShop() {
     const items = this.marketItems();
-    const canBuy = items.some((m) => !Save.has(m.id) && Save.data.money >= this.cost(m));
+    const canBuy = items.some((m) => !Save.has(m.id) && Save.data.money >= this.cost(m)) || B.FAME.perks.some((p) => (p.costs[this.perk(p.id)] ?? 1e9) <= Save.data.fame);
     this.hud.setShop(Save.has('pizzeria'), canBuy);
   }
   private openMarket() {
@@ -2151,15 +2186,30 @@ export class Game {
     const render = () =>
       this.hud.showMarket(
         this.marketItems().map((m) => ({
-          id: m.id,
+          id: m.id as string,
           icon: m.icon,
           title: m.title,
           desc: m.desc,
           cost: fmt(this.cost(m)),
-          state: Save.has(m.id) ? 'owned' : Save.data.money >= this.cost(m) ? 'buy' : 'poor',
-        })),
+          state: Save.has(m.id) ? 'owned' : Save.data.money >= this.cost(m) ? 'buy' : ('poor' as 'buy' | 'poor' | 'owned'),
+        })).concat(
+          B.FAME.perks.map((p) => {
+            const lv = this.perk(p.id);
+            const cost = p.costs[lv];
+            return {
+              id: 'perk:' + p.id,
+              icon: p.icon,
+              title: `${p.title} ${'★'.repeat(lv)}${'☆'.repeat(p.costs.length - lv)}`,
+              desc: p.desc,
+              cost: cost === undefined ? '' : `🌟${cost}`,
+              state: cost === undefined ? 'owned' : Save.data.fame >= cost ? 'buy' : 'poor',
+            };
+          }),
+        ),
+        Save.data.fame,
         (id) => {
-          this.buyMarket(id as B.PadId);
+          if (id.startsWith('perk:')) this.buyPerk(id.slice(5));
+          else this.buyMarket(id as B.PadId);
           render();
         },
         () => (this.paused = false),
@@ -2214,6 +2264,8 @@ export class Game {
           this.buy(def, at);
           this.signing = false;
           Sound.fanfare();
+          this.hud.newspaper(`Pizzeria buys ${def.lot!.replace(/^the /, 'the ')}`, 'The business keeps growing on the block.<br><b>+1 🌟 FAME</b>', false, B.PAPER.noteSeconds);
+          this.addFame(B.FAME.perLot);
         },
       );
       return;
@@ -2253,7 +2305,9 @@ export class Game {
     syncStack(this.ovens[0].pileGroup, this.ovens[0].pile, 'column');
     this.persist();
     this.paused = false;
-    this.hud.banner(`WELCOME TO ${B.CITIES[Save.data.city % B.CITIES.length].name.toUpperCase()}!`, true);
+    const cname = B.CITIES[Save.data.city % B.CITIES.length].name;
+    this.addFame(B.FAME.perCity);
+    this.hud.newspaper(`Famous pizza chain arrives in ${cname}!`, 'Locals already lining up around the block.', true, B.PAPER.introSeconds);
   }
 
   /** Saca hornos, pilas de cajas y el salón (al mudarse o reiniciar). */
@@ -2364,7 +2418,7 @@ export class Game {
     const city = B.CITIES[Save.data.city % B.CITIES.length];
     const mult = B.cityIncomeMult(Save.data.city);
     this.hud.setPlace(`${city.name} · ${B.STAGES[this.stage].name}${mult > 1 ? ` · x${mult.toFixed(1)}` : ''}`);
-    this.hud.setStats(this.rating, Save.data.sold, Save.data.awards.length);
+    this.hud.setStats(this.rating, Save.data.sold, Save.data.awards.length, Save.data.fame);
   }
 
   /** Las cajas nuevas aparecen con un "pop". */

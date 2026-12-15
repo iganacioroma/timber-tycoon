@@ -119,3 +119,20 @@ html, body {
 .mItem button:disabled { background: #b9b2a5; box-shadow: 0 3px 0 #8a8478; }
 .marketBox .close { display: block; width: 100%; margin-top: 10px; padding: 12px; border-radius: 14px; font-size: 18px; font-weight: 900; color: #fff; background: linear-gradient(#ff9f43, #e67e22); box-shadow: 0 4px 0 #a85a10; }
 .sig { font-family: cursive; font-size: 22px; color: #2f4f9f; border-bottom: 2px dashed #2f4f9f; padding: 0 30px; }
+
+.paperWrap { position: absolute; left: 50%; top: 92px; transform: translateX(-50%); pointer-events: auto; z-index: 30; }
+.paperWrap.big { inset: 0; left: 0; top: 0; transform: none; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.35); }
+.paper { background: #f4ecd8; color: #222; font-family: Georgia, 'Times New Roman', serif; text-align: center; padding: 10px 14px; width: min(78vw, 300px); box-shadow: 0 8px 24px rgba(0,0,0,.35); border: 1px solid #c9bb98; animation: paperIn .55s cubic-bezier(.2,1.4,.4,1) both; }
+.big .paper { width: min(86vw, 380px); padding: 18px; }
+.pName { font-weight: 900; font-size: 18px; letter-spacing: 1px; border-bottom: 3px double #222; padding-bottom: 4px; }
+.big .pName { font-size: 28px; }
+.pDate { font-size: 11px; border-bottom: 1px solid #222; padding: 3px 0; margin-bottom: 8px; }
+.pHead { font-weight: 900; font-size: 20px; line-height: 1.1; text-transform: uppercase; }
+.big .pHead { font-size: 30px; }
+.pSub { font-size: 13px; font-style: italic; margin-top: 6px; }
+.pTap { margin-top: 12px; font-family: system-ui, sans-serif; font-weight: 800; font-size: 13px; color: #d9443a; }
+.paperWrap.out { opacity: 0; transition: opacity .3s; }
+@keyframes paperIn { from { transform: rotate(-540deg) scale(0); } to { transform: rotate(-3deg) scale(1); } }
+.fameHead { margin: 14px 0 2px; font-size: 18px; text-align: center; }
+.fameHead small { font-weight: 600; color: #6b5a44; font-size: 13px; }
+.fameNote { margin: 0 0 4px; font-size: 12px; color: #6b5a44; text-align: center; }

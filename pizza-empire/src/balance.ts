@@ -312,6 +312,31 @@ export const MACHINE = { every: 2.6, lv2Mult: 0.5 };
 /** Cinta aérea: lleva una pizza de cada horno a la ventana cada tantos segundos. */
 export const CONVEYOR = { every: 0.7, travel: 1.6 };
 export const CONVEYOR_Y = 2.3;
+/** Notas del diario (intro, premios, compras de locales). */
+export const PAPER = {
+  introSeconds: 2.8,
+  noteSeconds: 3,
+  awardLines: [
+    '"Best slice in town," say neighbors.',
+    'Critics can\'t stop talking about the crust.',
+    'Lines out the door all week long.',
+    '"Worth every penny," says a happy customer.',
+  ],
+};
+/**
+ * Fama: cada premio y cada local comprado sale en el diario y te da 🌟.
+ * Con 🌟 comprás mejoras que quedan PARA SIEMPRE (también en las ciudades nuevas).
+ */
+export const FAME = {
+  perAward: 2,
+  perLot: 1,
+  perCity: 3,
+  perks: [
+    { id: 'quality', icon: '🧀', title: 'BETTER CHEESE', desc: 'Pizzas sell for +20% (per level)', costs: [2, 4, 7], mult: 0.2 },
+    { id: 'staff', icon: '🎓', title: 'STAFF TRAINING', desc: 'All employees move +20% faster', costs: [2, 5, 8], mult: 0.2 },
+    { id: 'ads', icon: '📣', title: 'ADVERTISING', desc: '+20% more customers', costs: [3, 6, 9], mult: 0.2 },
+  ],
+};
 export const PARTITION = { x: 3.6, z0: 4.8, z1: 8.6, openZ: 9.7 };
 
 /**

@@ -17,10 +17,13 @@ export interface SaveData {
   happy: number;
   /** Premios ganados (se cuelgan en la pared). */
   awards: string[];
+  /** Fama (🌟): se gana con premios y notas del diario; se gasta en mejoras para siempre. */
+  fame: number;
+  perks: Record<string, number>;
 }
 
 function fresh(): SaveData {
-  return { money: 0, bought: [], city: 0, muted: false, sold: 0, playTime: 0, padPaid: {}, ratings: [], happy: 0, awards: [] };
+  return { money: 0, bought: [], city: 0, muted: false, sold: 0, playTime: 0, padPaid: {}, ratings: [], happy: 0, awards: [], fame: 0, perks: {} };
 }
 
 export const Save = {

@@ -113,11 +113,11 @@ export class HUD {
   }
 
   /** Estrellas del servicio, atendidos y premios. */
-  setStats(rating: number, served: number, awards: number) {
-    const key = `${rating.toFixed(1)}|${served}|${awards}`;
+  setStats(rating: number, served: number, awards: number, fame = 0) {
+    const key = `${rating.toFixed(1)}|${served}|${awards}|${fame}`;
     if (key === this.statsKey) return;
     this.statsKey = key;
-    this.statsEl.innerHTML = `<span>⭐ ${rating.toFixed(1)}</span><span>😊 ${fmt(served)}</span><span>🏆 ${awards}</span>`;
+    this.statsEl.innerHTML = `<span>⭐ ${rating.toFixed(1)}</span><span>😊 ${fmt(served)}</span><span>🏆 ${awards}</span><span>🌟 ${fame}</span>`;
   }
 
   setGoal(label: string, frac: number) {
@@ -162,12 +162,13 @@ export class HUD {
   }
   onShopOpen: () => void = () => {};
   /** Lista del mercado. state: buy (te alcanza), poor (no te alcanza), owned. */
-  showMarket(items: { id: string; icon: string; title: string; desc: string; cost: string; state: 'buy' | 'poor' | 'owned' }[], onBuy: (id: string) => void, onClose: () => void) {
+  showMarket(items: { id: string; icon: string; title: string; desc: string; cost: string; state: 'buy' | 'poor' | 'owned' }[], fame: number, onBuy: (id: string) => void, onClose: () => void) {
     const box = this.root.querySelector<HTMLElement>('#market')!;
     const list = this.root.querySelector<HTMLElement>('#marketList')!;
-    list.innerHTML = items
-      .map((it) => `<div class="mItem ${it.state}"><span class="mIcon">${it.icon}</span><div class="mText"><b>${it.title}</b><small>${it.desc}</small></div><button data-id="${it.id}" ${it.state !== 'buy' ? 'disabled' : ''}>${it.state === 'owned' ? '✔' : '$' + it.cost}</button></div>`)
-      .join('');
+    const row = (it: (typeof items)[number]) => `<div class="mItem ${it.state}"><span class="mIcon">${it.icon}</span><div class="mText"><b>${it.title}</b><small>${it.desc}</small></div><button data-id="${it.id}" ${it.state !== 'buy' ? 'disabled' : ''}>${it.state === 'owned' ? '✔' : it.cost.startsWith('🌟') ? it.cost : '$' + it.cost}</button></div>`;
+    const money = items.filter((i) => !i.id.startsWith('perk:'));
+    const perks = items.filter((i) => i.id.startsWith('perk:'));
+    list.innerHTML = money.map(row).join('') + `<h4 class="fameHead">🌟 FAME UPGRADES <small>(you have ${fame})</small></h4><p class="fameNote">Win awards to get famous. Fame upgrades last forever.</p>` + perks.map(row).join('');
     list.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => {
       b.addEventListener('pointerdown', (e) => e.stopPropagation());
       b.onclick = () => onBuy(b.dataset.id!);
@@ -182,6 +183,28 @@ export class HUD {
   }
   get marketOpen() {
     return this.root.querySelector<HTMLElement>('#market')!.classList.contains('show');
+  }
+
+  /**
+   * Diario: entra girando. big = pantalla completa (intro / ciudad nueva), si no recorte chico arriba.
+   * Se cierra solo o tocándolo.
+   */
+  newspaper(headline: string, sub: string, big: boolean, seconds: number) {
+    const el = document.createElement('div');
+    el.className = big ? 'paperWrap big' : 'paperWrap';
+    const date = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+    el.innerHTML = `<div class="paper"><div class="pName">THE DAILY SLICE</div><div class="pDate">${date} · 25¢</div><div class="pHead">${headline}</div><div class="pSub">${sub}</div>${big ? '<div class="pTap">tap to start</div>' : ''}</div>`;
+    const close = () => {
+      if (!el.parentNode) return;
+      el.classList.add('out');
+      setTimeout(() => el.remove(), 300);
+    };
+    el.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      close();
+    });
+    this.root.appendChild(el);
+    setTimeout(close, seconds * 1000);
   }
 
   modal(title: string, body: string, button: string, onOk: () => void) {
