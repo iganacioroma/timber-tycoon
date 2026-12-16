@@ -8,7 +8,7 @@ const lazy = process.env.LAZY === '1';
 if (process.env.NOTABLES) console.log('sin servir mesas');
 (async () => {
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 420, height: 860 } });
+  const page = await browser.newPage({ viewport: process.env.WIDE ? { width: 1280, height: 720 } : { width: 420, height: 860 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto('http://localhost:4180/');
@@ -100,7 +100,7 @@ if (process.env.NOTABLES) console.log('sin servir mesas');
   console.log(res.log.join('\n'));
   console.log(`vendidas ${res.sold}, con propina ${res.stats.tips}, se fueron enojados ${res.stats.angry} (mesas ${res.stats.dinerAngry}), mozos sirvieron ${res.stats.waiterServed}`);
   if (process.env.SHOTAT) { const [x, z] = process.env.SHOTAT.split(',').map(Number); await page.evaluate(([x, z]) => { window.__pe.game.player.pos.set(x, 0, z); }, [x, z]); await page.waitForTimeout(1500); }
-  if (shot) { await page.waitForTimeout(800); await page.screenshot({ path: shot }); }
+  if (shot) { if (process.env.HIDEPAPER) await page.evaluate(() => document.querySelectorAll('.paperWrap').forEach((e) => e.remove())); await page.waitForTimeout(800); await page.screenshot({ path: shot }); }
   if (errors.length) console.log('ERRORES:', errors);
   await browser.close();
 })();
