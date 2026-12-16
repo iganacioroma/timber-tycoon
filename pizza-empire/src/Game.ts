@@ -164,8 +164,8 @@ export class Game {
   private scene = new THREE.Scene();
   private camera = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 200);
   private camTarget = new THREE.Vector3();
-  private sun = new THREE.DirectionalLight(0xfff2d8, 2.2);
-  private hemi = new THREE.HemisphereLight(0xffffff, 0x88aa66, 1.4);
+  private sun = new THREE.DirectionalLight(B.LOOK.sunColor, B.LOOK.sun);
+  private hemi = new THREE.HemisphereLight(B.LOOK.skyColor, B.LOOK.groundColor, B.LOOK.hemi);
   private world = new THREE.Group(); // estático: se rearma al crecer
   private dyn = new THREE.Group(); // cosas que se mueven
   private clock = new THREE.Clock();
@@ -216,9 +216,13 @@ export class Game {
 
   constructor(container: HTMLElement) {
     const handheld = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+    M.OUTLINE.color = B.LOOK.outline;
+    M.OUTLINE.width = B.LOOK.outlineWidth;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, handheld ? 1.5 : 2));
     this.renderer.shadowMap.enabled = true;
+    // color más vivo y cálido
+
     this.renderer.shadowMap.type = handheld ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     container.appendChild(this.renderer.domElement);
 
@@ -578,6 +582,7 @@ export class Game {
       const g = M.makeOven(lv, w);
       g.position.set(at[0], 0, at[1]);
       this.world.add(g);
+      for (const c of [...g.children]) if ((c as THREE.Mesh).isMesh && (c as THREE.Mesh).material !== undefined && !(c as THREE.Mesh).name.startsWith('fire')) g.add(M.outlineOf(c as THREE.Mesh));
       const pileGroup = new THREE.Group();
       // mesita de las listas al costado derecho (no adelante: así el horno se ve entero)
       const pilePos = new THREE.Vector3(at[0] + w / 2 + B.OVEN.sideGap, 0, at[1] + 0.1);
@@ -843,6 +848,9 @@ export class Game {
       big.receiveShadow = b.recv;
       big.userData.merged = true;
       this.world.add(big);
+      const ol = M.outlineOf(big);
+      ol.userData.merged = true;
+      this.world.add(ol);
     }
   }
 
@@ -1487,7 +1495,43 @@ export class Game {
     pos.z = Math.max(BOUNDS.z0, Math.min(BOUNDS.z1, pos.z));
   }
 
+  /** Humo de las chimeneas (sprites que suben y se desvanecen). */
+  private smoke: { s: THREE.Sprite; t: number; v: THREE.Vector3 }[] = [];
+  private smokeT = 0;
+  private updateSmoke(dt: number) {
+    this.smokeT += dt;
+    if (this.smokeT >= B.LOOK.smokeEvery) {
+      this.smokeT = 0;
+      for (const o of this.ovens) {
+        if (!o.baking.length) continue;
+        o.group.traverse((c) => {
+          if (c.name !== 'chimney') return;
+          const s = new THREE.Sprite(M.smokeMaterial());
+          c.getWorldPosition(s.position);
+          s.position.y += 0.45;
+          s.scale.setScalar(0.35);
+          this.dyn.add(s);
+          this.smoke.push({ s, t: 0, v: new THREE.Vector3((Math.random() - 0.5) * 0.2, 0.9, (Math.random() - 0.5) * 0.2) });
+        });
+      }
+    }
+    for (let i = this.smoke.length - 1; i >= 0; i--) {
+      const p = this.smoke[i];
+      p.t += dt;
+      const k = p.t / B.LOOK.smokeLife;
+      if (k >= 1) {
+        this.dyn.remove(p.s);
+        this.smoke.splice(i, 1);
+        continue;
+      }
+      p.s.position.addScaledVector(p.v, dt);
+      p.s.scale.setScalar(0.35 + k * 0.9);
+      p.s.material.opacity = 0.55 * (1 - k);
+    }
+  }
+
   private updateOvens(dt: number) {
+    this.updateSmoke(dt);
     const sp = this.ovenSpec;
     for (const o of this.ovens) {
       const on = o.baking.length > 0;
@@ -3187,18 +3231,39 @@ function fmtTime(s: number) {
 }
 function checkerFloor(w: number, d: number, cx: number, cz: number) {
   const cv = document.createElement('canvas');
-  cv.width = cv.height = 64;
+  // baldosas con junta y un poco de brillo (2x2 por repetición)
+  const S = 256;
+  cv.width = cv.height = S;
   const c = cv.getContext('2d')!;
-  c.fillStyle = '#fff3d6';
-  c.fillRect(0, 0, 64, 64);
-  c.fillStyle = '#f2c94c';
-  c.fillRect(0, 0, 32, 32);
-  c.fillRect(32, 32, 32, 32);
+  const tile = (x: number, y: number, light: boolean) => {
+    const h = S / 2;
+    const grad = c.createLinearGradient(x, y, x + h, y + h);
+    grad.addColorStop(0, light ? '#fff6dc' : '#f6c843');
+    grad.addColorStop(1, light ? '#f7e6bd' : '#eab42e');
+    c.fillStyle = grad;
+    c.fillRect(x, y, h, h);
+    c.fillStyle = 'rgba(255,255,255,0.35)';
+    c.fillRect(x + 10, y + 10, h * 0.35, 6);
+  };
+  tile(0, 0, false);
+  tile(S / 2, 0, true);
+  tile(0, S / 2, true);
+  tile(S / 2, S / 2, false);
+  c.strokeStyle = 'rgba(150,110,60,0.45)';
+  c.lineWidth = 4;
+  for (const v of [0, S / 2, S]) {
+    c.beginPath();
+    c.moveTo(v, 0);
+    c.lineTo(v, S);
+    c.moveTo(0, v);
+    c.lineTo(S, v);
+    c.stroke();
+  }
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(w / 2, d / 2);
-  tex.magFilter = THREE.NearestFilter;
+  tex.anisotropy = 4;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({ map: tex }));
   m.rotation.x = -Math.PI / 2;
   m.position.set(cx, 0.02, cz);

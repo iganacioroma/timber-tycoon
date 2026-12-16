@@ -151,6 +151,21 @@ export const STAGES = [
 ] as const;
 
 /** Ciudades (cada "nueva ciudad" multiplica las ganancias para siempre). */
+/** Look general: luz, color y efectos. */
+export const LOOK = {
+  sun: 2.3,
+  sunColor: 0xfff0d6,
+  hemi: 1.35,
+  skyColor: 0xffffff,
+  groundColor: 0x8fa870,
+  /** Borde oscuro (estilo dibujo) alrededor de muebles, paredes y personas. */
+  outline: 0x3b2a20,
+  outlineWidth: 0.022,
+  /** Humo de las chimeneas del horno. */
+  smokeEvery: 0.35,
+  smokeLife: 2.4,
+};
+
 export const CITIES = [
   { name: 'Napoli', ground: 0x8fcf6a, street: 0x5b5f66 },
   { name: 'New York', ground: 0x9db44e, street: 0x4a4e55 },

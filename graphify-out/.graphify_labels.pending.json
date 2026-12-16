@@ -17,8 +17,8 @@
   "15": "vite-env.d.ts",
   "16": "playtest.cjs",
   "17": "GameState.ts",
-  "18": "HUD",
-  "19": "src/main.ts",
+  "18": "kenney.ts",
+  "19": "HUD",
   "20": "sound.ts",
   "21": "src/Game.ts",
   "22": "src/models.ts",
@@ -36,7 +36,9 @@
   "34": "LICENSE-kenney.md",
   "35": "HUD",
   "36": "pizza-empire/src/vite-env.d.ts",
-  "37": ".buildShop",
+  "37": ".moveCity",
+  "38": "Joystick",
+  "39": ".updateSmoke",
   "40": "crazy.ts",
   "41": "CrazyImpl"
 }

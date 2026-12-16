@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 export const C = {
   dark: 0x3a3f47,
@@ -50,11 +51,61 @@ export function mat(color: number) {
   return m;
 }
 
+let outlineMat: THREE.MeshBasicMaterial | null = null;
+let smokeTex: THREE.CanvasTexture | null = null;
+/** Material de una bocanada de humo (cada una con su opacidad). */
+export function smokeMaterial() {
+  if (!smokeTex) {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 64;
+    const c = cv.getContext('2d')!;
+    const g = c.createRadialGradient(32, 32, 4, 32, 32, 30);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g;
+    c.fillRect(0, 0, 64, 64);
+    smokeTex = new THREE.CanvasTexture(cv);
+  }
+  return new THREE.SpriteMaterial({ map: smokeTex, color: 0xe8e4de, transparent: true, depthWrite: false, opacity: 0.5 });
+}
+/** Configura el borde de dibujo (color y grosor en metros). */
+export const OUTLINE = { color: 0x3b2a20, width: 0.022 };
+/** Copia "inflada" de la malla, de atrás, que se ve como un borde oscuro (estilo dibujo). */
+export function outlineOf(mesh: THREE.Mesh) {
+  if (!outlineMat) {
+    outlineMat = new THREE.MeshBasicMaterial({ color: OUTLINE.color, side: THREE.BackSide });
+    const w = OUTLINE.width;
+    outlineMat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed += normalize(objectNormal) * ${w.toFixed(4)};`);
+    };
+  }
+  const o = new THREE.Mesh(mesh.geometry, outlineMat);
+  o.position.copy(mesh.position);
+  o.quaternion.copy(mesh.quaternion);
+  o.scale.copy(mesh.scale);
+  o.castShadow = o.receiveShadow = false;
+  o.userData.outline = true;
+  return o;
+}
+
 const boxGeo = new THREE.BoxGeometry(1, 1, 1);
-/** Caja apoyada en el piso (y = base). */
+/** Geometrías de caja con bordes redondeados (se guardan por medida). */
+const roundCache = new Map<string, THREE.BufferGeometry>();
+function roundedGeo(w: number, h: number, d: number) {
+  const key = `${w.toFixed(2)}|${h.toFixed(2)}|${d.toFixed(2)}`;
+  let g = roundCache.get(key);
+  if (!g) {
+    const r = Math.min(0.06, Math.min(w, h, d) * 0.3);
+    g = new RoundedBoxGeometry(w, h, d, 2, r);
+    roundCache.set(key, g);
+  }
+  return g;
+}
+/** Caja apoyada en el piso (y = base). Las que no son finitas tienen bordes redondeados. */
 export function box(w: number, h: number, d: number, color: number, x = 0, y = 0, z = 0) {
-  const m = new THREE.Mesh(boxGeo, mat(color));
-  m.scale.set(w, h, d);
+  const round = Math.min(w, h, d) >= 0.08 && Math.max(w, h, d) < 30;
+  const m = new THREE.Mesh(round ? roundedGeo(w, h, d) : boxGeo, mat(color));
+  if (!round) m.scale.set(w, h, d);
   m.position.set(x, y + h / 2, z);
   m.castShadow = true;
   m.receiveShadow = true;
@@ -193,8 +244,14 @@ export function makeOven(level = 1, w = 1.7) {
   dome.scale.set(k, 0.9 + (level - 1) * 0.04, 0.85);
   g.add(dome);
   // chimeneas: una más desde el nivel 3
-  g.add(cyl(0.16, 0.7, C.brickDark, w * 0.2, 1.2, -0.35, 8));
-  if (level >= 3) g.add(cyl(0.16, 0.7, C.brickDark, -w * 0.2, 1.2, -0.35, 8));
+  const ch = cyl(0.16, 0.7, C.brickDark, w * 0.2, 1.2, -0.35, 8);
+  ch.name = 'chimney';
+  g.add(ch);
+  if (level >= 3) {
+    const ch2 = cyl(0.16, 0.7, C.brickDark, -w * 0.2, 1.2, -0.35, 8);
+    ch2.name = 'chimney';
+    g.add(ch2);
+  }
   // borde de azulejos (nivel 2+) y franja dorada (nivel 4)
   if (level >= 2) g.add(box(w + 0.04, 0.12, 1.54, level >= 4 ? 0xffc93c : 0x2a9d8f, 0, 0.63, 0));
   const mw = 0.7 + (level - 1) * 0.4;
@@ -1011,7 +1068,8 @@ export function mergeColored(g: THREE.Group) {
   const merged = mergeGeometries(parts, false);
   if (!merged) return;
   for (const m of meshes) g.remove(m);
-  g.add(new THREE.Mesh(merged, vcMat));
+  const body = new THREE.Mesh(merged, vcMat);
+  g.add(body, outlineOf(body));
 }
 
 /** Mesita de acero al lado del horno, donde salen las pizzas listas. */
