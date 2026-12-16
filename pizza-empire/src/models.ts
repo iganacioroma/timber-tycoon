@@ -1005,3 +1005,14 @@ export function mergeColored(g: THREE.Group) {
   for (const m of meshes) g.remove(m);
   g.add(new THREE.Mesh(merged, vcMat));
 }
+
+/** Mesita de acero al lado del horno, donde salen las pizzas listas. */
+export function makeSideTable() {
+  const g = new THREE.Group();
+  g.add(box(0.9, 0.06, 0.7, 0xe8e8e8, 0, 0.74, 0));
+  for (const [x, z] of [[-0.38, -0.28], [0.38, -0.28], [-0.38, 0.28], [0.38, 0.28]]) g.add(box(0.06, 0.74, 0.06, C.steel, x, 0, z));
+  g.add(box(0.8, 0.04, 0.6, C.steel, 0, 0.25, 0));
+  shadowAll(g);
+  g.userData.static = true;
+  return g;
+}

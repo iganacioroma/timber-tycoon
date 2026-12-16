@@ -21,6 +21,8 @@ export const PLAYER = {
  * Mejorar el horno (LV2, LV3, LV4) lo hace más rápido y le entran más.
  */
 export const OVEN = {
+  /** Altura de la mesita donde salen las pizzas del horno. */
+  tableH: 0.8,
   levels: [
     { bake: 3.5, slots: 3 },
     { bake: 2.6, slots: 4 },
@@ -81,10 +83,10 @@ export const CUSTOMER = {
 };
 
 export const HELPER = {
-  speed: 2.7,
+  speed: 3.3,
   /** Pizzas que lleva un cocinero (crudas al horno o listas a la ventana). */
-  carry: 3,
-  pickInterval: 0.3,
+  carry: 4,
+  pickInterval: 0.2,
 };
 
 /** Propina: las pizzas que dejás VOS en el mostrador están calentitas y pagan más. */
@@ -194,7 +196,7 @@ export const PADS: PadDef[] = [
   { id: 'runner', icon: '🏃', title: 'RUNNER', cost: 450, at: [-2, -4.7], msg: 'RUNNER HIRED!', needs: 'pizzeria' },
   { id: 'dining', icon: '👟', title: 'BUY RIGHT LOT', cost: 500, at: [2.2, -0.3], msg: 'DINING ROOM OPEN!', needs: 'pizzeria', lot: 'the SHOE STORE next door' },
   { id: 'helper2', icon: '👨‍🍳', title: 'COOK #2', cost: 600, at: [2, -4.7], msg: 'COOK HIRED!', needs: 'pizzeria' },
-  { id: 'waiter1', icon: '🤵', title: 'WAITER #2', cost: 700, at: [6.5, 1.0], msg: 'WAITER HIRED!', needs: 'dining' },
+  { id: 'waiter1', icon: '🤵', title: 'WAITER #2', cost: 700, at: [6.9, 3.6], msg: 'WAITER HIRED!', needs: 'dining' },
   { id: 'reception', icon: '💁', title: 'RECEPTION', cost: 800, at: [7.0, 9.3], msg: 'RECEPTION OPEN!', needs: 'dining' },
   { id: 'orderHall', icon: '🧺', title: 'BUY LEFT LOT', cost: 1050, at: [-2.2, 0.0], msg: 'BIG ORDER HALL!', needs: 'pizzeria', lot: 'the LAUNDRY next door' },
   { id: 'cashier2', icon: '💵', title: 'CASHIER #2', cost: 1100, at: [-5.6, 1.0], msg: '2nd REGISTER OPEN!', needs: 'orderHall' },
@@ -202,10 +204,10 @@ export const PADS: PadDef[] = [
   { id: 'hall', icon: '👨‍👩‍👧', title: 'FAMILY TABLES', cost: 1500, at: [7.0, 6.65], msg: 'FAMILIES WELCOME!', needs: 'dining' },
   { id: 'delivery', icon: '🛵', title: 'BUY PARKING LOT', cost: 1600, at: [-8.4, -1.4], msg: 'DELIVERY OPEN!', needs: 'orderHall', lot: 'the EMPTY LOT on the corner' },
   { id: 'deliveryStaff', icon: '🧑‍💼', title: 'DELIVERY STAFF', cost: 1800, at: [-6, -1.4], msg: 'STAFF HIRED!', needs: 'delivery' },
-  { id: 'waiter2', icon: '🤵', title: 'WAITER #3', cost: 1900, at: [8.6, -1.0], msg: 'WAITER HIRED!', needs: 'dining' },
+  { id: 'waiter2', icon: '🤵', title: 'WAITER #3', cost: 1900, at: [9.0, 3.6], msg: 'WAITER HIRED!', needs: 'restaurant' },
   { id: 'oven3', icon: '🔥', title: 'OVEN #3', cost: 2000, at: [0, 0], msg: '3rd OVEN!', needs: 'pizzeria' },
   { id: 'drive', icon: '🚗', title: 'DRIVE-THRU', cost: 2200, at: [-8.4, -1.4], msg: 'DRIVE-THRU OPEN!', needs: 'delivery' },
-  { id: 'helper3', icon: '👨‍🍳', title: 'COOK #3', cost: 2300, at: [2, -4.7], msg: 'COOK HIRED!', needs: 'pizzeria' },
+  { id: 'helper3', icon: '👨‍🍳', title: 'COOK #3', cost: 1400, at: [2, -4.7], msg: 'COOK HIRED!', needs: 'pizzeria' },
   { id: 'driveStaff', icon: '🧑‍💼', title: 'DRIVE STAFF', cost: 2600, at: [-6, -1.4], msg: 'STAFF HIRED!', needs: 'drive' },
   { id: 'newCity', icon: '✈️', title: 'NEW CITY', cost: 5500, at: [-8.4, 1.2], msg: '' },
 ];
@@ -301,16 +303,16 @@ export const LOTS = {
  * El orden es el de la lista.
  */
 export const MARKET: { id: PadId; icon: string; title: string; desc: string; cost: number; needs?: PadId }[] = [
-  { id: 'machine', icon: '🤖', title: 'PREP MACHINE', desc: 'Goes on the prep tables: cooks prep 4x faster', cost: 650, needs: 'pizzeria' },
+  { id: 'machine', icon: '🤖', title: 'PREP MACHINE', desc: 'Makes raw pizzas by itself on the prep tables', cost: 650, needs: 'pizzeria' },
   { id: 'conveyor', icon: '➰', title: 'CONVEYOR BELT', desc: 'Cooks load the belt by the oven: no walking', cost: 850, needs: 'pizzeria' },
   { id: 'fastPrep', icon: '⚡', title: 'FAST PREP', desc: 'You and the cooks prep 2x faster', cost: 900, needs: 'pizzeria' },
   { id: 'ovenLv3', icon: '🔥', title: 'OVEN LV3', desc: 'Ovens bake faster and hold more', cost: 1000, needs: 'pizzeria' },
-  { id: 'machine2', icon: '🤖', title: 'MACHINE LV2', desc: 'Cooks prep 2x faster again', cost: 1600, needs: 'machine' },
+  { id: 'machine2', icon: '🤖', title: 'MACHINE LV2', desc: 'Dough machines work 2x faster', cost: 1600, needs: 'machine' },
   { id: 'bag2', icon: '🎒', title: 'HUGE BAG', desc: 'Carry 2x more', cost: 1700, needs: 'dining' },
   { id: 'ovenLv4', icon: '🔥', title: 'OVEN LV4', desc: 'Turbo ovens', cost: 2800, needs: 'ovenLv3' },
 ];
-/** Máquina de preparar: no trabaja sola, hace que los cocineros preparen más rápido (multiplica su tiempo). */
-export const MACHINE = { every: 2.6, cookMult: 0.25, lv2Mult: 0.12 };
+/** Máquina de masa (arriba de cada mesada): hace una prepizza cada `every` s y las apila (hasta `stock`); los cocineros las llevan al horno. */
+export const MACHINE = { every: 1.6, lv2Mult: 0.5, stock: 6 };
 /** Cinta aérea: los cocineros la cargan al lado del horno (every = segundos por pizza) y la lleva a la ventana. */
 export const CONVEYOR = { every: 0.7, travel: 1.6 };
 export const CONVEYOR_Y = 2.3;
@@ -413,6 +415,8 @@ export const EFFECTS = {
 export const DINING = {
   /** Mesas (x, z) de cada salón. Cada mesa tiene 2 sillas. */
   tables: [[5.6, 5.3], [8.5, 5.3], [5.6, 7.9], [8.5, 7.9]] as [number, number][],
+  /** Al pasar a RESTAURANT se abre otro bloque de mesas (al fondo del salón). */
+  restaurantTables: [[5.6, -1.2], [8.5, -1.2], [5.6, 1.6], [8.5, 1.6]] as [number, number][],
   /** Con FAMILY TABLES las mesas son de 4 y llegan familias. */
   familySeats: 4,
   /** Cada cuánto llega un cliente para sentarse (si hay silla libre). */

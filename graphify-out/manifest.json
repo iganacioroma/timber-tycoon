@@ -1,8 +1,8 @@
 {
   "package.json": {
-    "mtime": 1797436235.674748,
-    "seen": 1797436243.0277283,
-    "ast_hash": "4c8f1a40286c2b56668d2876d6ad68c2",
+    "mtime": 1797436253.0754676,
+    "seen": 1797437632.5787551,
+    "ast_hash": "fe8123e17a67a8ed8deb1401b57c154c",
     "semantic_hash": ""
   },
   "scripts/single-file.mjs": {
@@ -150,15 +150,15 @@
     "semantic_hash": ""
   },
   "pizza-empire/src/Game.ts": {
-    "mtime": 1797436219.1795716,
-    "seen": 1797436243.027732,
-    "ast_hash": "ef6a0e9e0c29f37e199ae6dbd8331c54",
+    "mtime": 1797437598.6048539,
+    "seen": 1797437632.5787587,
+    "ast_hash": "17ffdc2d2b6194a2d69689d1b8ef1f1c",
     "semantic_hash": ""
   },
   "pizza-empire/src/balance.ts": {
-    "mtime": 1797436143.3335829,
-    "seen": 1797436243.0277336,
-    "ast_hash": "dc4ab135a64b83a6143b0fa631163f7d",
+    "mtime": 1797437579.849527,
+    "seen": 1797437632.5787606,
+    "ast_hash": "47b545a9cfac0e0e49b5986a7f8c82cc",
     "semantic_hash": ""
   },
   "pizza-empire/src/hud.ts": {
@@ -180,9 +180,9 @@
     "semantic_hash": ""
   },
   "pizza-empire/src/models.ts": {
-    "mtime": 1797435294.8832257,
-    "seen": 1797435331.6031003,
-    "ast_hash": "21b1213ee86985ecbd0e34b2817a7350",
+    "mtime": 1797437495.5206666,
+    "seen": 1797437632.5787709,
+    "ast_hash": "286796000fb7d7dace3ea573dd3f9b32",
     "semantic_hash": ""
   },
   "pizza-empire/src/save.ts": {
@@ -204,9 +204,9 @@
     "semantic_hash": ""
   },
   "pizza-empire/tools/playtest.cjs": {
-    "mtime": 1797435277.4225397,
-    "seen": 1797435331.6031067,
-    "ast_hash": "e53d49f99b6c7a8a47b8f7c512743e13",
+    "mtime": 1797437513.53813,
+    "seen": 1797437632.5787778,
+    "ast_hash": "b3d65da2552622ccc5d851525afb4f94",
     "semantic_hash": ""
   },
   "pizza-empire/tsconfig.json": {

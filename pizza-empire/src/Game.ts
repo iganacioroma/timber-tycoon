@@ -41,6 +41,10 @@ interface Prep {
   /** Dónde se para el que prepara. */
   front: THREE.Vector3;
   bar: THREE.Group;
+  /** Prepizzas que dejó la máquina arriba de la mesada (sólo con máquina). */
+  raw: number;
+  rawGroup: THREE.Group;
+  machT: number;
 }
 interface Customer {
   m: M.PersonModel;
@@ -372,8 +376,7 @@ export class Game {
   }
   /** Segundos para preparar una pizza en la mesada. */
   prepTime(cook: boolean) {
-    const machine = cook && Save.has('machine') ? (Save.has('machine2') ? B.MACHINE.lv2Mult : B.MACHINE.cookMult) : 1;
-    return B.PREP.time * (cook ? B.PREP.cookMult : 1) * (Save.has('fastPrep') ? B.PREP.fastMult : 1) * machine;
+    return B.PREP.time * (cook ? B.PREP.cookMult : 1) * (Save.has('fastPrep') ? B.PREP.fastMult : 1);
   }
   /** Pizzas por segundo que pueden salir de los hornos. */
   /** Pizzas por segundo que se pueden preparar (vos + cocineros). */
@@ -426,7 +429,13 @@ export class Game {
     this.seats = [];
     if (Save.has('dining')) {
       const family = Save.has('hall');
-      for (const [x, z] of B.DINING.tables) {
+      const tables = this.stage >= 2 ? [...B.DINING.tables, ...B.DINING.restaurantTables] : B.DINING.tables;
+      if (this.stage >= 2) {
+        const rug = M.box(5.6, 0.02, 5.4, 0xb5303a, 7.05, 0.01, 0.2);
+        rug.castShadow = false;
+        this.world.add(rug);
+      }
+      for (const [x, z] of tables) {
         const t = M.makeTable(family ? B.DINING.familySeats : 2);
         t.position.set(x, 0, z);
         this.world.add(t);
@@ -528,6 +537,10 @@ export class Game {
       const pileGroup = new THREE.Group();
       const pilePos = new THREE.Vector3(at[0], 0, at[1] + 1.35);
       pileGroup.position.copy(pilePos);
+      pileGroup.position.y = B.OVEN.tableH;
+      const side = M.makeSideTable();
+      side.position.copy(pilePos);
+      this.world.add(side);
       this.dyn.add(pileGroup);
       const startPile = fresh && i === 0 && Save.data.sold === 0 ? B.OVEN.startPile : 0;
       const bar = M.makeProgressBar();
@@ -570,6 +583,7 @@ export class Game {
     this.counter.extrasGroup.position.set(this.counter.pos.x - 1.45, 1.0, this.counter.pos.z - 0.2);
     this.syncProducts(this.counter.extrasGroup, this.counter.extras);
     // mesadas de preparación
+    const oldPreps = this.preps;
     this.preps = [];
     for (const at of this.bigShop ? B.PREP_TABLES.kitchen : B.PREP_TABLES.mini) {
       const g = M.makePrepTable();
@@ -579,7 +593,13 @@ export class Game {
       this.world.add(g);
       const bar = M.makeProgressBar();
       g.add(bar);
-      this.preps.push({ pos: g.position.clone(), front: new THREE.Vector3(at[0], 0, at[1] + 1.0), bar });
+      const rawGroup = new THREE.Group();
+      rawGroup.position.set(0.55, 0.98, 0.15);
+      g.add(rawGroup);
+      const old = oldPreps[this.preps.length];
+      const prep: Prep = { pos: g.position.clone(), front: new THREE.Vector3(at[0], 0, at[1] + 1.0), bar, raw: old?.raw ?? 0, rawGroup, machT: 0 };
+      syncRaw(rawGroup, prep.raw);
+      this.preps.push(prep);
       this.obstacles.push({ x0: at[0] - 0.95, x1: at[0] + 0.95, z0: at[1] - 0.5, z1: at[1] + 0.5 });
     }
 
@@ -1042,9 +1062,10 @@ export class Game {
       return;
     }
     const kw = B.LAYOUT.big.kitchenWall;
-    if (c.carry === 0 || (this.pass.pile > 0 && c.carry < B.CASHIER.carry && c.pos.z < kw + 1.5)) {
+    const passFree = this.pass.pile - this.waiterReserve();
+    if (c.carry === 0 || (passFree > 0 && c.carry < B.CASHIER.carry && c.pos.z < kw + 1.5)) {
       target = new THREE.Vector3(this.pass.pos.x - 0.6, 0, kw + 1.1);
-      if (dist2(c.pos, target) < 0.35 && c.cd <= 0 && this.pass.pile > 0 && c.carry < B.CASHIER.carry) {
+      if (dist2(c.pos, target) < 0.35 && c.cd <= 0 && passFree > 0 && c.carry < B.CASHIER.carry) {
         this.pass.pile--;
         c.carry++;
         c.cd = B.CASHIER.pickInterval;
@@ -1230,7 +1251,14 @@ export class Game {
 
     // preparar en la mesada (la barrita se va llenando)
     const prep = this.preps.find((t) => dist2(p.pos, t.front) < B.PREP.reach);
-    if (prep && p.carry + p.raw < this.carryCap()) {
+    if (prep && prep.raw > 0 && p.carry + p.raw < this.carryCap() && p.cd <= 0) {
+      prep.raw--;
+      syncRaw(prep.rawGroup, prep.raw);
+      p.raw++;
+      p.cd = B.PLAYER.pickInterval;
+      this.syncPlayer();
+      Sound.pickup();
+    } else if (prep && p.carry + p.raw < this.carryCap()) {
       p.prepT += dt;
       if (p.prepT >= this.prepTime(false)) {
         p.prepT = 0;
@@ -1276,7 +1304,7 @@ export class Game {
     }
     if (p.carry + p.raw < this.carryCap()) {
       // agarrar de la mesada de la cocina (desde la pizzería)
-      if (this.bigShop && this.pass.pile > 0 && this.nearPassFront(p.pos, B.PLAYER.reach)) {
+      if (this.bigShop && this.pass.pile > this.waiterReserve() && this.nearPassFront(p.pos, B.PLAYER.reach)) {
         this.pass.pile--;
         p.carry++;
         p.cd = B.PLAYER.pickInterval;
@@ -1285,6 +1313,16 @@ export class Game {
         Sound.pickup();
         return;
       }
+    }
+    // si los mozos esperan pizzas y pasás por la ventana con pizzas, les dejás
+    if (this.bigShop && p.carry > 0 && this.waiters.length && this.pass.pile < this.waiterReserve() && this.nearPassFront(p.pos, B.PLAYER.reach)) {
+      p.carry--;
+      this.pass.pile++;
+      p.cd = B.PLAYER.pickInterval;
+      syncStack(this.pass.pileGroup, this.pass.pile, 'counter');
+      this.syncPlayer();
+      Sound.drop();
+      return;
     }
     // llevarle la pizza a un cliente sentado (paga más y con propina)
     if (p.carry > 0) {
@@ -1385,6 +1423,19 @@ export class Game {
       }
       syncRaw(o.rawGroup, o.baking.length);
     }
+    // máquinas de masa: dejan prepizzas solas arriba de la mesada
+    if (this.bigShop && Save.has('machine')) {
+      const every = B.MACHINE.every * (Save.has('machine2') ? B.MACHINE.lv2Mult : 1);
+      for (const t of this.preps) {
+        if (t.raw >= B.MACHINE.stock) continue;
+        t.machT += dt;
+        if (t.machT >= every) {
+          t.machT = 0;
+          t.raw++;
+          syncRaw(t.rawGroup, t.raw);
+        }
+      }
+    }
     // barritas de las mesadas: la del que esté preparando ahí
     for (const t of this.preps) {
       let f = 0;
@@ -1484,6 +1535,13 @@ export class Game {
           h.raw--;
           h.oven.baking.push(0);
           h.cd = B.HELPER.pickInterval;
+          // ya que está en el horno, se lleva las listas de la mesita (un solo viaje)
+          if (h.raw === 0 && h.oven.pile > 0) {
+            const n = Math.min(B.HELPER.carry, h.oven.pile);
+            h.oven.pile -= n;
+            h.carry += n;
+            syncStack(h.oven.pileGroup, h.oven.pile, 'column');
+          }
           syncCarry(h.m.stack, h.carry, h.raw);
         }
       }
@@ -1508,7 +1566,23 @@ export class Game {
         // preparar en la mesada
         h.oven = null;
         if (!h.prep) h.prep = this.preps[idx % this.preps.length] ?? null;
-        if (h.prep) {
+        // con máquina: ir a la mesada que tenga más prepizzas listas
+        // se elige una mesada y se queda con esa (la más cercana con prepizzas), para no ir y venir
+        if (Save.has('machine') && (!h.prep || h.prep.raw === 0)) {
+          const withRaw = this.preps.filter((t) => t.raw > 0).sort((a, b) => dist2(h.pos, a.front) - dist2(h.pos, b.front));
+          if (withRaw.length) h.prep = withRaw[0];
+        }
+        if (h.prep && h.prep.raw > 0) {
+          target = h.prep.front.clone().add(new THREE.Vector3(-0.5 + Math.floor(idx / this.preps.length) * 0.6, 0, 0));
+          if (dist2(h.pos, target) < 0.35 && h.cd <= 0) {
+            h.prep.raw--;
+            syncRaw(h.prep.rawGroup, h.prep.raw);
+            h.raw++;
+            h.cd = B.HELPER.pickInterval;
+            syncCarry(h.m.stack, h.carry, h.raw);
+            if (h.raw >= B.HELPER.carry || this.freeOvenSlots() <= h.raw || h.prep.raw === 0) h.prep = null;
+          }
+        } else if (h.prep) {
           target = h.prep.front.clone().add(new THREE.Vector3(-0.5 + Math.floor(idx / this.preps.length) * 0.6, 0, 0));
           if (dist2(h.pos, target) < 0.35) {
             h.prepT += dt;
@@ -1751,6 +1825,18 @@ export class Game {
     return Math.min(waiting, free * B.WAITER.carry);
   }
 
+  /** Detrás del mostrador grande sólo se entra y sale por la puertita (x del gate). */
+  private viaGate(pos: THREE.Vector3, target: THREE.Vector3) {
+    if (!this.bigShop) return target;
+    const cz = this.counter.pos.z;
+    const [g0, g1] = B.BIG_COUNTER.gate;
+    const behind = (v: THREE.Vector3) => v.z < cz && v.x < g1 + 0.3;
+    if (behind(pos) === behind(target)) return target;
+    const gx = (g0 + g1) / 2;
+    if (Math.abs(pos.x - gx) > 0.35 || Math.abs(pos.z - cz) > 1.2) return new THREE.Vector3(gx, 0, behind(pos) ? cz - 1.0 : cz + 1.0);
+    return new THREE.Vector3(gx, 0, behind(pos) ? cz + 1.2 : cz - 1.2);
+  }
+
   /** Mozo: agarra tantas pizzas como clientes esperando (y ya se los reserva), las reparte y vuelve. */
   private updateWaiter(w: Waiter, dt: number) {
     w.cd -= dt;
@@ -1766,12 +1852,14 @@ export class Game {
       }
     }
     if (w.carry === 0) {
-      target = new THREE.Vector3(this.counter.pos.x + 1.9 + idx * 0.45, 0, this.counter.pos.z + 0.95);
+      // buscan en la ventana de la cocina (del lado del salón), no en el mostrador de las cajas
+      target = new THREE.Vector3(this.pass.pos.x + 0.6 + idx * 0.5, 0, B.LAYOUT.big.kitchenWall + 1.1);
       const waiting = this.diners.filter((d) => d.state === 'wait' && !d.claimed).sort((a, b) => a.patience - b.patience);
       if (!waiting.length) target = new THREE.Vector3(5 + idx * 2.2, 0, 4.1); // espera en el salón
-      else if (dist2(w.pos, target) < 0.4 && w.cd <= 0 && this.counter.pile > 0) {
-        const n = Math.min(B.WAITER.carry, waiting.length, this.counter.pile);
-        this.takeFromCounter(n);
+      else if (dist2(w.pos, target) < 0.4 && w.cd <= 0 && this.pass.pile > 0) {
+        const n = Math.min(B.WAITER.carry, waiting.length, this.pass.pile);
+        this.pass.pile -= n;
+        syncStack(this.pass.pileGroup, this.pass.pile, 'counter');
         w.carry = n;
         w.targets = waiting.slice(0, n);
         for (const d of w.targets) d.claimed = true;
@@ -1791,6 +1879,7 @@ export class Game {
         w.targets.shift();
       }
     } else target = new THREE.Vector3(5 + idx * 2.2, 0, 4.1);
+    target = this.viaGate(w.pos, target);
     const moving = moveTo(w.pos, target, B.WAITER.speed * this.staffMult, dt);
     if (moving) w.m.group.rotation.y = Math.atan2(target.x - w.pos.x, target.z - w.pos.z);
     w.m.group.position.copy(w.pos);
@@ -2095,7 +2184,7 @@ export class Game {
     pickup.forEach((c, i) => {
       const spot = new THREE.Vector3(this.counter.pos.x - 1.1 + (i % 4) * 0.75, 0, B.REGISTERS.frontZ + Math.floor(i / 4) * 0.85);
       const moving = walk(c, spot, i + 7, Math.PI);
-      if (!moving && i === 0 && this.counter.pile > this.waiterReserve() && this.extraReady(c)) {
+      if (!moving && i === 0 && this.counter.pile > 0 && this.extraReady(c)) {
         c.wait += dt;
         if (c.wait >= B.CUSTOMER.serveTime) {
           const hot = this.takeFromCounter(1) > 0;
@@ -2255,10 +2344,10 @@ export class Game {
       let target = spot;
       const waiting = w.vehicles.filter((v) => v.state === 'queue' || v.state === 'walk').length;
       if (st.carry === 0 && waiting > 0) {
-        const fromPass = this.pass.pile > 0 || this.counter.pile === 0;
+        const fromPass = this.pass.pile > this.waiterReserve() || this.counter.pile === 0;
         target = fromPass ? new THREE.Vector3(this.pass.pos.x - 1.0, 0, B.LAYOUT.big.kitchenWall + 1.1) : this.counterDropSpot(-1.0);
         if (dist2(st.pos, target) < 0.35 && st.cd <= 0) {
-          const have = fromPass ? this.pass.pile : this.counter.pile;
+          const have = fromPass ? Math.max(0, this.pass.pile - this.waiterReserve()) : this.counter.pile;
           const n = Math.min(B.WINDOW_STAFF.carry, waiting, have);
           if (n > 0) {
             if (fromPass) {
