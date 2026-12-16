@@ -77,7 +77,7 @@ export const CUSTOMER = {
   /** Paciencia esperando la pizza después de pagar. */
   pickupPatience: 24,
   /** La barrita de paciencia aparece cuando le queda menos de esta fracción. */
-  patienceShowBelow: 0.75,
+  patienceShowBelow: 0.4,
 };
 
 export const HELPER = {
@@ -394,6 +394,7 @@ export const SNAKE = {
   smallMax: 5,
   /** En la fila se impacientan despacio (más si nadie cobra). */
   patienceRate: 0.25,
+  idleRate: 0.3,
 };
 
 /** Empleado de mostrador: lleva pizzas de la mesada al mostrador. */
@@ -487,3 +488,6 @@ export const STREET = { cars: 4, gap: 4.2, carSpeed: 5, laneA: 14.4, laneB: 16.4
 export const MUSIC = { volume: 0.18, bpm: 112 };
 /** Pasillo (callejón) entre tu local chico y el depósito de atrás. */
 export const ALLEY = 1.6;
+
+/** Al volver: ganancias offline (parte de lo que ganabas por segundo) y regalo diario con racha. */
+export const OFFLINE = { share: 0.35, maxHours: 2, minSeconds: 120, minMoney: 20, giftMin: 60, giftSeconds: 90, streakMax: 7 };

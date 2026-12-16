@@ -23,7 +23,7 @@
   "21": "src/Game.ts",
   "22": "src/models.ts",
   "23": "src/balance.ts",
-  "24": ".updatePads",
+  "24": "Game",
   "25": "save.ts",
   "26": "SoundImpl",
   "27": "compilerOptions",
@@ -37,6 +37,8 @@
   "35": "start",
   "36": "pizza-empire/src/vite-env.d.ts",
   "37": "Joystick",
-  "38": ".updateOrder",
-  "39": ".constructor"
+  "38": ".buy",
+  "39": ".constructor",
+  "40": "crazy.ts",
+  "41": "CrazyImpl"
 }

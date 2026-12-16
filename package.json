@@ -12,7 +12,8 @@
     "build:crazygames": "tsc --noEmit && vite build --mode crazygames --outDir dist-crazygames && cd dist-crazygames && rm -f ../timber-tycoon-crazygames.zip && zip -qr ../timber-tycoon-crazygames.zip .",
     "playtest": "node tools/playtest.cjs",
     "build:pizza": "tsc --noEmit -p pizza-empire && vite build pizza-empire",
-    "playtest:pizza": "node pizza-empire/tools/playtest.cjs"
+    "playtest:pizza": "node pizza-empire/tools/playtest.cjs",
+    "build:pizza:crazygames": "tsc --noEmit -p pizza-empire && vite build pizza-empire --mode crazygames --outDir dist-crazygames && cd pizza-empire/dist-crazygames && rm -f ../pizza-empire-crazygames.zip && zip -qr ../pizza-empire-crazygames.zip . && echo "renombrar a crazygames/pizza-empire-crazygames-vX.Y.Z.zip""
   },
   "devDependencies": {
     "@types/three": "^0.170.0",

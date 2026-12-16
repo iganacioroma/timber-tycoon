@@ -10,6 +10,7 @@ import * as M from './models';
 import * as K from './kenney';
 import { Save } from './save';
 import { Sound } from './sound';
+import { Crazy } from './crazy';
 import { HUD, fmt } from './hud';
 import { Joystick } from './joystick';
 
@@ -247,6 +248,8 @@ export class Game {
     this.scene.add(this.street);
     this.buildStreet();
     this.build(true);
+    // jugador que vuelve: ganancias offline y regalo diario
+    if (Save.data.sold > 0) this.welcomeBack();
     // diario de presentación (corto, se saltea tocando)
     if (Save.data.sold === 0 && Save.data.bought.length === 0) {
       const city = B.CITIES[Save.data.city % B.CITIES.length].name;
@@ -800,6 +803,48 @@ export class Game {
     if (arrow) arrow.position.y = 2.35 + Math.sin(this.time * 5) * 0.12;
   }
 
+  private earnAcc = 0;
+  private rateT = 0;
+  /** Al volver: lo que ganó tu local mientras no estabas y el regalo del día (con racha). */
+  private welcomeBack() {
+    const O = B.OFFLINE;
+    const steps: (() => void)[] = [];
+    const away = Save.data.lastSeen ? (Date.now() - Save.data.lastSeen) / 1000 : 0;
+    const offline = Math.round(Math.min(away, O.maxHours * 3600) * Save.data.rate * O.share);
+    if (away >= O.minSeconds && offline >= O.minMoney) {
+      steps.push(() => this.welcomeModal('💤 While you were away', `Your staff kept the ovens hot for ${fmtTime(Math.min(away, O.maxHours * 3600))}.<br><b style="display:inline-block;margin-top:8px;font-size:30px;color:#2a9d3a">+$${fmt(offline)}</b>`, 'COLLECT', offline));
+    }
+    const day = new Date().toISOString().slice(0, 10);
+    if (Save.data.giftDay !== day) {
+      const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+      Save.data.streak = Save.data.giftDay === yesterday ? Math.min(Save.data.streak + 1, O.streakMax) : 1;
+      Save.data.giftDay = day;
+      const gift = Math.round(Math.max(O.giftMin, Save.data.rate * O.giftSeconds) * Save.data.streak);
+      const dots = Array.from({ length: O.streakMax }, (_, i) => (i < Save.data.streak ? '🍕' : '⚪')).join('');
+      steps.push(() => this.welcomeModal(`🎁 Daily gift · day ${Save.data.streak}`, `Come back every day for a bigger gift!<br>${dots}<br><b style="display:inline-block;margin-top:8px;font-size:30px;color:#2a9d3a">+$${fmt(gift)}</b>`, 'CLAIM', gift));
+    }
+    if (!steps.length) return;
+    this.paused = true;
+    const next = () => {
+      const s = steps.shift();
+      if (s) s();
+      else {
+        this.paused = false;
+        Save.save();
+      }
+    };
+    this.welcomeNext = next;
+    next();
+  }
+  private welcomeNext: () => void = () => {};
+  private welcomeModal(title: string, body: string, button: string, money: number) {
+    this.hud.modal(title, body, button, () => {
+      Save.data.money += money;
+      Sound.fanfare();
+      this.welcomeNext();
+    });
+  }
+
   /** Los negocios vecinos que todavía no compraste (con FOR SALE si es el próximo). */
   private buildNeighbors() {
     const next = new Set(this.visiblePadIds());
@@ -1107,6 +1152,7 @@ export class Game {
   // ===================================================================
   private frame() {
     const dt = Math.min(0.1, this.clock.getDelta());
+    Crazy.setPlaying(!this.paused && !document.hidden);
     if (!this.paused) this.update(dt);
     this.updateCamera(dt);
     this.renderer.render(this.scene, this.camera);
@@ -1118,6 +1164,13 @@ export class Game {
     Save.data.playTime += dt;
     this.updatePlayer(dt);
     this.updateStreet(dt);
+    this.rateT += dt;
+    if (this.rateT >= 10) {
+      const r = this.earnAcc / this.rateT;
+      Save.data.rate = Save.data.rate ? Save.data.rate * 0.7 + r * 0.3 : r;
+      this.rateT = 0;
+      this.earnAcc = 0;
+    }
     this.updateOvens(dt);
     this.updateStation(dt);
     this.updateBelt(dt);
@@ -2015,7 +2068,9 @@ export class Game {
     });
     snake.forEach((c, i) => {
       walk(c, this.snakeSpot(i), i, Math.floor(i / B.SNAKE.perRow) % 2 === 0 ? Math.PI / 2 : -Math.PI / 2);
-      if (Save.data.bought.length > 0) patience(c, anyCharging ? B.SNAKE.patienceRate : 0.5, B.CUSTOMER.patience);
+      // sólo pierden paciencia los de la primera fila: los de atrás recién llegan
+      if (Save.data.bought.length > 0 && i < B.SNAKE.perRow) patience(c, anyCharging ? B.SNAKE.patienceRate : B.SNAKE.idleRate, B.CUSTOMER.patience);
+      else if (i >= B.SNAKE.perRow) c.bar.visible = false;
     });
     // pagando
     this.regs.forEach((r, i) => {
@@ -2451,6 +2506,7 @@ export class Game {
   private earn(amount: number, at: THREE.Vector3, tip = false) {
     amount = Math.round(amount);
     Save.data.money += amount;
+    this.earnAcc += amount;
     if (tip) Sound.tip();
     else Sound.coin();
     const sp = this.toScreen(at.clone().add(new THREE.Vector3(0, 2, 0)));
@@ -2596,6 +2652,7 @@ export class Game {
           this.buy(def, at);
           this.signing = false;
           Sound.fanfare();
+          Crazy.happytime();
           this.hud.newspaper(`Pizzeria buys ${def.lot!.replace(/^the /, 'the ')}`, 'The business keeps growing on the block.<br><b>+1 🌟 FAME</b>', false, B.PAPER.noteSeconds);
           this.addFame(B.FAME.perLot);
         },
@@ -2642,6 +2699,7 @@ export class Game {
     const cname = B.CITIES[Save.data.city % B.CITIES.length].name;
     this.addFame(B.FAME.perCity);
     const np = this.product;
+    Crazy.happytime();
     this.hud.newspaper(`Famous pizza chain arrives in ${cname}!`, np ? `New on the menu: ${np.icon} ${np.name}! Grab it from the machine.` : 'Locals already lining up around the block.', true, B.PAPER.introSeconds + 1);
     if (np) this.productHintUntil = this.time + 10;
   }
@@ -2900,6 +2958,11 @@ function syncStack(g: THREE.Group, n: number, kind: 'column' | 'carry' | 'counte
 }
 
 /** Piso de baldosas a cuadros (textura repetida). */
+function fmtTime(s: number) {
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return h ? `${h}h ${m}m` : `${Math.max(1, m)} min`;
+}
 function checkerFloor(w: number, d: number, cx: number, cz: number) {
   const cv = document.createElement('canvas');
   cv.width = cv.height = 64;

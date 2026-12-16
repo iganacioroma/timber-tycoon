@@ -6,6 +6,11 @@ class SoundImpl {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private last: Record<string, number> = {};
+  private platformMuted = false;
+  setPlatformMuted(m: boolean) {
+    this.platformMuted = m;
+    this.apply();
+  }
 
   unlock() {
     if (!this.ctx) {
@@ -31,7 +36,7 @@ class SoundImpl {
     this.apply();
   }
   private apply() {
-    if (this.master) this.master.gain.value = this.muted ? 0 : 0.35;
+    if (this.master) this.master.gain.value = this.muted || this.platformMuted ? 0 : 0.35;
   }
   private throttle(n: string, ms: number) {
     const now = performance.now();

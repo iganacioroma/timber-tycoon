@@ -1,8 +1,8 @@
 {
   "package.json": {
-    "mtime": 1797348016.0039735,
-    "seen": 1797348045.1760592,
-    "ast_hash": "2138571ec7be593a032c6ef3522c5d12",
+    "mtime": 1797436235.674748,
+    "seen": 1797436243.0277283,
+    "ast_hash": "4c8f1a40286c2b56668d2876d6ad68c2",
     "semantic_hash": ""
   },
   "scripts/single-file.mjs": {
@@ -150,15 +150,15 @@
     "semantic_hash": ""
   },
   "pizza-empire/src/Game.ts": {
-    "mtime": 1797435254.8497806,
-    "seen": 1797435331.6030908,
-    "ast_hash": "0665d5b372ea069461c8b108df0a1b67",
+    "mtime": 1797436219.1795716,
+    "seen": 1797436243.027732,
+    "ast_hash": "ef6a0e9e0c29f37e199ae6dbd8331c54",
     "semantic_hash": ""
   },
   "pizza-empire/src/balance.ts": {
-    "mtime": 1797435152.3640451,
-    "seen": 1797435331.6030927,
-    "ast_hash": "c5b744f87444c1325bc1444cc2bf758d",
+    "mtime": 1797436143.3335829,
+    "seen": 1797436243.0277336,
+    "ast_hash": "dc4ab135a64b83a6143b0fa631163f7d",
     "semantic_hash": ""
   },
   "pizza-empire/src/hud.ts": {
@@ -174,9 +174,9 @@
     "semantic_hash": ""
   },
   "pizza-empire/src/main.ts": {
-    "mtime": 1797431749.4706855,
-    "seen": 1797431785.6720617,
-    "ast_hash": "72a37e0c59f45491425b4c071e37f029",
+    "mtime": 1797436136.2969027,
+    "seen": 1797436243.0277417,
+    "ast_hash": "1688a5a4ad49d001295c5b61c2c161f7",
     "semantic_hash": ""
   },
   "pizza-empire/src/models.ts": {
@@ -186,15 +186,15 @@
     "semantic_hash": ""
   },
   "pizza-empire/src/save.ts": {
-    "mtime": 1797431471.312608,
-    "seen": 1797431591.7537637,
-    "ast_hash": "35e3ff31de183010496cce05c667d4be",
+    "mtime": 1797436136.296656,
+    "seen": 1797436243.0277443,
+    "ast_hash": "71752c986dcbccebf2d23473b64bf5a2",
     "semantic_hash": ""
   },
   "pizza-empire/src/sound.ts": {
-    "mtime": 1797432998.2447793,
-    "seen": 1797433041.318549,
-    "ast_hash": "88d32394de87289fee4b70ab87c26df0",
+    "mtime": 1797436136.295557,
+    "seen": 1797436243.0277452,
+    "ast_hash": "d24f54bccf7c196b5c8df742155c0e00",
     "semantic_hash": ""
   },
   "pizza-empire/src/style.css": {
@@ -228,9 +228,9 @@
     "semantic_hash": ""
   },
   "pizza-empire/index.html": {
-    "mtime": 1797348056.9727478,
-    "seen": 1797349289.841781,
-    "ast_hash": "fea57a0f999bd37062359f0b38c85088",
+    "mtime": 1797436136.2971175,
+    "seen": 1797436243.0277789,
+    "ast_hash": "c75046a7c70ed801fc46f01ed3698773",
     "semantic_hash": ""
   },
   "pizza-empire/src/kenney.ts": {
@@ -255,6 +255,12 @@
     "mtime": 1797431733.418027,
     "seen": 1797431785.6720989,
     "ast_hash": "1208597464eacb401e2c9feca587a5ea",
+    "semantic_hash": ""
+  },
+  "pizza-empire/src/crazy.ts": {
+    "mtime": 1797436101.6111279,
+    "seen": 1797436243.0277352,
+    "ast_hash": "c3188a8a5386aef6fad8233ba56f4dd9",
     "semantic_hash": ""
   },
   "package-lock.json": {
