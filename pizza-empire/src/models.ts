@@ -681,3 +681,56 @@ export function makeStation(color: number, icon: string) {
   shadowAll(g);
   return g;
 }
+
+/** Edificio de fondo del barrio: fachada de color con ventanas y techo. */
+export function makeTownHouse(w: number, h: number, color: number, seed: number) {
+  const g = new THREE.Group();
+  const d = 5;
+  g.add(box(w, h, d, color, 0, 0, 0));
+  g.add(box(w + 0.2, 0.3, d + 0.2, 0xe9e2d4, 0, h, 0));
+  const cols = Math.max(1, Math.floor(w / 1.4));
+  const rows = Math.max(1, Math.floor((h - 1) / 1.3));
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const x = -w / 2 + (c + 0.5) * (w / cols);
+      const lit = (seed + r * 3 + c) % 4 === 0;
+      g.add(box(0.7, 0.8, 0.06, lit ? 0xfff1b8 : 0x6fa8c7, x, 1.0 + r * 1.3, d / 2 + 0.02));
+    }
+  }
+  if (seed % 3 === 0) g.add(cyl(0.3, 0.8, 0xb9c2c9, w / 4, h + 0.3, 0, 8)); // tanque de agua
+  shadowAll(g);
+  return g;
+}
+/** Banco de plaza. */
+export function makeBench() {
+  const g = new THREE.Group();
+  g.add(box(1.6, 0.08, 0.45, C.wood, 0, 0.45, 0));
+  g.add(box(1.6, 0.4, 0.08, C.wood, 0, 0.55, -0.22));
+  for (const x of [-0.7, 0.7]) g.add(box(0.08, 0.45, 0.45, 0x2f3a45, x, 0, 0));
+  shadowAll(g);
+  return g;
+}
+/** Fuente de la plaza. */
+export function makeFountain() {
+  const g = new THREE.Group();
+  g.add(cyl(1.4, 0.45, 0xc9ced6, 0, 0, 0, 16));
+  const water = cyl(1.25, 0.05, 0x6fc3e6, 0, 0.42, 0, 16);
+  g.add(water);
+  g.add(cyl(0.2, 1.2, 0xc9ced6, 0, 0, 0, 8));
+  g.add(cyl(0.55, 0.12, 0xc9ced6, 0, 1.1, 0, 12));
+  shadowAll(g);
+  return g;
+}
+/** Parada de colectivo. */
+export function makeBusStop() {
+  const g = new THREE.Group();
+  g.add(box(2.4, 0.08, 1.0, 0x2f7dd1, 0, 2.2, 0));
+  for (const x of [-1.1, 1.1]) g.add(cyl(0.06, 2.2, 0x2f3a45, x, 0, -0.4, 6));
+  g.add(box(2.2, 1.6, 0.05, 0x9fd3e6, 0, 0.5, -0.45));
+  g.add(box(1.8, 0.08, 0.35, C.wood, 0, 0.45, -0.2));
+  const sg = makeSign('BUS', 0.8, 0.35, '#2f7dd1');
+  sg.position.set(1.4, 2.4, 0);
+  g.add(sg);
+  shadowAll(g);
+  return g;
+}

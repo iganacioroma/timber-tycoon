@@ -292,9 +292,9 @@ export const WINDOW_STAFF = { carry: 2, speed: 3.2 };
  * Mientras no son tuyos, hay otro negocio (con cartel FOR SALE cuando te toca).
  */
 export const LOTS = {
-  back: { pad: 'pizzeria' as PadId, x0: -10, x1: 10, z0: -8.6, z1: -3, name: 'WAREHOUSE', color: 0x9aa5b1 },
-  left: { pad: 'orderHall' as PadId, x0: -10, x1: -3.6, z0: -3, z1: 10.5, name: 'LAUNDRY', color: 0x8ecae6 },
-  right: { pad: 'dining' as PadId, x0: 3.6, x1: 10, z0: -3, z1: 10.5, name: 'SHOES', color: 0xf4a3b5 },
+  back: { pad: 'pizzeria' as PadId, x0: -10, x1: 10, z0: -8.6, z1: -3, name: '📦 WAREHOUSE', color: 0x9aa5b1 },
+  left: { pad: 'orderHall' as PadId, x0: -10, x1: -3.6, z0: -3, z1: 10.5, name: '🧺 LAUNDRY', color: 0x8ecae6 },
+  right: { pad: 'dining' as PadId, x0: 3.6, x1: 10, z0: -3, z1: 10.5, name: '👟 SHOES', color: 0xf4a3b5 },
 };
 /**
  * Mercado de mejoras (botón 🛒, se abre con la cocina de atrás). Se compran con plata, no pisando cuadros.

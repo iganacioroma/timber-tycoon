@@ -431,8 +431,55 @@ export class Game {
     }
     for (const seat of this.seats) if (seat.diner) seat.diner.seat = seat;
 
+    // barrio: edificios atrás de la manzana, plaza a la derecha, cebra en la puerta y autos estacionados
+    const palette = [0xf4a261, 0xe9c46a, 0x8ecae6, 0xcdb4db, 0xa8dadc, 0xf28482, 0x90be6d];
+    let bx = -34;
+    let k = 0;
+    while (bx < 34) {
+      const w = 5 + ((k * 7) % 4);
+      const h = 3.5 + ((k * 5) % 3) * 1.2;
+      const hs = M.makeTownHouse(w, h, palette[k % palette.length], k);
+      hs.position.set(bx + w / 2, 0, -14.5);
+      this.world.add(hs);
+      bx += w + 0.4;
+      k++;
+    }
+    // vereda de atrás
+    this.world.add(M.box(80, 0.04, 2.2, 0xd8d2c4, 0, 0, -11.2));
+    // plaza a la derecha
+    const park = M.box(9, 0.05, 15, 0x7cc46a, 18.5, 0, 1.5);
+    park.castShadow = false;
+    this.world.add(park);
+    const fountain = M.makeFountain();
+    fountain.position.set(18.5, 0, 1.5);
+    this.world.add(fountain);
+    for (const [x, z, r] of [[15.5, 6.5, 0], [21.5, 6.5, 0], [15.5, -3.5, Math.PI], [21.5, -3.5, Math.PI]]) {
+      const bn = M.makeBench();
+      bn.position.set(x, 0, z);
+      bn.rotation.y = r;
+      this.world.add(bn);
+    }
+    // cebra frente a la puerta
+    for (let i = 0; i < 6; i++) {
+      const zb = M.box(0.5, 0.04, 5, 0xffffff, -2.5 + i, 0, 16);
+      zb.castShadow = false;
+      this.world.add(zb);
+    }
+    // parada de colectivo y autos estacionados del otro lado
+    const bus = M.makeBusStop();
+    bus.position.set(9, 0, 20);
+    bus.rotation.y = Math.PI;
+    this.world.add(bus);
+    this.world.add(M.box(80, 0.05, 2.2, 0xd8d2c4, 0, 0, 20.1));
+    for (const [x, c] of [[-16, 0xd9443a], [-8, 0x2f7dd1], [15, 0xf2c230], [22, 0x37b37e]] as [number, number][]) {
+      const car = M.makeCar(c);
+      car.position.set(x, 0, 18.3);
+      car.rotation.y = Math.PI / 2;
+      this.world.add(car);
+    }
+
     // árboles de decoración
-    for (const [x, z, s] of [[-13, -7, 1.2], [-15, 2, 1], [16, -6, 1.3], [17, 4, 1], [-12, 9, 0.9], [14, 9, 1], [-18, -3, 1.4], [20, 0, 1.2]]) {
+    for (const [x, z, s] of [[-13, -7, 1.2], [-15, 2, 1], [15, -6, 1.3], [22, -6, 1], [-12, 9, 0.9], [14.5, 9.5, 1], [-18, -3, 1.4], [22.5, 9.5, 1.2]]) {
       if (x < -11 && Save.has('delivery')) continue; // ahí va el playón
       const t = M.makeTree(s);
       t.position.set(x, 0, z);
