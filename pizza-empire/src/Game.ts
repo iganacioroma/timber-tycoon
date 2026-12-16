@@ -783,15 +783,21 @@ export class Game {
     // costados de la cocina (altos) y del salón (bajitos, para ver adentro)
     wall(-g.x, g.back, -g.x, g.kitchenWall, 3.4);
     wall(g.x, g.back, g.x, g.kitchenWall, 3.4);
-    wall(xL, g.kitchenWall, xL, g.front, 1.1);
+    // el costado izquierdo queda lejos de la cámara: alto como los vecinos, con ventanas
+    wall(xL, g.kitchenWall, xL, g.front, 3.4);
+    for (let z = g.kitchenWall + 2; z < g.front - 1; z += 2.6) this.world.add(M.box(0.08, 1.1, 1.3, 0x9fd3ee, xL + 0.2, 1.6, z));
     wall(xR, g.kitchenWall, xR, g.front, 1.1);
     // frente con la puerta
     wall(xL, g.front, L.frontDoor[0], g.front, 1.1);
     wall(L.frontDoor[1], g.front, xR, g.front, 1.1);
-    for (const x of L.frontDoor) this.world.add(M.cyl(0.18, 2.6, trim, x, 0, g.front, 8));
-    const door = M.makeSign('OPEN', 2.6, 0.6, '#2c6f4f');
-    door.position.set(0, 2.9, g.front + 0.05);
-    this.world.add(door);
+    // portal de entrada: columnas, dintel con cartel grande, toldo y puertas de vidrio abiertas
+    const dw = L.frontDoor[1] - L.frontDoor[0];
+    const dc = (L.frontDoor[0] + L.frontDoor[1]) / 2;
+    const portal = M.makeEntrance(dw, trim, wallC, stage >= 2 ? 'RISTORANTE' : 'PIZZA EMPIRE', stage >= 2 ? '#2c6f4f' : '#c8362e');
+    portal.position.set(dc, 0, g.front);
+    this.world.add(portal);
+    // esquinas del frente con columna alta para que el local tenga volumen
+    for (const x of [xL, xR]) this.world.add(M.box(0.5, 3.4, 0.5, wallC, x, 0, g.front));
     // canteros que separan los salones del pasillo del medio
     const P = B.PARTITION;
     for (const [room, sx] of [['dining', 1]] as [B.PadId, number][]) {

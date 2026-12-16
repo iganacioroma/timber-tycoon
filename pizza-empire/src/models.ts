@@ -588,9 +588,13 @@ export function makeNeighbor(w: number, d: number, color: number, name: string, 
   g.add(box(0.9, 0.5, 0.7, 0xb9c2c9, -w / 4, h + 0.2, -d / 4));
   g.add(box(0.6, 0.35, 0.6, 0xb9c2c9, w / 5, h + 0.2, d / 6));
   // planta baja: vidriera grande + puerta
-  g.add(box(w * 0.5, 0.9, 0.08, C.glass, -w * 0.15, 0.3, f + 0.02));
-  g.add(box(w * 0.5 + 0.12, 0.1, 0.1, 0xffffff, -w * 0.15, 1.2, f + 0.04));
-  g.add(box(0.7, 1.05, 0.08, 0x6b4a32, w * 0.28, 0.25, f + 0.02));
+  g.add(box(w * 0.45, 0.9, 0.08, C.glass, -w * 0.18, 0.3, f + 0.02));
+  g.add(box(w * 0.45 + 0.12, 0.1, 0.1, 0xffffff, -w * 0.18, 1.2, f + 0.04));
+  // puerta bien visible con marco y escalón
+  g.add(box(1.25, 2.05, 0.1, 0xffffff, w * 0.3, 0, f + 0.01));
+  g.add(box(1.0, 1.9, 0.12, 0x6b4a32, w * 0.3, 0, f + 0.03));
+  g.add(box(0.12, 0.12, 0.06, 0xffc93c, w * 0.3 + 0.35, 0.95, f + 0.1));
+  g.add(box(1.4, 0.12, 0.5, 0xbfb6a6, w * 0.3, 0, f + 0.25));
   // toldo a rayas inclinado
   const stripes = 9;
   const aw = new THREE.Group();
@@ -778,6 +782,39 @@ export function makeBusStop() {
   const sg = makeSign('BUS', 0.8, 0.35, '#2f7dd1');
   sg.position.set(1.4, 2.4, 0);
   g.add(sg);
+  shadowAll(g);
+  return g;
+}
+
+/** Portal de entrada del local (centrado en x=0, sobre la línea del frente). */
+export function makeEntrance(dw: number, trim: number, wallC: number, text: string, bg: string) {
+  const g = new THREE.Group();
+  const h = 3.4;
+  for (const sx of [-1, 1]) {
+    g.add(box(0.5, h, 0.6, wallC, sx * (dw / 2 + 0.25), 0, 0));
+    g.add(box(0.56, 0.15, 0.66, trim, sx * (dw / 2 + 0.25), h, 0));
+    // hoja de vidrio abierta hacia adentro
+    const leaf = box(dw / 2 - 0.1, 2.1, 0.06, C.glass, 0, 0, 0);
+    leaf.position.set(sx * (dw / 2 - 0.1), 0, -0.55);
+    leaf.rotation.y = sx * 1.3;
+    g.add(leaf);
+  }
+  g.add(box(dw + 1, 0.9, 0.6, wallC, 0, 2.5, 0)); // dintel
+  g.add(box(dw + 1.1, 0.15, 0.66, trim, 0, h, 0));
+  const sg = makeSign(text, dw + 0.6, 0.7, bg);
+  sg.position.set(0, 2.95, 0.32);
+  g.add(sg);
+  // toldo a rayas
+  const aw = new THREE.Group();
+  const n = 8;
+  for (let i = 0; i < n; i++) aw.add(box((dw + 0.8) / n, 0.06, 1.0, i % 2 ? 0xffffff : trim, -(dw + 0.8) / 2 + ((i + 0.5) * (dw + 0.8)) / n, 0, 0));
+  aw.position.set(0, 2.35, 0.75);
+  aw.rotation.x = 0.35;
+  g.add(aw);
+  // alfombra de bienvenida
+  const mat0 = box(dw - 0.3, 0.03, 1, 0xa83232, 0, 0, 0.9);
+  mat0.castShadow = false;
+  g.add(mat0);
   shadowAll(g);
   return g;
 }
