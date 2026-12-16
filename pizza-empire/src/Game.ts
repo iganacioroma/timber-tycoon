@@ -435,6 +435,10 @@ export class Game {
       const rug = M.box(D.rug.x1 - D.rug.x0, 0.02, D.rug.z1 - rz0, rest ? 0xb5303a : 0xc94f4f, (D.rug.x0 + D.rug.x1) / 2, 0.01, (rz0 + D.rug.z1) / 2);
       rug.castShadow = false;
       this.world.add(rug);
+      const rf = D.rugFront;
+      const rug2 = M.box(D.rug.x0 - rf.x0 + 0.01, 0.02, D.rug.z1 - rf.z0, rest ? 0xb5303a : 0xc94f4f, (rf.x0 + D.rug.x0) / 2, 0.01, (rf.z0 + D.rug.z1) / 2);
+      rug2.castShadow = false;
+      this.world.add(rug2);
       const addSeats = (x: number, z: number, spots: [number, number][]) => {
         for (const [sx, sz] of spots) {
           const old = oldSeats[this.seats.length];
@@ -545,11 +549,14 @@ export class Game {
     B.OVEN_SLOTS.forEach((slot, i) => {
       if (slot.pad && !Save.has(slot.pad)) return;
       const at = this.slotAt(slot);
-      const g = M.makeOven();
+      const lv = Math.min(this.ovenLevel, B.OVEN.widths.length);
+      const w = B.OVEN.widths[lv - 1];
+      const g = M.makeOven(lv, w);
       g.position.set(at[0], 0, at[1]);
       this.world.add(g);
       const pileGroup = new THREE.Group();
-      const pilePos = new THREE.Vector3(at[0], 0, at[1] + 1.35);
+      // mesita de las listas al costado derecho (no adelante: así el horno se ve entero)
+      const pilePos = new THREE.Vector3(at[0] + w / 2 + B.OVEN.sideGap, 0, at[1] + 0.1);
       pileGroup.position.copy(pilePos);
       pileGroup.position.y = B.OVEN.tableH;
       const side = M.makeSideTable();
@@ -561,25 +568,28 @@ export class Game {
       g.add(bar);
       const rawGroup = new THREE.Group();
       rawGroup.position.set(0, 1.55, 0);
+      rawGroup.userData.cols = Math.ceil(this.ovenSpec.slots / 2);
       g.add(rawGroup);
       const old = oldBaking[this.ovens.length] ?? [];
       this.ovens.push({ group: g, fire: g.getObjectByName('fire') as THREE.Mesh, pos: g.position.clone(), pilePos, pile: oldPiles[this.ovens.length] ?? startPile, pileGroup, baking: old, bar, rawGroup, machT: 0, beltT: 0 });
-      this.obstacles.push({ x0: at[0] - 0.85, x1: at[0] + 0.85, z0: at[1] - 0.75, z1: at[1] + 0.75 });
+      this.obstacles.push({ x0: at[0] - w / 2, x1: at[0] + w / 2, z0: at[1] - 0.75, z1: at[1] + 0.75 });
     });
     for (const o of this.ovens) syncStack(o.pileGroup, o.pile, 'column');
     // máquinas de preparar (al costado de cada horno) y cinta aérea a la ventana
     if (Save.has('conveyor') && this.bigShop) {
       const y = B.CONVEYOR_Y;
-      const rz = this.ovens[0].pos.z + 0.3;
-      const xs = this.ovens.map((o) => o.pos.x);
-      this.world.add(M.makeRail(Math.min(...xs, 0), rz, Math.max(...xs, 0), rz, y));
+      // riel ATRÁS de los hornos (no tapa nada), baja por el pasillo entre hornos hasta la ventana
+      const rz = this.ovens[0].pos.z - B.OVEN.backRail;
+      const dx = B.OVEN.dropX;
+      const xs = this.ovens.map((o) => o.pilePos.x);
+      this.world.add(M.makeRail(Math.min(...xs, dx), rz, Math.max(...xs, dx), rz, y));
       const chuteZ = this.pass.pos.z - B.CONVEYOR.chute;
-      this.world.add(M.makeRail(this.pass.pos.x, rz, this.pass.pos.x, chuteZ, y));
-      // tobogán que baja a la ventana y rampas que suben desde la mesita de cada horno
-      this.world.add(M.makeRamp(new THREE.Vector3(this.pass.pos.x, y, chuteZ), new THREE.Vector3(this.pass.pos.x, 1.0, this.pass.pos.z - 0.15)));
-      for (const o of this.ovens) this.world.add(M.makeRamp(new THREE.Vector3(o.pilePos.x + 0.35, B.OVEN.tableH + 0.05, o.pilePos.z - 0.2), new THREE.Vector3(o.pos.x + 0.35, y, rz)));
-      for (const x of [Math.min(...xs), Math.max(...xs)]) this.world.add(M.cyl(0.07, y, 0x3a3f47, x, 0, rz, 6));
-      this.world.add(M.cyl(0.07, y, 0x3a3f47, this.pass.pos.x, 0, chuteZ, 6));
+      this.world.add(M.makeRail(dx, rz, dx, chuteZ, y));
+      // tobogán que baja a la ventana y elevador corto desde la mesita (al costado del horno) hacia atrás
+      this.world.add(M.makeRamp(new THREE.Vector3(dx, y, chuteZ), new THREE.Vector3(this.pass.pos.x, 1.0, this.pass.pos.z - 0.15)));
+      for (const o of this.ovens) this.world.add(M.makeRamp(new THREE.Vector3(o.pilePos.x, B.OVEN.tableH + 0.05, o.pilePos.z - 0.3), new THREE.Vector3(o.pilePos.x, y, rz)));
+      for (const x of [Math.min(...xs, dx), Math.max(...xs, dx)]) this.world.add(M.cyl(0.07, y, 0x3a3f47, x, 0, rz, 6));
+      this.world.add(M.cyl(0.07, y, 0x3a3f47, dx, 0, chuteZ, 6));
     }
     // máquina del producto de la ciudad
     if (this.station) this.dyn.remove(this.station.pileGroup);
@@ -1487,12 +1497,13 @@ export class Game {
   }
   private sendOnBelt(o: Oven) {
     const y = B.CONVEYOR_Y + 0.15;
-    const rz = o.pos.z + 0.3;
+    const rz = o.pos.z - B.OVEN.backRail;
+    const dx = B.OVEN.dropX;
     const path = [
-      new THREE.Vector3(o.pilePos.x + 0.35, B.OVEN.tableH + 0.15, o.pilePos.z - 0.2),
-      new THREE.Vector3(o.pos.x + 0.35, y, rz),
-      new THREE.Vector3(this.pass.pos.x, y, rz),
-      new THREE.Vector3(this.pass.pos.x, y, this.pass.pos.z - B.CONVEYOR.chute),
+      new THREE.Vector3(o.pilePos.x, B.OVEN.tableH + 0.15, o.pilePos.z - 0.3),
+      new THREE.Vector3(o.pilePos.x, y, rz),
+      new THREE.Vector3(dx, y, rz),
+      new THREE.Vector3(dx, y, this.pass.pos.z - B.CONVEYOR.chute),
       new THREE.Vector3(this.pass.pos.x, 1.15, this.pass.pos.z - 0.15),
     ];
     const mesh = M.makePizzaBox();
@@ -1538,7 +1549,7 @@ export class Game {
       const toPass = this.bigShop;
       const belt = toPass && Save.has('conveyor') ? this.nearestOven(h.pos) : null;
       target = belt
-        ? belt.pos.clone().add(new THREE.Vector3(-0.6 + (idx % 3) * 0.6, 0, 1.4))
+        ? belt.pilePos.clone().add(new THREE.Vector3(-0.4 + (idx % 3) * 0.4, 0, 0.75))
         : toPass ? new THREE.Vector3(this.pass.pos.x - 1.0 + (idx % 3) * 1.0, 0, this.pass.pos.z - 1.0) : this.counterDropSpot(-0.6 + idx * 0.6);
       const room = toPass ? this.pass.pile + this.beltItems.length < B.LAYOUT.pass.max : this.counter.pile < B.COUNTER.pileMax;
       if (belt && dist2(h.pos, target) < 0.35 && h.cd <= 0 && room) {
@@ -3064,7 +3075,10 @@ function syncRaw(g: THREE.Group, n: number) {
     const i = g.children.length;
     // en la mesita de la máquina van apiladas una arriba de otra
     if (g.userData.column) r.position.set(0, i * M.RAW_H * 0.75, 0);
-    else r.position.set(-0.45 + (i % 3) * 0.45, Math.floor(i / 3) * M.RAW_H, 0);
+    else {
+      const cols = g.userData.cols ?? 3;
+      r.position.set((-(cols - 1) / 2 + (i % cols)) * 0.45, Math.floor(i / cols) * M.RAW_H, 0);
+    }
     r.scale.setScalar(0.6);
     g.add(r);
   }

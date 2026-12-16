@@ -1,7 +1,7 @@
 # Graph Report - timber-tycoon  (2026-12-16)
 
 ## Corpus Check
-- 41 files · ~70,328 words
+- 41 files · ~70,826 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 12 file(s) not represented in the graph (top: .glb 7, .zip 4, (none) 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `4ed90ac0`
+- Built from commit: `1e104f6c`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 

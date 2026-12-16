@@ -17,7 +17,7 @@ if (process.env.NOTABLES) console.log('sin servir mesas');
   await page.reload();
   await page.waitForFunction(() => window.__pe);
   const res = await page.evaluate(async ([minutes, lazy, notables, city]) => {
-    const { game: g, Save } = window.__pe;
+    const { game: g, Save } = window.__pe; window.DBGT = true;
     g.paused = true;
     if (city) { Save.data.city = city; g.clearOvens(); g.build(true); }
     const dt = 0.05;
@@ -66,13 +66,22 @@ if (process.env.NOTABLES) console.log('sin servir mesas');
         else if (prep && g.freeOvenSlots() > 0) target = { x: prep.front.x, z: prep.front.z };
         else target = src || { x: 0, z: 0 };
       }
+      // local chico: rodear el mostrador por la izquierda
+      if (!g.bigShop && (p.pos.z < 3) !== (target.z < 3) && Math.abs(p.pos.x) < 2.1 && Math.abs(p.pos.z - 3) < 1.6) target = { x: -2.3, z: p.pos.z };
       // mostrador cerrado: salir/entrar por la puertita
-      if (g.bigShop && (p.pos.z < 3) !== (target.z < 3)) {
+      const inBox = (v) => v.z < 3 && v.x < 4.5;
+      if (g.bigShop && inBox(p.pos) !== inBox(target)) {
         const gx = 3.8;
-        const inSide = p.pos.z < 3;
+        const inSide = inBox(p.pos);
         const near = { x: gx, z: inSide ? 2.0 : 4.0 }, far = { x: gx, z: inSide ? 4.0 : 2.0 };
         target = Math.abs(p.pos.x - gx) < 0.35 ? far : near;
       }
+      // cuadros al fondo del salón: salir por la puertita y bajar por el pasillo entre columnas de mesas (x 6.2)
+      if (g.bigShop && target.x > 4.6 && target.z < 3 ) {
+        if (inBox(p.pos)) target = Math.abs(p.pos.x - 3.8) < 0.35 ? { x: 3.8, z: 4.0 } : { x: 3.8, z: 2.0 };
+        else if (p.pos.z > 2.9 && p.pos.x < 5.9) target = { x: 6.2, z: 3.9 };
+      }
+      if (g.bigShop && p.pos.x > 4.6 && p.pos.z < 3.4 && !(target.x > 4.6 && target.z < 3)) target = Math.abs(p.pos.x - 6.2) < 0.3 ? { x: 6.2, z: 3.9 } : { x: 6.2, z: p.pos.z };
       // con cocina aparte: pasar por la puerta de la cocina
       if (g.bigShop) {
         const kw = -3, door = 2.6;
@@ -83,6 +92,7 @@ if (process.env.NOTABLES) console.log('sin servir mesas');
         }
       }
       const dx = target.x - p.pos.x, dz = target.z - p.pos.z, d = Math.hypot(dx, dz);
+      if (window.DBGT && i % 400 === 0) log.push('T ' + JSON.stringify(g.obstacles.filter(o=>o.x1>5.5&&o.x0<7.5&&o.z0<-1&&o.z1>-3)) + target.x.toFixed(1) + ',' + target.z.toFixed(1) + ' p ' + p.pos.x.toFixed(2) + ',' + p.pos.z.toFixed(2) + ' cz ' + g.counter.pos.z);
       const v = p.pos.clone();
       if (d > 0.15) v.set(dx / d, 0, dz / d); else v.set(0, 0, 0);
       g.steer = v;

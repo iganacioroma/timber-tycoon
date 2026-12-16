@@ -25,10 +25,17 @@ export const OVEN = {
   tableH: 0.8,
   levels: [
     { bake: 3.5, slots: 3 },
-    { bake: 2.6, slots: 4 },
-    { bake: 2.0, slots: 5 },
-    { bake: 1.5, slots: 6 },
+    { bake: 3.0, slots: 5 },
+    { bake: 2.6, slots: 7 },
+    { bake: 2.2, slots: 9 },
   ],
+  /** Ancho del horno por nivel: cada nivel es un horno más largo (entran más pizzas). */
+  widths: [1.7, 2.1, 2.5, 2.9],
+  /** Mesita de las listas: al costado derecho del horno (no adelante, así no lo tapa). */
+  sideGap: 0.5,
+  /** Cinta: riel atrás de los hornos (z del horno - backRail) y bajada a la ventana en x = dropX. */
+  backRail: 0.9,
+  dropX: 1.1,
   /** Máximo de pizzas listas apiladas adelante de cada horno. */
   pileMax: 8,
   /** Pizzas listas al arrancar el juego (primera venta en segundos). */
@@ -197,11 +204,11 @@ export const PADS: PadDef[] = [
   { id: 'dining', icon: '👟', title: 'BUY RIGHT LOT', cost: 500, at: [2.2, -0.3], msg: 'DINING ROOM OPEN!', needs: 'pizzeria', lot: 'the SHOE STORE next door' },
   { id: 'helper2', icon: '👨‍🍳', title: 'COOK #2', cost: 600, at: [2, -4.7], msg: 'COOK HIRED!', needs: 'pizzeria' },
   { id: 'waiter1', icon: '🤵', title: 'WAITER #2', cost: 700, at: [2.7, 0.4], msg: 'WAITER HIRED!', needs: 'dining' },
-  { id: 'reception', icon: '💁', title: 'RECEPTION', cost: 800, at: [7.0, 9.3], msg: 'RECEPTION OPEN!', needs: 'dining' },
+  { id: 'reception', icon: '💁', title: 'RECEPTION', cost: 800, at: [6.2, -1.9], msg: 'RECEPTION OPEN!', needs: 'dining' },
   { id: 'orderHall', icon: '🧺', title: 'BUY LEFT LOT', cost: 1050, at: [-2.2, 0.0], msg: 'BIG ORDER HALL!', needs: 'pizzeria', lot: 'the LAUNDRY next door' },
   { id: 'cashier2', icon: '💵', title: 'CASHIER #2', cost: 1100, at: [-5.6, 1.0], msg: '2nd REGISTER OPEN!', needs: 'orderHall' },
   { id: 'restaurant', icon: '🏛️', title: 'RESTAURANT', cost: 1300, at: [-8.4, 1.2], msg: 'NOW A RESTAURANT!', needs: 'orderHall' },
-  { id: 'hall', icon: '👨‍👩‍👧', title: 'FAMILY BOOTHS', cost: 1500, at: [8.9, 9.5], msg: 'FAMILIES WELCOME!', needs: 'dining' },
+  { id: 'hall', icon: '👨‍👩‍👧', title: 'FAMILY BOOTHS', cost: 1500, at: [8.2, -1.9], msg: 'FAMILIES WELCOME!', needs: 'dining' },
   { id: 'delivery', icon: '🛵', title: 'BUY PARKING LOT', cost: 1600, at: [-8.4, -1.4], msg: 'DELIVERY OPEN!', needs: 'orderHall', lot: 'the EMPTY LOT on the corner' },
   { id: 'deliveryStaff', icon: '🧑‍💼', title: 'DELIVERY STAFF', cost: 1800, at: [-6, -1.4], msg: 'STAFF HIRED!', needs: 'delivery' },
   { id: 'waiter2', icon: '🤵', title: 'WAITER #3', cost: 1900, at: [2.7, -1.5], msg: 'WAITER HIRED!', needs: 'restaurant' },
@@ -217,9 +224,9 @@ export const PADS: PadDef[] = [
  * y qué compra lo habilita (el 1 viene de entrada). Los cuadros de hornos van donde va a estar el horno.
  */
 export const OVEN_SLOTS: { mini: [number, number] | null; kitchen: [number, number]; pad: PadId | null }[] = [
-  { mini: [-1.8, -0.9], kitchen: [-4, -7.4], pad: null },
-  { mini: null, kitchen: [0, -7.4], pad: 'oven2' },
-  { mini: null, kitchen: [4, -7.4], pad: 'oven3' },
+  { mini: [-1.8, -0.9], kitchen: [-6.0, -7.4], pad: null },
+  { mini: null, kitchen: [-2.2, -7.4], pad: 'oven2' },
+  { mini: null, kitchen: [3.2, -7.4], pad: 'oven3' },
 ];
 
 /** Mesadas de preparación (local chico: 1; cocina grande: 2, a los costados). */
@@ -306,10 +313,10 @@ export const MARKET: { id: PadId; icon: string; title: string; desc: string; cos
   { id: 'machine', icon: '🤖', title: 'PREP MACHINE', desc: 'Makes raw pizzas by itself on the prep tables', cost: 650, needs: 'pizzeria' },
   { id: 'conveyor', icon: '➰', title: 'CONVEYOR BELT', desc: 'Cooks load the belt by the oven: no walking', cost: 850, needs: 'pizzeria' },
   { id: 'fastPrep', icon: '⚡', title: 'FAST PREP', desc: 'You and the cooks prep 2x faster', cost: 900, needs: 'pizzeria' },
-  { id: 'ovenLv3', icon: '🔥', title: 'OVEN LV3', desc: 'Ovens bake faster and hold more', cost: 1000, needs: 'pizzeria' },
+  { id: 'ovenLv3', icon: '🔥', title: 'OVEN LV3', desc: 'Bigger, longer ovens: 7 pizzas at once', cost: 1000, needs: 'pizzeria' },
   { id: 'machine2', icon: '🤖', title: 'MACHINE LV2', desc: 'Dough machines work 2x faster', cost: 1600, needs: 'machine' },
   { id: 'bag2', icon: '🎒', title: 'HUGE BAG', desc: 'Carry 2x more', cost: 1700, needs: 'dining' },
-  { id: 'ovenLv4', icon: '🔥', title: 'OVEN LV4', desc: 'Turbo ovens', cost: 2800, needs: 'ovenLv3' },
+  { id: 'ovenLv4', icon: '🔥', title: 'OVEN LV4', desc: 'Giant turbo ovens: 9 pizzas at once', cost: 2800, needs: 'ovenLv3' },
 ];
 /** Máquina de masa (arriba de cada mesada): hace una prepizza cada `every` s y las apila (hasta `stock`); los cocineros las llevan al horno. */
 export const MACHINE = { every: 1.6, lv2Mult: 0.5, stock: 6 };
@@ -422,7 +429,9 @@ export const DINING = {
   booths: [[8.9, 7.5], [8.9, 4.9], [8.9, 2.3]] as [number, number][],
   restaurantBooths: [[8.9, -0.4]] as [number, number][],
   /** Alfombra del salón (todo el rectángulo). */
-  rug: { x0: 4.6, x1: 9.8, z0: -2.6, z0Restaurant: -2.6, z1: 9.0 },
+  rug: { x0: 4.6, x1: 9.85, z0: -2.6, z0Restaurant: -2.6, z1: 10.3 },
+  /** Pedazo de alfombra entre los canteros y el salón (adelante de la caja de empleados). */
+  rugFront: { x0: 3.75, z0: 3.1 },
   /** Con FAMILY TABLES las mesas son de 4 y llegan familias. */
   familySeats: 4,
   /** Cada cuánto llega un cliente para sentarse (si hay silla libre). */

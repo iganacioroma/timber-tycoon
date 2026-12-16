@@ -184,17 +184,24 @@ export function animatePerson(p: PersonModel, t: number, moving: boolean) {
 
 // ---------- Cocina ----------
 /** Horno a leña: base de ladrillo + cúpula + boca con fuego. Frente hacia +Z. */
-export function makeOven() {
+export function makeOven(level = 1, w = 1.7) {
   const g = new THREE.Group();
-  g.add(box(1.7, 0.75, 1.5, C.brickDark));
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.85, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat(C.brick));
+  const k = w / 1.7;
+  g.add(box(w, 0.75, 1.5, C.brickDark));
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.85, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat(C.brick));
   dome.position.y = 0.75;
-  dome.scale.set(1, 0.9, 0.85);
+  dome.scale.set(k, 0.9 + (level - 1) * 0.04, 0.85);
   g.add(dome);
-  g.add(cyl(0.16, 0.7, C.brickDark, 0.35, 1.2, -0.35, 8)); // chimenea
-  const mouth = box(0.7, 0.42, 0.1, 0x1b0f0a, 0, 0.8, 0.66);
+  // chimeneas: una más desde el nivel 3
+  g.add(cyl(0.16, 0.7, C.brickDark, w * 0.2, 1.2, -0.35, 8));
+  if (level >= 3) g.add(cyl(0.16, 0.7, C.brickDark, -w * 0.2, 1.2, -0.35, 8));
+  // borde de azulejos (nivel 2+) y franja dorada (nivel 4)
+  if (level >= 2) g.add(box(w + 0.04, 0.12, 1.54, level >= 4 ? 0xffc93c : 0x2a9d8f, 0, 0.63, 0));
+  const mw = 0.7 + (level - 1) * 0.4;
+  const mouth = box(mw, 0.42, 0.1, 0x1b0f0a, 0, 0.8, 0.66);
   g.add(mouth);
-  const fire = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.2, 0.06), new THREE.MeshBasicMaterial({ color: C.fire }));
+  g.add(box(mw + 0.16, 0.08, 0.12, level >= 4 ? 0xffc93c : C.brickDark, 0, 1.22, 0.66));
+  const fire = new THREE.Mesh(new THREE.BoxGeometry(mw - 0.2, 0.2, 0.06), new THREE.MeshBasicMaterial({ color: C.fire }));
   fire.position.set(0, 0.9, 0.71);
   fire.name = 'fire';
   g.add(fire);
