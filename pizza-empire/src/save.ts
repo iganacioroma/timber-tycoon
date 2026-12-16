@@ -20,10 +20,12 @@ export interface SaveData {
   /** Fama (🌟): se gana con premios y notas del diario; se gasta en mejoras para siempre. */
   fame: number;
   perks: Record<string, number>;
+  /** Mejoras del mercado que ya te mostramos (para avisar las nuevas). */
+  seenMarket: string[];
 }
 
 function fresh(): SaveData {
-  return { money: 0, bought: [], city: 0, muted: false, sold: 0, playTime: 0, padPaid: {}, ratings: [], happy: 0, awards: [], fame: 0, perks: {} };
+  return { money: 0, bought: [], city: 0, muted: false, sold: 0, playTime: 0, padPaid: {}, ratings: [], happy: 0, awards: [], fame: 0, perks: {}, seenMarket: [] };
 }
 
 export const Save = {

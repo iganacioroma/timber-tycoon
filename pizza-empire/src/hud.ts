@@ -161,6 +161,10 @@ export class HUD {
     b.classList.toggle('pulse', canBuy);
   }
   onShopOpen: () => void = () => {};
+  /** Manito que señala el botón del mercado. */
+  pointShop(on: boolean) {
+    this.root.querySelector<HTMLElement>('#shopBtn')!.classList.toggle('point', on);
+  }
   /** Lista del mercado. state: buy (te alcanza), poor (no te alcanza), owned. */
   showMarket(items: { id: string; icon: string; title: string; desc: string; cost: string; state: 'buy' | 'poor' | 'owned' }[], fame: number, onBuy: (id: string) => void, onClose: () => void) {
     const box = this.root.querySelector<HTMLElement>('#market')!;

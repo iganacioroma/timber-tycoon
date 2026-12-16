@@ -49,6 +49,9 @@ interface Customer {
   reg: number;
   patience: number;
   bar: THREE.Group;
+  /** Pide además el producto de la ciudad. */
+  extra: boolean;
+  bubble: THREE.Sprite | null;
 }
 interface Helper {
   m: M.PersonModel;
@@ -71,6 +74,8 @@ interface Cashier {
   pos: THREE.Vector3;
   carry: number;
   cd: number;
+  /** Productos extra que lleva. */
+  extra: number;
 }
 interface Seat {
   pos: THREE.Vector3;
@@ -160,10 +165,10 @@ export class Game {
   paused = false;
   time = 0;
 
-  player = { m: M.makePerson(0xd9443a, { chef: true, pants: 0x2a2f3a }), pos: new THREE.Vector3(-1.4, 0, -0.6), carry: 0, raw: 0, prepT: 0, cd: 0, moving: false };
+  player = { m: M.makePerson(0xd9443a, { chef: true, pants: 0x2a2f3a }), pos: new THREE.Vector3(-1.4, 0, -0.6), carry: 0, raw: 0, extra: 0, prepT: 0, cd: 0, moving: false };
   ovens: Oven[] = [];
   preps: Prep[] = [];
-  counter = { pos: new THREE.Vector3(...[B.COUNTER_AT[0], 0, B.COUNTER_AT[1]]), pile: 0, pileGroup: new THREE.Group(), hot: [] as boolean[] };
+  counter = { pos: new THREE.Vector3(...[B.COUNTER_AT[0], 0, B.COUNTER_AT[1]]), pile: 0, pileGroup: new THREE.Group(), hot: [] as boolean[], extras: 0, extrasGroup: new THREE.Group() };
   /** Estadísticas para el bot: clientes que se fueron enojados y propinas cobradas. */
   stats = { angry: 0, tips: 0, waiterServed: 0, dinerAngry: 0 };
   customers: Customer[] = [];
@@ -270,6 +275,50 @@ export class Game {
     if (Save.has('bag2')) c *= B.EFFECTS.bagMult;
     return c;
   }
+  /** Producto extra de esta ciudad (null en la primera). */
+  get product() {
+    return B.PRODUCTS[Save.data.city % B.PRODUCTS.length];
+  }
+  station: { pos: THREE.Vector3; pile: number; t: number; pileGroup: THREE.Group } | null = null;
+  private syncProducts(g: THREE.Group, n: number, cols = 4) {
+    const prod = this.product;
+    while (g.children.length > n) g.remove(g.children[g.children.length - 1]);
+    while (prod && g.children.length < n) {
+      const i = g.children.length;
+      const it = M.makeProduct(prod.kind, prod.color);
+      it.position.set((i % cols) * 0.3, Math.floor(i / cols) * 0.38, 0);
+      g.add(it);
+    }
+  }
+  private updateStation(dt: number) {
+    const st = this.station;
+    const prod = this.product;
+    if (!st || !prod) return;
+    if (st.pile < prod.max) {
+      st.t += dt;
+      if (st.t >= prod.every) {
+        st.t = 0;
+        st.pile++;
+        this.syncProducts(st.pileGroup, st.pile);
+      }
+    }
+  }
+  /** Pila del jugador: cajas, crudas y productos arriba. */
+  private syncPlayer() {
+    const p = this.player;
+    syncCarry(p.m.stack, p.carry, p.raw);
+    let g = p.m.stack.getObjectByName('extras') as THREE.Group | undefined;
+    if (!g) {
+      g = new THREE.Group();
+      g.name = 'extras';
+      p.m.stack.add(g);
+    }
+    // syncCarry limpia la pila: volver a colgar el grupo
+    if (g.parent !== p.m.stack) p.m.stack.add(g);
+    g.position.set(-0.15, p.carry * M.PIZZA_BOX_H + p.raw * M.RAW_H * 0.6 + 0.02, 0);
+    this.syncProducts(g, p.extra, 2);
+  }
+
   /** Nivel de una mejora de fama (0 a 3). */
   perk(id: string) {
     return Save.data.perks[id] ?? 0;
@@ -446,6 +495,26 @@ export class Game {
       this.world.add(M.makeRail(this.pass.pos.x, rz, this.pass.pos.x, this.pass.pos.z - 0.3, y));
       for (const x of [Math.min(...xs), Math.max(...xs)]) this.world.add(M.cyl(0.07, y, 0x3a3f47, x, 0, rz, 6));
     }
+    // máquina del producto de la ciudad
+    if (this.station) this.dyn.remove(this.station.pileGroup);
+    const oldPile = this.station?.pile ?? 0;
+    this.station = null;
+    const prod = this.product;
+    if (prod) {
+      const at = this.bigShop ? B.STATION.big : B.STATION.mini;
+      const sg = M.makeStation(prod.color, prod.icon);
+      sg.position.set(at[0], 0, at[1]);
+      this.world.add(sg);
+      this.obstacles.push({ x0: at[0] - 0.5, x1: at[0] + 0.5, z0: at[1] - 0.4, z1: at[1] + 0.4 });
+      const pileGroup = new THREE.Group();
+      pileGroup.position.set(at[0] - 0.45, 1.36, at[1] - 0.1);
+      this.dyn.add(pileGroup);
+      this.station = { pos: new THREE.Vector3(at[0], 0, at[1] + 0.9), pile: oldPile, t: 0, pileGroup };
+      this.syncProducts(pileGroup, oldPile);
+    }
+    if (!this.counter.extrasGroup.parent) this.dyn.add(this.counter.extrasGroup);
+    this.counter.extrasGroup.position.set(this.counter.pos.x - 1.45, 1.0, this.counter.pos.z - 0.2);
+    this.syncProducts(this.counter.extrasGroup, this.counter.extras);
     // mesadas de preparación
     this.preps = [];
     for (const at of this.bigShop ? B.PREP_TABLES.kitchen : B.PREP_TABLES.mini) {
@@ -483,7 +552,7 @@ export class Game {
       const pos = new THREE.Vector3(0, 0, B.LAYOUT.big.kitchenWall + 1.2);
       m.group.position.copy(pos);
       this.dyn.add(m.group);
-      this.cashier = { m, pos, carry: 0, cd: 0 };
+      this.cashier = { m, pos, carry: 0, cd: 0, extra: 0 };
     } else if (!Save.has('runner') && this.cashier) {
       this.dyn.remove(this.cashier.m.group);
       this.cashier = null;
@@ -725,6 +794,33 @@ export class Game {
     if (!c) return;
     c.cd -= dt;
     let target: THREE.Vector3;
+    // productos: si faltan en el mostrador, los trae de la máquina
+    const st = this.station;
+    if (st && (c.extra > 0 || (c.carry === 0 && st.pile >= 2 && this.counter.extras < 3))) {
+      if (c.extra === 0) {
+        target = st.pos;
+        if (dist2(c.pos, target) < 0.35 && c.cd <= 0) {
+          const n = Math.min(3, st.pile);
+          st.pile -= n;
+          c.extra = n;
+          c.cd = B.CASHIER.pickInterval;
+          this.syncProducts(st.pileGroup, st.pile);
+        }
+      } else {
+        target = this.counterDropSpot(-0.6);
+        if (dist2(c.pos, target) < 0.35 && c.cd <= 0 && this.counter.extras < B.STATION.counterMax) {
+          c.extra--;
+          this.counter.extras++;
+          c.cd = B.CASHIER.pickInterval;
+          this.syncProducts(this.counter.extrasGroup, this.counter.extras);
+        }
+      }
+      const mv = moveTo(c.pos, target, B.CASHIER.speed * this.staffMult, dt);
+      if (mv) c.m.group.rotation.y = Math.atan2(target.x - c.pos.x, target.z - c.pos.z);
+      c.m.group.position.copy(c.pos);
+      M.animatePerson(c.m, this.time + 3, mv);
+      return;
+    }
     const kw = B.LAYOUT.big.kitchenWall;
     if (c.carry === 0 || (this.pass.pile > 0 && c.carry < B.CASHIER.carry && c.pos.z < kw + 1.5)) {
       target = new THREE.Vector3(this.pass.pos.x - 0.6, 0, kw + 1.1);
@@ -819,7 +915,16 @@ export class Game {
     this.dyn.add(m.group);
     const bar = M.makePatienceBar();
     m.group.add(bar);
-    this.customers.push({ m, pos, state: 'queue', wait: 0, lane, reg: -1, patience: B.CUSTOMER.patience, bar });
+    const prod = this.product;
+    const extra = !!prod && Math.random() < prod.chance;
+    let bubble: THREE.Sprite | null = null;
+    if (extra && prod) {
+      bubble = M.makeBubble(prod.icon);
+      bubble.position.y = 2.6;
+      bubble.scale.multiplyScalar(0.7);
+      m.group.add(bubble);
+    }
+    this.customers.push({ m, pos, state: 'queue', wait: 0, lane, reg: -1, patience: B.CUSTOMER.patience, bar, extra, bubble });
   }
 
   // ===================================================================
@@ -838,6 +943,7 @@ export class Game {
     Save.data.playTime += dt;
     this.updatePlayer(dt);
     this.updateOvens(dt);
+    this.updateStation(dt);
     this.updateBelt(dt);
     for (const h of this.helpers) this.updateHelper(h, dt);
     this.updateCustomers(dt);
@@ -900,13 +1006,24 @@ export class Game {
       if (p.prepT >= this.prepTime(false)) {
         p.prepT = 0;
         p.raw++;
-        syncCarry(p.m.stack, p.carry, p.raw);
+        this.syncPlayer();
         Sound.pickup();
       }
     } else p.prepT = 0;
 
     p.cd -= dt;
     if (p.cd > 0) return;
+    // agarrar productos de la máquina (hasta 2 a la vez)
+    const st = this.station;
+    if (st && st.pile > 0 && p.extra < B.PLAYER.extraMax && p.carry + p.raw + p.extra < this.carryCap() + B.PLAYER.extraMax && dist2(p.pos, st.pos) < B.STATION.reach) {
+      st.pile--;
+      p.extra++;
+      p.cd = B.PLAYER.pickInterval;
+      this.syncProducts(st.pileGroup, st.pile);
+      this.syncPlayer();
+      Sound.pickup();
+      return;
+    }
     // meter crudas al horno / agarrar las listas
     for (const o of this.ovens) {
       if (dist2(p.pos, o.pilePos) >= B.PLAYER.reach) continue;
@@ -914,7 +1031,7 @@ export class Game {
         p.raw--;
         o.baking.push(0);
         p.cd = B.PLAYER.dropInterval * 2;
-        syncCarry(p.m.stack, p.carry, p.raw);
+        this.syncPlayer();
         Sound.drop();
         return;
       }
@@ -923,7 +1040,7 @@ export class Game {
         p.carry++;
         p.cd = B.PLAYER.pickInterval;
         syncStack(o.pileGroup, o.pile, 'column');
-        syncCarry(p.m.stack, p.carry, p.raw);
+        this.syncPlayer();
         Sound.pickup();
         return;
       }
@@ -935,7 +1052,7 @@ export class Game {
         p.carry++;
         p.cd = B.PLAYER.pickInterval;
         syncStack(this.pass.pileGroup, this.pass.pile, 'counter');
-        syncCarry(p.m.stack, p.carry, p.raw);
+        this.syncPlayer();
         Sound.pickup();
         return;
       }
@@ -946,7 +1063,7 @@ export class Game {
       if (d) {
         p.carry--;
         p.cd = B.PLAYER.dropInterval * 2;
-        syncCarry(p.m.stack, p.carry, p.raw);
+        this.syncPlayer();
         this.serveDiner(d, true);
         return;
       }
@@ -957,18 +1074,28 @@ export class Game {
         if (dist2(p.pos, new THREE.Vector3(w.cfg.spot[0], 0, w.cfg.spot[1])) < B.WINDOWS.reach && this.windowHead(w)) {
           p.carry--;
           p.cd = B.PLAYER.dropInterval * 3;
-          syncCarry(p.m.stack, p.carry, p.raw);
+          this.syncPlayer();
           this.serveWindow(w, true);
           return;
         }
       }
+    }
+    // dejar productos en el mostrador
+    if (p.extra > 0 && this.counter.extras < B.STATION.counterMax && this.nearCounter(p.pos, B.PLAYER.reach + 0.2)) {
+      p.extra--;
+      this.counter.extras++;
+      this.syncProducts(this.counter.extrasGroup, this.counter.extras);
+      p.cd = B.PLAYER.dropInterval;
+      this.syncPlayer();
+      Sound.drop();
+      return;
     }
     // dejar en el mostrador
     if (p.carry > 0 && this.counter.pile < B.COUNTER.pileMax && this.nearCounter(p.pos, B.PLAYER.reach + 0.2)) {
       p.carry--;
       this.addToCounter(true);
       p.cd = B.PLAYER.dropInterval;
-      syncCarry(p.m.stack, p.carry, p.raw);
+      this.syncPlayer();
       Sound.drop();
     }
   }
@@ -1375,6 +1502,23 @@ export class Game {
     M.animatePerson(r, this.time + 5, moving);
   }
 
+  /** ¿Tiene lo extra que pidió (o no pidió nada)? */
+  private extraReady(c: Customer) {
+    return !c.extra || this.counter.extras > 0;
+  }
+  /** Le da el producto extra y cobra. */
+  private giveExtra(c: Customer) {
+    const prod = this.product;
+    if (c.bubble) c.bubble.visible = false;
+    if (!c.extra || !prod) return;
+    this.counter.extras--;
+    this.syncProducts(this.counter.extrasGroup, this.counter.extras);
+    const it = M.makeProduct(prod.kind, prod.color);
+    it.position.set(0.25, 0.6, 0.1);
+    c.m.stack.add(it);
+    this.earn(prod.price * B.cityIncomeMult(Save.data.city), c.pos.clone().add(new THREE.Vector3(0.6, 0.3, 0)));
+  }
+
   /** Pizzas del mostrador que quedan para los mozos (si hay mesas esperando). */
   private waiterReserve() {
     const free = this.waiters.filter((w) => w.carry === 0).length;
@@ -1488,13 +1632,14 @@ export class Game {
         const moving = moveTo(c.pos, to, B.CUSTOMER.speed, dt) || to !== spot;
         c.m.group.rotation.y = moving ? Math.atan2(to.x - c.pos.x, to.z - c.pos.z) : Math.PI;
         M.animatePerson(c.m, this.time + i, moving);
-        if (i === 0 && !moving && this.counter.pile > 0) {
+        if (i === 0 && !moving && this.counter.pile > 0 && this.extraReady(c)) {
           c.wait += dt;
           if (c.wait >= B.CUSTOMER.serveTime) {
             const hot = this.takeFromCounter(1) > 0;
             c.state = 'leave';
             c.bar.visible = false;
             syncStack(c.m.stack, 1, 'carry');
+            this.giveExtra(c);
             if (hot) this.stats.tips++;
             this.earn(this.price() * (hot ? B.TIP.mult : 1), c.pos, hot);
             this.served(c.patience / B.CUSTOMER.patience);
@@ -1724,13 +1869,14 @@ export class Game {
     pickup.forEach((c, i) => {
       const spot = new THREE.Vector3(this.counter.pos.x - 1.1 + (i % 4) * 0.75, 0, B.REGISTERS.frontZ + Math.floor(i / 4) * 0.85);
       const moving = walk(c, spot, i + 7, Math.PI);
-      if (!moving && i === 0 && this.counter.pile > this.waiterReserve()) {
+      if (!moving && i === 0 && this.counter.pile > this.waiterReserve() && this.extraReady(c)) {
         c.wait += dt;
         if (c.wait >= B.CUSTOMER.serveTime) {
           const hot = this.takeFromCounter(1) > 0;
           c.state = 'leave';
           c.bar.visible = false;
           syncStack(c.m.stack, 1, 'carry');
+          this.giveExtra(c);
           if (hot) {
             this.stats.tips++;
             this.earn(this.price() * (B.TIP.mult - 1), c.pos, true);
@@ -1739,7 +1885,7 @@ export class Game {
           return;
         }
       }
-      if (this.counter.pile === 0) patience(c, 1, B.CUSTOMER.pickupPatience);
+      if (this.counter.pile === 0 || (i === 0 && !this.extraReady(c))) patience(c, 1, B.CUSTOMER.pickupPatience);
     });
     for (let i = this.customers.length - 1; i >= 0; i--) {
       const c = this.customers[i];
@@ -2195,6 +2341,7 @@ export class Game {
   }
   private openMarket() {
     this.paused = true;
+    for (const m of this.marketItems()) if (!Save.data.seenMarket.includes(m.id) && Save.data.money >= this.cost(m)) Save.data.seenMarket.push(m.id);
     const render = () =>
       this.hud.showMarket(
         this.marketItems().map((m) => ({
@@ -2244,6 +2391,7 @@ export class Game {
     return true;
   }
   private signing = false;
+  private productHintUntil = 0;
   private buy(def: B.PadDef, at: [number, number]) {
     if (!this.signing) {
       delete this.padPaid[def.id];
@@ -2304,7 +2452,9 @@ export class Game {
     this.counter.hot = [];
     this.player.carry = 0;
     this.player.raw = 0;
-    syncCarry(this.player.m.stack, 0, 0);
+    this.player.extra = 0;
+    this.counter.extras = 0;
+    this.syncPlayer();
     this.player.pos.set(-1.4, 0, -0.6);
     this.clearOvens();
     this.build(true);
@@ -2319,7 +2469,9 @@ export class Game {
     this.paused = false;
     const cname = B.CITIES[Save.data.city % B.CITIES.length].name;
     this.addFame(B.FAME.perCity);
-    this.hud.newspaper(`Famous pizza chain arrives in ${cname}!`, 'Locals already lining up around the block.', true, B.PAPER.introSeconds);
+    const np = this.product;
+    this.hud.newspaper(`Famous pizza chain arrives in ${cname}!`, np ? `New on the menu: ${np.icon} ${np.name}! Grab it from the machine.` : 'Locals already lining up around the block.', true, B.PAPER.introSeconds + 1);
+    if (np) this.productHintUntil = this.time + 10;
   }
 
   /** Saca hornos, pilas de cajas y el salón (al mudarse o reiniciar). */
@@ -2357,7 +2509,9 @@ export class Game {
     this.counter.hot = [];
     this.player.carry = 0;
     this.player.raw = 0;
-    syncCarry(this.player.m.stack, 0, 0);
+    this.player.extra = 0;
+    this.counter.extras = 0;
+    this.syncPlayer();
     this.player.pos.set(-1.4, 0, -0.6);
     this.clearOvens();
     for (const h of this.helpers) this.dyn.remove(h.m.group);
@@ -2410,7 +2564,12 @@ export class Game {
       target = new THREE.Vector3(r0.x, 0, B.REGISTERS.staffZ);
       text = '💵 Charge the customer!';
     }
+    // mercado: avisar cuando hay una mejora nueva que te alcanza
+    const fresh = this.marketItems().find((m) => !Save.has(m.id) && !Save.data.seenMarket.includes(m.id) && Save.data.money >= this.cost(m));
+    this.hud.pointShop(!!fresh);
+    if (fresh && !text) text = `🛒 New in the MARKET: ${fresh.title}!`;
     // no mostrar la flecha si ya estás ahí
+    if (this.time < this.productHintUntil && this.product) text = `${this.product.icon} Some customers want ${this.product.name} too!`;
     if (this.time < this.tipHintUntil) text = '🔥 Pizzas YOU serve pay x2 TIPS!';
     if (this.time < this.tableHintUntil) text = '🪑 Bring pizzas to the tables!';
     if (target && dist2(p.pos, target) < 1.2) target = null;

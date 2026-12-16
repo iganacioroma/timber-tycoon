@@ -647,3 +647,37 @@ export function makePlanter() {
   shadowAll(g);
   return g;
 }
+
+/** Producto extra (vaso, helado, café...). Alto ~0.35. */
+export function makeProduct(kind: string, color: number) {
+  const g = new THREE.Group();
+  if (kind === 'icecream') {
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.3, 8), mat(0xd9a066));
+    cone.rotation.x = Math.PI;
+    cone.position.y = 0.15;
+    const scoop = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), mat(color));
+    scoop.position.y = 0.33;
+    g.add(cone, scoop);
+  } else if (kind === 'coffee') {
+    g.add(cyl(0.12, 0.2, 0xffffff, 0, 0, 0, 10), cyl(0.1, 0.02, color, 0, 0.2, 0, 10));
+    g.add(box(0.05, 0.1, 0.03, 0xffffff, 0.14, 0.07, 0));
+  } else {
+    g.add(cyl(0.12, 0.3, color, 0, 0, 0, 10), cyl(0.13, 0.04, 0xffffff, 0, 0.3, 0, 10));
+    g.add(cyl(0.02, 0.2, 0xffffff, 0.04, 0.32, 0, 4));
+  }
+  shadowAll(g);
+  return g;
+}
+/** Máquina del producto (heladera / dispenser) con el ícono arriba. */
+export function makeStation(color: number, icon: string) {
+  const g = new THREE.Group();
+  g.add(box(1.0, 1.3, 0.8, 0xe8e8e8, 0, 0, 0));
+  g.add(box(0.8, 0.5, 0.05, color, 0, 0.6, 0.41));
+  g.add(box(1.05, 0.1, 0.85, color, 0, 1.3, 0));
+  const b = makeBubble(icon);
+  b.position.set(0, 2.0, 0);
+  b.name = 'bubble';
+  g.add(b);
+  shadowAll(g);
+  return g;
+}

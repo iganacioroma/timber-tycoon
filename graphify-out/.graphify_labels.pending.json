@@ -1,5 +1,5 @@
 {
-  "0": "config/balance.ts",
+  "0": ".updatePlayer",
   "1": "models.ts",
   "2": "Game",
   "3": "package.json",
@@ -19,7 +19,7 @@
   "17": "three/Game.ts",
   "18": "HUD",
   "19": "HUD.ts",
-  "20": ".saleSummaryHTML",
+  "20": "tr",
   "21": "src/Game.ts",
   "22": "src/models.ts",
   "23": "src/balance.ts",
@@ -33,5 +33,9 @@
   "31": "Joystick",
   "32": "pizza-empire/README.md",
   "33": "HUD",
-  "34": ".constructor"
+  "34": ".constructor",
+  "35": "src/main.ts",
+  "36": ".dust",
+  "37": "start",
+  "38": ".spawnBoss"
 }

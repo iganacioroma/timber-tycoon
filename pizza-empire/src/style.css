@@ -136,3 +136,5 @@ html, body {
 .fameHead { margin: 14px 0 2px; font-size: 18px; text-align: center; }
 .fameHead small { font-weight: 600; color: #6b5a44; font-size: 13px; }
 .fameNote { margin: 0 0 4px; font-size: 12px; color: #6b5a44; text-align: center; }
+.shopBtn.point::after { content: '👈'; position: absolute; left: 70px; top: 10px; font-size: 34px; animation: pointX .6s ease-in-out infinite alternate; }
+@keyframes pointX { from { transform: translateX(0); } to { transform: translateX(12px); } }

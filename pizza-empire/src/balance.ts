@@ -4,6 +4,8 @@
  */
 
 export const PLAYER = {
+  /** Productos extra que llevás arriba de la pila (aparte de las pizzas). */
+  extraMax: 2,
   speed: 6.2,
   /** Pizzas que podés cargar al principio (sube con la mochila). */
   carryBase: 4,
@@ -337,6 +339,20 @@ export const FAME = {
     { id: 'ads', icon: '📣', title: 'ADVERTISING', desc: '+20% more customers', costs: [3, 6, 9], mult: 0.2 },
   ],
 };
+/**
+ * Cada ciudad nueva suma un producto al menú (Napoli: sólo pizza).
+ * Sale de una máquina; algunos clientes lo piden además de la pizza y pagan extra.
+ */
+export type ProductKind = 'soda' | 'icecream' | 'coffee' | 'juice';
+export const PRODUCTS: ({ kind: ProductKind; icon: string; name: string; color: number; price: number; every: number; max: number; chance: number } | null)[] = [
+  null,
+  { kind: 'soda', icon: '🥤', name: 'SODA', color: 0xd9443a, price: 4, every: 1.6, max: 8, chance: 0.5 },
+  { kind: 'icecream', icon: '🍦', name: 'GELATO', color: 0xf7a8c4, price: 5, every: 1.8, max: 8, chance: 0.5 },
+  { kind: 'coffee', icon: '☕', name: 'COFFEE', color: 0x6f4a2f, price: 5, every: 1.6, max: 8, chance: 0.55 },
+  { kind: 'juice', icon: '🍹', name: 'JUICE', color: 0xffa62b, price: 6, every: 1.6, max: 8, chance: 0.55 },
+];
+/** Dónde va la máquina del producto (local chico / con cocina atrás). */
+export const STATION = { mini: [2.9, 1.3] as [number, number], big: [-3.0, -2.0] as [number, number], reach: 1.4, counterMax: 8 };
 export const PARTITION = { x: 3.6, z0: 4.8, z1: 8.6, openZ: 9.7 };
 
 /**
