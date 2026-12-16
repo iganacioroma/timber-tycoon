@@ -217,6 +217,7 @@ export function makeCounter(len: number) {
 /** Mesa con 2 sillas. */
 export function makeTable(seats = 2) {
   const g = new THREE.Group();
+  g.userData.static = true;
   const big = seats > 2;
   g.add(cyl(0.08, 0.7, C.dark, 0, 0, 0, 6));
   g.add(cyl(big ? 0.75 : 0.55, 0.06, C.white, 0, 0.7, 0, 16));
@@ -1014,5 +1015,31 @@ export function makeSideTable() {
   g.add(box(0.8, 0.04, 0.6, C.steel, 0, 0.25, 0));
   shadowAll(g);
   g.userData.static = true;
+  return g;
+}
+
+/** Box familiar contra la pared: mesa larga (en x) y dos bancos tapizados a los costados (z). */
+export function makeBooth() {
+  const g = new THREE.Group();
+  g.add(box(1.7, 0.08, 0.9, 0x8a5a3b, 0, 0.72, 0)); // mesa
+  g.add(box(0.12, 0.72, 0.12, C.dark, -0.6, 0, 0), box(0.12, 0.72, 0.12, C.dark, 0.6, 0, 0));
+  for (let i = 0; i < 2; i++) g.add(box(0.36, 0.02, 0.36, C.red, -0.42 + i * 0.84, 0.8, 0));
+  for (const s of [-1, 1]) {
+    g.add(box(1.8, 0.45, 0.5, 0xb5303a, 0, 0, s * 0.8)); // asiento
+    g.add(box(1.8, 0.75, 0.16, 0x8f2530, 0, 0.45, s * 1.08)); // respaldo
+    g.add(box(1.8, 0.08, 0.2, 0x5a3a24, 0, 1.2, s * 1.08));
+  }
+  shadowAll(g);
+  g.userData.static = true;
+  return g;
+}
+
+/** Pizza en plato (la que llevan los mozos a las mesas). */
+export function makePlatePizza() {
+  const g = new THREE.Group();
+  g.add(cyl(0.32, 0.03, C.white, 0, 0, 0, 16));
+  g.add(cyl(0.27, 0.04, 0xf3c26b, 0, 0.03, 0, 14));
+  g.add(cyl(0.23, 0.02, 0xd9443a, 0, 0.065, 0, 14));
+  for (const [x, z] of [[0.1, 0.05], [-0.08, 0.1], [0.02, -0.12]]) g.add(cyl(0.05, 0.02, 0xfff1b8, x, 0.08, z, 8));
   return g;
 }
