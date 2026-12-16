@@ -185,16 +185,16 @@ export interface PadDef {
  * El costo se multiplica por la ciudad (ver cityCostMult).
  */
 export const PADS: PadDef[] = [
-  { id: 'ovenLv2', icon: '🔥', title: 'OVEN LV2', cost: 10, at: [-2.4, 6.5], msg: 'FASTER OVEN!' },
-  { id: 'bag1', icon: '🎒', title: 'BIG BAG', cost: 25, at: [2.4, 6.5], msg: 'CARRY x2!' },
-  { id: 'helper1', icon: '👨‍🍳', title: 'COOK', cost: 45, at: [-2.4, 6.5], msg: 'COOK HIRED!' },
+  { id: 'ovenLv2', icon: '🔥', title: 'OVEN LV2', cost: 20, at: [-2.4, 6.5], msg: 'FASTER OVEN!' },
+  { id: 'bag1', icon: '🎒', title: 'BIG BAG', cost: 50, at: [2.4, 6.5], msg: 'CARRY x2!' },
+  { id: 'helper1', icon: '👨‍🍳', title: 'COOK', cost: 90, at: [-2.4, 6.5], msg: 'COOK HIRED!' },
   { id: 'pizzeria', icon: '🏚️', title: 'BUY BACK LOT', cost: 250, at: [2.4, 6.5], msg: 'NEW KITCHEN!', lot: 'the WAREHOUSE behind your shop' },
   { id: 'cashier', icon: '💵', title: 'CASHIER', cost: 300, at: [-2.2, 0.0], msg: 'CASHIER HIRED!', needs: 'pizzeria' },
   { id: 'oven2', icon: '🔥', title: 'OVEN #2', cost: 400, at: [0, 0], msg: '2nd OVEN!', needs: 'pizzeria' },
   { id: 'runner', icon: '🏃', title: 'RUNNER', cost: 450, at: [-2, -4.7], msg: 'RUNNER HIRED!', needs: 'pizzeria' },
   { id: 'dining', icon: '👟', title: 'BUY RIGHT LOT', cost: 500, at: [2.2, -0.3], msg: 'DINING ROOM OPEN!', needs: 'pizzeria', lot: 'the SHOE STORE next door' },
   { id: 'helper2', icon: '👨‍🍳', title: 'COOK #2', cost: 600, at: [2, -4.7], msg: 'COOK HIRED!', needs: 'pizzeria' },
-  { id: 'waiter1', icon: '🤵', title: 'WAITER', cost: 700, at: [6.5, 1.0], msg: 'WAITER HIRED!', needs: 'dining' },
+  { id: 'waiter1', icon: '🤵', title: 'WAITER #2', cost: 700, at: [6.5, 1.0], msg: 'WAITER HIRED!', needs: 'dining' },
   { id: 'reception', icon: '💁', title: 'RECEPTION', cost: 800, at: [7.0, 9.3], msg: 'RECEPTION OPEN!', needs: 'dining' },
   { id: 'orderHall', icon: '🧺', title: 'BUY LEFT LOT', cost: 1050, at: [-2.2, 0.0], msg: 'BIG ORDER HALL!', needs: 'pizzeria', lot: 'the LAUNDRY next door' },
   { id: 'cashier2', icon: '💵', title: 'CASHIER #2', cost: 1100, at: [-5.6, 1.0], msg: '2nd REGISTER OPEN!', needs: 'orderHall' },
@@ -202,7 +202,7 @@ export const PADS: PadDef[] = [
   { id: 'hall', icon: '👨‍👩‍👧', title: 'FAMILY TABLES', cost: 1500, at: [7.0, 6.65], msg: 'FAMILIES WELCOME!', needs: 'dining' },
   { id: 'delivery', icon: '🛵', title: 'BUY PARKING LOT', cost: 1600, at: [-8.4, -1.4], msg: 'DELIVERY OPEN!', needs: 'orderHall', lot: 'the EMPTY LOT on the corner' },
   { id: 'deliveryStaff', icon: '🧑‍💼', title: 'DELIVERY STAFF', cost: 1800, at: [-6, -1.4], msg: 'STAFF HIRED!', needs: 'delivery' },
-  { id: 'waiter2', icon: '🤵', title: 'WAITER #2', cost: 1900, at: [8.6, -1.0], msg: 'WAITER HIRED!', needs: 'dining' },
+  { id: 'waiter2', icon: '🤵', title: 'WAITER #3', cost: 1900, at: [8.6, -1.0], msg: 'WAITER HIRED!', needs: 'dining' },
   { id: 'oven3', icon: '🔥', title: 'OVEN #3', cost: 2000, at: [0, 0], msg: '3rd OVEN!', needs: 'pizzeria' },
   { id: 'drive', icon: '🚗', title: 'DRIVE-THRU', cost: 2200, at: [-8.4, -1.4], msg: 'DRIVE-THRU OPEN!', needs: 'delivery' },
   { id: 'helper3', icon: '👨‍🍳', title: 'COOK #3', cost: 2300, at: [2, -4.7], msg: 'COOK HIRED!', needs: 'pizzeria' },
@@ -480,3 +480,8 @@ export const CAMERA = {
   minUnitsWide: 13,
   follow: 5,
 };
+
+/** Vida en la calle: autos que pasan y gente caminando por la vereda de enfrente. */
+export const STREET = { cars: 4, carSpeed: 5, laneA: 14.4, laneB: 16.4, walkers: 7, walkSpeed: 1.3, walkZ: 20.1, span: 42 };
+/** Música de fondo sintetizada (volumen relativo al resto). */
+export const MUSIC = { volume: 0.18, bpm: 112 };

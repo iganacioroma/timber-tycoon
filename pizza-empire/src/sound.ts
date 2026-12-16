@@ -1,5 +1,6 @@
 /** Sonidos sintetizados con Web Audio (cero archivos = carga instantánea). */
 import { Save } from './save';
+import { MUSIC } from './balance';
 
 class SoundImpl {
   private ctx: AudioContext | null = null;
@@ -14,6 +15,7 @@ class SoundImpl {
         this.master = this.ctx.createGain();
         this.master.connect(this.ctx.destination);
         this.apply();
+        this.startMusic();
       } catch {
         return;
       }
@@ -81,6 +83,50 @@ class SoundImpl {
   tip() {
     if (this.throttle('tip', 90)) return;
     [1319, 1568, 2093].forEach((f, i) => this.tone(f, 0.09, 'triangle', 0.16, undefined, i * 0.05));
+  }
+  // ---------- música de fondo: tarantela simple en loop (bajo + mandolina) ----------
+  private musicGain: GainNode | null = null;
+  private nextBeat = 0;
+  private beat = 0;
+  private startMusic() {
+    if (!this.ctx || !this.master || this.musicGain) return;
+    this.musicGain = this.ctx.createGain();
+    this.musicGain.gain.value = MUSIC.volume;
+    this.musicGain.connect(this.master);
+    this.nextBeat = this.ctx.currentTime + 0.3;
+    setInterval(() => this.scheduleMusic(), 100);
+  }
+  private note(freq: number, t: number, dur: number, type: OscillatorType, vol: number) {
+    if (!this.ctx || !this.musicGain) return;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = type;
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(this.musicGain);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
+  private scheduleMusic() {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const step = 60 / MUSIC.bpm / 2; // corcheas
+    // acordes: Do, Fa, Sol, Do / La m, Fa, Sol, Do (2 compases de 6 corcheas cada uno)
+    const roots = [130.8, 174.6, 196.0, 130.8, 110.0, 174.6, 196.0, 130.8];
+    const tri = [[0, 4, 7], [0, 4, 7], [0, 4, 7], [0, 4, 7], [0, 3, 7], [0, 4, 7], [0, 4, 7], [0, 4, 7]];
+    const melody = [12, 11, 12, 14, 12, 7, 9, 7, 5, 4, 5, 7, 7, 5, 4, 2, 4, 7, 12, 11, 12, 14, 16, 14, 9, 12, 9, 7, 5, 9, 12, 14, 11, 7, 11, 14, 12, 7, 4, 0, 4, 7];
+    while (this.nextBeat < this.ctx.currentTime + 0.4) {
+      const t = this.nextBeat;
+      const bar = Math.floor(this.beat / 6) % roots.length;
+      const pos = this.beat % 6;
+      const r = roots[bar];
+      if (pos === 0 || pos === 3) this.note(r / 2, t, step * 2.5, 'triangle', 0.5); // bajo
+      if (pos === 1 || pos === 2 || pos === 4 || pos === 5) for (const n of tri[bar]) this.note(r * 2 * 2 ** (n / 12), t, step * 0.8, 'triangle', 0.08); // acorde
+      const m = melody[this.beat % melody.length];
+      if (pos !== 5) this.note(r * 2 ** ((m + 12) / 12) / (r / 130.8), t, step * 0.9, 'square', 0.05); // mandolina
+      this.nextBeat += step;
+      this.beat++;
+    }
   }
   scooter() {
     if (this.throttle('scooter', 300)) return;

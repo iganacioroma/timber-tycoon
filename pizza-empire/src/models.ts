@@ -29,7 +29,7 @@ export const C = {
 
 /** Sombreado "cartoon" de 3 tonos (más lindo y barato que el realista). */
 let toonRamp: THREE.DataTexture | null = null;
-function ramp() {
+export function ramp() {
   if (!toonRamp) {
     const d = new Uint8Array([150, 150, 150, 255, 210, 210, 210, 255, 255, 255, 255, 255]);
     toonRamp = new THREE.DataTexture(d, 3, 1, THREE.RGBAFormat);
@@ -574,7 +574,8 @@ export function makeBelt(x0: number, x1: number, z: number) {
 }
 
 /** Negocio vecino (lote que todavía no es tuyo). Frente hacia +Z. */
-export function makeNeighbor(w: number, d: number, color: number, name: string, forSale: boolean) {
+export function makeNeighbor(w: number, d: number, color: number, name: string, forSale: boolean, low = false) {
+  if (low) return makeNeighborLow(w, d, color, name, forSale);
   const g = new THREE.Group();
   const h = B_NEIGHBOR_H;
   const f = d / 2; // frente (mira a la calle, +z)
@@ -583,14 +584,9 @@ export function makeNeighbor(w: number, d: number, color: number, name: string, 
   g.add(box(w + 0.06, 0.25, d + 0.06, 0x4a4e57, 0, 0, 0));
   g.add(box(w + 0.2, 0.18, d + 0.2, 0xf4efe6, 0, h, 0));
   g.add(box(w + 0.06, 0.1, 0.12, 0xf4efe6, 0, 1.45, f + 0.04)); // línea entre pisos
-  // techo con pretil y aires
-  g.add(box(w - 0.1, 0.05, d - 0.1, 0xd9d2c3, 0, h + 0.18, 0));
-  g.add(box(0.9, 0.5, 0.7, 0xb9c2c9, -w / 4, h + 0.2, -d / 4));
-  g.add(box(0.6, 0.35, 0.6, 0xb9c2c9, w / 5, h + 0.2, d / 6));
   // planta baja: vidriera grande + puerta
   g.add(box(w * 0.45, 0.9, 0.08, C.glass, -w * 0.18, 0.3, f + 0.02));
   g.add(box(w * 0.45 + 0.12, 0.1, 0.1, 0xffffff, -w * 0.18, 1.2, f + 0.04));
-  // puerta bien visible con marco y escalón
   g.add(box(1.25, 2.05, 0.1, 0xffffff, w * 0.3, 0, f + 0.01));
   g.add(box(1.0, 1.9, 0.12, 0x6b4a32, w * 0.3, 0, f + 0.03));
   g.add(box(0.12, 0.12, 0.06, 0xffc93c, w * 0.3 + 0.35, 0.95, f + 0.1));
@@ -608,47 +604,106 @@ export function makeNeighbor(w: number, d: number, color: number, name: string, 
     const x = -w / 2 + ((i + 0.5) * w) / nWin;
     g.add(box(0.7, 0.8, 0.06, 0x9fd3ee, x, 1.9, f + 0.02));
     g.add(box(0.82, 0.08, 0.1, 0xffffff, x, 2.7, f + 0.04));
-    g.add(box(0.9, 0.06, 0.3, 0x3a3f47, x, 1.82, f + 0.15)); // balconcito
+    g.add(box(0.9, 0.06, 0.3, 0x3a3f47, x, 1.82, f + 0.15));
   }
-  // ventanas del costado que mira a la cámara (+x)
+  // ventanas de los dos costados largos
   const nSide = Math.max(1, Math.floor(d / 2));
   for (let i = 0; i < nSide; i++) {
     const z = -d / 2 + ((i + 0.5) * d) / nSide;
-    g.add(box(0.06, 0.8, 0.7, 0x9fd3ee, w / 2 + 0.02, 1.9, z));
+    for (const sx of [-1, 1]) {
+      g.add(box(0.06, 0.8, 0.7, 0x9fd3ee, sx * (w / 2 + 0.02), 1.9, z));
+      g.add(box(0.06, 0.6, 0.6, 0x9fd3ee, sx * (w / 2 + 0.02), 0.6, z));
+    }
   }
   const sg = makeSign(name, Math.min(w * 0.7, 4), 0.55, '#3a3f47');
   sg.position.set(0, 2.95, f + 0.08);
   g.add(sg);
+  g.add(makeRoof(w, d, h, name.length));
   if (forSale) {
     const fs = makeSign('FOR SALE', 2, 0.8, '#d9443a');
     fs.position.set(0, h + 0.8, 0);
     g.add(fs);
   }
   shadowAll(g);
-  // materiales propios para poder hacerlo transparente cuando tapa al jugador
-  g.traverse((o) => {
-    const m = o as THREE.Mesh;
-    if (m.isMesh && !Array.isArray(m.material)) {
-      m.material = (m.material as THREE.Material).clone();
-      m.material.transparent = true;
+  return g;
+}
+
+/** Techo con vida: grava, claraboyas, tanque de agua, aires, huerta o cartel según la semilla. */
+export function makeRoof(w: number, d: number, h: number, seed: number) {
+  const g = new THREE.Group();
+  const top = h + 0.18;
+  g.add(box(w - 0.3, 0.04, d - 0.3, 0xb8ad9a, 0, top, 0)); // grava
+  for (const [px, pz, pw, pd] of [[0, d / 2 - 0.12, w, 0.24], [0, -d / 2 + 0.12, w, 0.24], [w / 2 - 0.12, 0, 0.24, d], [-w / 2 + 0.12, 0, 0.24, d]]) g.add(box(pw, 0.35, pd, 0xf4efe6, px, top, pz)); // pretil
+  // claraboyas
+  for (let i = 0; i < 2; i++) g.add(box(1, 0.25, 0.8, 0x9fd3ee, -w / 4 + i * (w / 2), top, d / 4));
+  // tanque de agua sobre patas
+  const tx = w / 2 - 1.2;
+  const tz = -d / 2 + 1.2;
+  for (const [lx, lz] of [[-0.35, -0.35], [0.35, -0.35], [-0.35, 0.35], [0.35, 0.35]]) g.add(box(0.08, 0.7, 0.08, 0x5a5f66, tx + lx, top, tz + lz));
+  g.add(cyl(0.55, 0.9, 0x8d99ae, tx, top + 0.7, tz, 12));
+  g.add(cyl(0.6, 0.12, 0x5a5f66, tx, top + 1.6, tz, 12));
+  // aires acondicionados
+  g.add(box(0.9, 0.5, 0.7, 0xc9ced6, -w / 3, top, -d / 4));
+  g.add(box(0.6, 0.35, 0.6, 0xc9ced6, -w / 3 + 1.1, top, -d / 4));
+  if (seed % 2 === 0) {
+    // huerta en la terraza
+    for (let i = 0; i < 3; i++) {
+      g.add(box(1.4, 0.3, 0.6, 0x8a5a3b, -w / 4 + i * 0.1, top, -d / 2 + 1.4 + i * 0.9));
+      g.add(box(1.3, 0.25, 0.5, 0x5fae4e, -w / 4 + i * 0.1, top + 0.3, -d / 2 + 1.4 + i * 0.9));
     }
-  });
+  } else {
+    // cartel publicitario
+    for (const sx of [-1, 1]) g.add(box(0.1, 1.2, 0.1, 0x3a3f47, sx * 1.2, top, 0));
+    const ad = makeSign('🍕 EAT MORE PIZZA', 3, 1, '#ffb703', '#3a2a14');
+    ad.position.set(0, top + 1.6, 0.06);
+    g.add(ad);
+  }
+  return g;
+}
+
+/** Vecino que queda entre la cámara y tu local: maqueta cortada (paredes bajas, sin techo) para ver adentro. */
+function makeNeighborLow(w: number, d: number, color: number, name: string, forSale: boolean) {
+  const g = new THREE.Group();
+  const h = 1.1;
+  const floor = box(w, 0.04, d, 0xeee4d3, 0, 0, 0);
+  floor.castShadow = false;
+  g.add(floor);
+  const wall = (x: number, z: number, ww: number, dd: number) => {
+    g.add(box(ww, h, dd, color, x, 0, z));
+    g.add(box(ww + 0.06, 0.1, dd + 0.06, 0xf4efe6, x, h, z));
+  };
+  const t = 0.25;
+  wall(0, -d / 2 + t / 2, w, t);
+  wall(-w / 2 + t / 2, 0, t, d);
+  wall(w / 2 - t / 2, 0, t, d);
+  // frente con puerta en el medio
+  const door = 1.6;
+  wall(-(w + door) / 4, d / 2 - t / 2, (w - door) / 2, t);
+  wall((w + door) / 4, d / 2 - t / 2, (w - door) / 2, t);
+  for (const sx of [-1, 1]) g.add(box(0.3, 2.4, 0.3, 0xf4efe6, (sx * door) / 2, 0, d / 2 - t / 2));
+  const sg = makeSign(name, Math.min(w * 0.7, 3.6), 0.6, '#3a3f47');
+  sg.position.set(0, 2.7, d / 2);
+  g.add(sg);
+  // estanterías con cajas de colores y mostrador
+  const boxes = [0xd9443a, 0x2f7dd1, 0xffb703, 0x37b37e, 0xffffff];
+  for (let r = 0; r < 3; r++) {
+    const z = -d / 2 + 1.5 + r * ((d - 3.5) / 2);
+    g.add(box(w * 0.55, 0.9, 0.5, 0xc89b6d, -w * 0.08, 0, z));
+    for (let i = 0; i < 5; i++) g.add(box(0.4, 0.22, 0.32, boxes[(i + r) % boxes.length], -w * 0.08 - w * 0.22 + i * w * 0.11, 0.9, z));
+  }
+  g.add(box(1.6, 0.9, 0.6, 0x6b4a32, w / 2 - 1.3, 0, d / 2 - 1.6));
+  if (forSale) {
+    for (const sx of [-0.6, 0.6]) g.add(box(0.08, 1.2, 0.08, 0x5a5f66, sx, 0, 0));
+    const fs = makeSign('FOR SALE', 2, 0.8, '#d9443a');
+    fs.position.set(0, 1.6, 0.05);
+    g.add(fs);
+  }
+  shadowAll(g);
+  floor.receiveShadow = true;
   return g;
 }
 const B_NEIGHBOR_H = 3.2;
 
-/** Hace transparente (o no) un grupo cuyos materiales son propios. */
-export function setFade(g: THREE.Object3D, opacity: number) {
-  g.traverse((o) => {
-    const m = o as THREE.Mesh;
-    if (m.isMesh) {
-      const mm = m.material as THREE.Material;
-      mm.opacity = opacity;
-      mm.depthWrite = opacity > 0.95;
-      m.castShadow = opacity > 0.95;
-    }
-  });
-}
 
 /** Máquina de preparar (al lado del horno). */
 export function makePrepMachine() {
@@ -816,5 +871,20 @@ export function makeEntrance(dw: number, trim: number, wallC: number, text: stri
   mat0.castShadow = false;
   g.add(mat0);
   shadowAll(g);
+  return g;
+}
+
+/** Aro amarillo bajo tu personaje para reconocerte entre la gente. */
+export function makePlayerRing() {
+  const g = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.6, 28), new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.9 }));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.04;
+  g.add(ring);
+  const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.35, 4), new THREE.MeshBasicMaterial({ color: 0xffd23f }));
+  arrow.rotation.x = Math.PI;
+  arrow.position.y = 2.35;
+  arrow.name = 'arrow';
+  g.add(arrow);
   return g;
 }

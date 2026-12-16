@@ -1,5 +1,5 @@
 {
-  "0": ".updatePads",
+  "0": ".updateChain",
   "1": "three/models.ts",
   "2": "Game",
   "3": "package.json",
@@ -18,7 +18,7 @@
   "16": "playtest.cjs",
   "17": "three/Game.ts",
   "18": "HUD",
-  "19": "HUD.ts",
+  "19": "src/main.ts",
   "20": "kenney.ts",
   "21": "src/Game.ts",
   "22": "src/models.ts",
@@ -29,15 +29,12 @@
   "27": "compilerOptions",
   "28": ".update",
   "29": ".updateDiners",
-  "30": "CrazySDK.ts",
-  "31": "Joystick",
+  "30": "config/balance.ts",
+  "31": "tr",
   "32": "pizza-empire/README.md",
   "33": "HUD",
   "34": "LICENSE-kenney.md",
-  "35": ".applyUpgrades",
   "36": "pizza-empire/src/vite-env.d.ts",
-  "37": ".build",
   "38": ".update",
-  "39": ".constructor",
-  "40": "PadMesh"
+  "39": ".constructor"
 }

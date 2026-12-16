@@ -1,6 +1,7 @@
 // Modelos 3D gratis de Kenney (City Builder Starter Kit, licencia MIT, ver kenney/LICENSE-kenney.md).
 // Se cargan una vez al arrancar; si fallan, el juego usa los modelos hechos en código.
 import * as THREE from 'three';
+import { ramp } from './models';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import colormap from './kenney/colormap.png?url';
 import bA from './kenney/building-small-a.glb?url';
@@ -28,6 +29,8 @@ export async function preload(): Promise<void> {
         g.scene.traverse((o) => {
           const m = o as THREE.Mesh;
           if (m.isMesh) {
+            const old = m.material as THREE.MeshStandardMaterial;
+            m.material = new THREE.MeshToonMaterial({ map: old.map, color: old.color, gradientMap: ramp() });
             m.castShadow = true;
             m.receiveShadow = true;
           }

@@ -242,11 +242,15 @@ export class Game {
 
     this.padPaid = { ...Save.data.padPaid };
     this.dyn.add(this.player.m.group, this.counter.pileGroup, this.pass.pileGroup);
+    this.player.m.group.add(this.playerRing);
+    this.scene.add(this.street);
+    this.buildStreet();
     this.build(true);
     // diario de presentación (corto, se saltea tocando)
     if (Save.data.sold === 0 && Save.data.bought.length === 0) {
       const city = B.CITIES[Save.data.city % B.CITIES.length].name;
-      this.hud.newspaper(`New pizzeria opens in ${city}!`, '"Tiny shop, big dreams," says the young owner.', true, B.PAPER.introSeconds);
+      this.paused = true;
+      this.hud.newspaper(`New pizzeria opens in ${city}!`, '"Tiny shop, big dreams," says the young owner.', true, B.PAPER.introSeconds, () => (this.paused = false));
     }
     this.camTarget.copy(this.player.pos);
     this.resize();
@@ -608,7 +612,8 @@ export class Game {
     }
 
     // mozos
-    const wantWaiters = (['waiter1', 'waiter2'] as B.PadId[]).filter((h) => Save.has(h)).length;
+    // el salón viene con un mozo incluido (sin mozo las mesas se enojan enseguida)
+    const wantWaiters = (['dining', 'waiter1', 'waiter2'] as B.PadId[]).filter((h) => Save.has(h)).length;
     while (this.waiters.length < wantWaiters) {
       const m = M.makePerson(0x1f2d3d, { pants: 0x111111 });
       m.body.add(M.box(0.2, 0.08, 0.04, 0xd9443a, 0, 1.0, 0.21)); // moñito
@@ -696,32 +701,62 @@ export class Game {
     this.resize();
   }
 
-  private neighborObjs: { g: THREE.Object3D; cx: number; cz: number; half: number; fade: number }[] = [];
-  /** Un local vecino se vuelve transparente si el jugador queda detrás (visto desde la cámara). */
-  private updateNeighborFade(dt: number) {
-    const p = this.player.pos;
-    for (const n of this.neighborObjs) {
-      const behind = p.x + p.z < n.cx + n.cz && Math.abs(p.x - p.z - (n.cx - n.cz)) < n.half && Math.hypot(p.x - n.cx, p.z - n.cz) < n.half + 4;
-      const want = behind ? 0.3 : 1;
-      if (Math.abs(n.fade - want) < 0.01) continue;
-      n.fade += (want - n.fade) * Math.min(1, dt * 8);
-      if (Math.abs(n.fade - want) < 0.02) n.fade = want;
-      M.setFade(n.g, n.fade);
+  private playerRing = M.makePlayerRing();
+  private street = new THREE.Group();
+  private traffic: { g: THREE.Object3D; dir: number; speed: number }[] = [];
+  private walkers: { m: M.PersonModel; dir: number; speed: number }[] = [];
+  /** Autos que pasan por la calle y gente que camina por la vereda de enfrente (no son clientes). */
+  private buildStreet() {
+    const S = B.STREET;
+    const colors = [0xd9443a, 0x2f7dd1, 0xf2c230, 0x37b37e, 0xffffff, 0x9b5de5];
+    for (let i = 0; i < S.cars; i++) {
+      const dir = i % 2 ? -1 : 1;
+      const g = M.makeCar(colors[i % colors.length]);
+      g.rotation.y = (dir * Math.PI) / 2;
+      g.position.set(-S.span + ((i * 2 * S.span) / S.cars) % (2 * S.span), 0, dir > 0 ? S.laneA : S.laneB);
+      this.street.add(g);
+      this.traffic.push({ g, dir, speed: S.carSpeed * (0.8 + ((i * 37) % 10) / 25) });
     }
+    const shirts = [0x9b5de5, 0xf15bb5, 0x00bbf9, 0x00f5d4, 0xfee440, 0xff924c, 0x6a994e];
+    for (let i = 0; i < S.walkers; i++) {
+      const dir = i % 2 ? -1 : 1;
+      const m = M.makePerson(shirts[i % shirts.length], { hair: i % 3 ? 0x2b1b0e : 0xd9a441 });
+      m.group.position.set(-S.span + ((i * 2 * S.span) / S.walkers + i * 3) % (2 * S.span), 0, S.walkZ + (dir > 0 ? -0.4 : 0.4));
+      m.group.rotation.y = (dir * Math.PI) / 2;
+      this.street.add(m.group);
+      this.walkers.push({ m, dir, speed: S.walkSpeed * (0.8 + (i % 4) / 10) });
+    }
+  }
+  private updateStreet(dt: number) {
+    const S = B.STREET;
+    const wrap = (o: THREE.Object3D, dir: number) => {
+      if (dir > 0 && o.position.x > S.span) o.position.x = -S.span;
+      if (dir < 0 && o.position.x < -S.span) o.position.x = S.span;
+    };
+    for (const c of this.traffic) {
+      c.g.position.x += c.dir * c.speed * dt;
+      wrap(c.g, c.dir);
+    }
+    for (const w of this.walkers) {
+      w.m.group.position.x += w.dir * w.speed * dt;
+      wrap(w.m.group, w.dir);
+      M.animatePerson(w.m, this.time + w.speed, true);
+    }
+    const arrow = this.playerRing.getObjectByName('arrow');
+    if (arrow) arrow.position.y = 2.35 + Math.sin(this.time * 5) * 0.12;
   }
 
   /** Los negocios vecinos que todavía no compraste (con FOR SALE si es el próximo). */
   private buildNeighbors() {
-    this.neighborObjs = [];
     const next = new Set(this.visiblePadIds());
     for (const lot of Object.values(B.LOTS)) {
       if (Save.has(lot.pad)) continue;
       const w = lot.x1 - lot.x0 - 0.6;
       const d = lot.z1 - lot.z0 - 0.6;
-      const n = M.makeNeighbor(w, d, lot.color, lot.name, next.has(lot.pad));
+      const near = (lot.x0 + lot.x1) / 2 + (lot.z0 + lot.z1) / 2 > 4; // queda entre la cámara y tu local
+      const n = M.makeNeighbor(w, d, lot.color, lot.name, next.has(lot.pad), near);
       n.position.set((lot.x0 + lot.x1) / 2, 0, (lot.z0 + lot.z1) / 2);
       this.world.add(n);
-      this.neighborObjs.push({ g: n, cx: n.position.x, cz: n.position.z, half: (w + d) / 2 + 1, fade: 1 });
       this.obstacles.push({ x0: lot.x0 + 0.3, x1: lot.x1 - 0.3, z0: lot.z0 + 0.3, z1: lot.z1 - 0.3 });
     }
   }
@@ -1013,7 +1048,7 @@ export class Game {
     this.time += dt;
     Save.data.playTime += dt;
     this.updatePlayer(dt);
-    this.updateNeighborFade(dt);
+    this.updateStreet(dt);
     this.updateOvens(dt);
     this.updateStation(dt);
     this.updateBelt(dt);

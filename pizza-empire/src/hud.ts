@@ -193,13 +193,31 @@ export class HUD {
    * Diario: entra girando. big = pantalla completa (intro / ciudad nueva), si no recorte chico arriba.
    * Se cierra solo o tocándolo.
    */
-  newspaper(headline: string, sub: string, big: boolean, seconds: number) {
+  private paperQueue: (() => void)[] = [];
+  private paperBusy = false;
+  newspaper(headline: string, sub: string, big: boolean, seconds: number, onClose?: () => void) {
+    // las notas chicas salen de a una; si hay una a la vista, esperan su turno
+    if (!big) {
+      const show = () => this.showPaper(headline, sub, false, seconds, () => {
+        this.paperBusy = false;
+        const next = this.paperQueue.shift();
+        if (next) next();
+      });
+      if (this.paperBusy) this.paperQueue.push(show);
+      else show();
+      return;
+    }
+    this.showPaper(headline, sub, true, seconds, onClose);
+  }
+  private showPaper(headline: string, sub: string, big: boolean, seconds: number, onClose?: () => void) {
+    if (!big) this.paperBusy = true;
     const el = document.createElement('div');
     el.className = big ? 'paperWrap big' : 'paperWrap';
     const date = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
     el.innerHTML = `<div class="paper"><div class="pName">THE DAILY SLICE</div><div class="pDate">${date} · 25¢</div><div class="pHead">${headline}</div><div class="pSub">${sub}</div>${big ? '<div class="pTap">tap to start</div>' : ''}</div>`;
     const close = () => {
-      if (!el.parentNode) return;
+      if (!el.parentNode || el.classList.contains('out')) return;
+      onClose?.();
       el.classList.add('out');
       setTimeout(() => el.remove(), 300);
     };
