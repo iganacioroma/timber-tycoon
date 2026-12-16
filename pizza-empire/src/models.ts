@@ -5,6 +5,18 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import * as K from './kaykit';
+
+/** Modelo de KayKit con escala fija y giro (null si no cargó). */
+function kay(name: string, scale: number, rotY = 0) {
+  const g = K.get(name, 0, { scale });
+  if (!g) return null;
+  g.rotation.y = rotY;
+  const w = new THREE.Group();
+  w.add(g);
+  w.userData.static = true;
+  return w;
+}
 
 export const C = {
   dark: 0x3a3f47,
@@ -280,6 +292,17 @@ export function makeCounter(len: number) {
 
 /** Mesa con 2 sillas. */
 export function makeTable(seats = 2) {
+  const t = kay('table_round_A_small', seats > 2 ? 0.95 : 0.73);
+  if (t && K.has('chair_A')) {
+    const spots: [number, number, number][] = [[-0.85, 0, Math.PI / 2], [0.85, 0, -Math.PI / 2]];
+    if (seats > 2) spots.push([0, -0.85, 0], [0, 0.85, Math.PI]);
+    for (const [x, z, r] of spots) {
+      const c = kay('chair_A', 0.7, r)!;
+      c.position.set(x, 0, z);
+      t.add(c);
+    }
+    return t;
+  }
   const g = new THREE.Group();
   g.userData.static = true;
   const big = seats > 2;
@@ -541,7 +564,14 @@ export function makeTV() {
 }
 
 /** Auto (mira hacia +Z). */
+const KAY_CARS = ['car_sedan', 'car_hatchback', 'car_stationwagon', 'car_taxi', 'car_sedan', 'car_hatchback'];
 export function makeCar(color: number) {
+  const k = kay(KAY_CARS[(color >>> 3) % KAY_CARS.length], 3.4);
+  if (k) {
+    k.userData.vehicle = true;
+    k.userData.color = color;
+    return k;
+  }
   const g = new THREE.Group();
   g.userData.vehicle = true;
   g.add(box(1.7, 0.6, 3.2, color, 0, 0.3, 0));
@@ -595,8 +625,14 @@ export const RAW_H = 0.09;
 /** Mesada de preparación (mesa larga con masa y tomates). Mira a +Z. */
 export function makePrepTable() {
   const g = new THREE.Group();
-  g.add(box(1.8, 0.9, 0.9, C.steel));
-  g.add(box(1.85, 0.06, 0.95, 0xe8e8e8, 0, 0.9, 0));
+  const k = K.get('kitchentable_B_large', 0, { scale: 0.6 });
+  if (k) {
+    k.scale.y = 0.9 / 0.6;
+    g.add(k);
+  } else {
+    g.add(box(1.8, 0.9, 0.9, C.steel));
+    g.add(box(1.85, 0.06, 0.95, 0xe8e8e8, 0, 0.9, 0));
+  }
   g.add(cyl(0.28, 0.05, 0xf3d9a4, -0.45, 0.96, 0, 12));
   g.add(cyl(0.16, 0.2, 0xd9443a, 0.45, 0.96, -0.15, 10)); // salsa
   g.add(cyl(0.12, 0.18, 0xfff1b8, 0.6, 0.96, 0.2, 10)); // queso
@@ -809,6 +845,8 @@ export function makeRail(x0: number, z0: number, x1: number, z1: number, y: numb
 
 /** Farola de vereda. */
 export function makeLamp() {
+  const k = kay('streetlight', 2.8, Math.PI);
+  if (k) return k;
   const g = new THREE.Group();
   g.add(cyl(0.07, 2.6, 0x2f3a45, 0, 0, 0, 6));
   g.add(box(0.5, 0.08, 0.12, 0x2f3a45, 0.2, 2.55, 0));
@@ -821,6 +859,8 @@ export function makeLamp() {
 }
 /** Maceta con planta. */
 export function makePlanter() {
+  const k = kay('cactus_medium_A', 0.9);
+  if (k) return k;
   const g = new THREE.Group();
   g.add(box(0.7, 0.45, 0.7, 0xb5533c, 0, 0, 0));
   const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 0), mat(0x3f9d4a));
@@ -887,6 +927,8 @@ export function makeTownHouse(w: number, h: number, color: number, seed: number)
 }
 /** Banco de plaza. */
 export function makeBench() {
+  const k = kay('bench', 4);
+  if (k) return k;
   const g = new THREE.Group();
   g.add(box(1.6, 0.08, 0.45, C.wood, 0, 0.45, 0));
   g.add(box(1.6, 0.4, 0.08, C.wood, 0, 0.55, -0.22));

@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import * as B from './balance';
 import * as M from './models';
 import * as K from './kenney';
+import * as K2 from './kaykit';
 import { Save } from './save';
 import { Sound } from './sound';
 import { Crazy } from './crazy';
@@ -451,6 +452,7 @@ export class Game {
     this.buildShop(stage);
     this.buildNeighbors();
     this.buildAwards();
+    this.buildDecor();
 
     // mesas de los salones (cada mesa, 2 sillas). Los clientes sentados se conservan.
     const oldSeats = this.seats;
@@ -811,6 +813,21 @@ export class Game {
    * Junta en una sola malla todo lo que no se mueve y comparte material (paredes, vecinos, árboles...).
    * Pasa de ~900 dibujos por cuadro a ~150: clave para celulares flojos.
    */
+  /** Decoración con modelos KayKit (heladeras, cajones, plantas, hidrantes...). Sin modelos, no pone nada. */
+  private buildDecor() {
+    const put = (name: string, scale: number, x: number, z: number, rot = 0, y = 0) => {
+      const g = K2.get(name, 0, { scale });
+      if (!g) return;
+      g.rotation.y = rot;
+      g.position.set(x, y, z);
+      this.world.add(g);
+    };
+    for (const d of B.DECOR.street) put(d[0], d[1], d[2], d[3], d[4] ?? 0);
+    if (this.bigShop) for (const d of B.DECOR.kitchen) put(d[0], d[1], d[2], d[3], d[4] ?? 0, d[5] ?? 0);
+    else for (const d of B.DECOR.mini) put(d[0], d[1], d[2], d[3], d[4] ?? 0, d[5] ?? 0);
+    if (Save.has('dining')) for (const d of B.DECOR.dining) put(d[0], d[1], d[2], d[3], d[4] ?? 0, d[5] ?? 0);
+  }
+
   private mergeStatic() {
     this.world.updateMatrixWorld(true);
     const inv = new THREE.Matrix4().copy(this.world.matrixWorld).invert();

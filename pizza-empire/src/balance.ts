@@ -166,6 +166,31 @@ export const LOOK = {
   smokeLife: 2.4,
 };
 
+/** Decoración KayKit: [modelo, escala, x, z, giro, altura]. */
+type Deco = [string, number, number, number, number?, number?];
+export const DECOR = {
+  kitchen: [
+    ['fridge_A_decorated', 0.6, 9.2, -7.5, -Math.PI / 2],
+    ['crate_tomatoes', 0.4, -9.2, -7.9],
+    ['crate_cheese', 0.4, -9.2, -7.0],
+    ['crate_onions', 0.4, -9.2, -7.9, 0, 0.37],
+    ['shelf_papertowel_decorated', 0.7, 9.85, -5.9, -Math.PI / 2, 2.0],
+  ] as Deco[],
+  mini: [['crate_tomatoes', 0.38, -3.1, -1.7], ['crate_cheese', 0.38, -3.1, -1.0]] as Deco[],
+  dining: [
+    ['cactus_medium_A', 0.9, 9.45, 9.95],
+    ['lamp_standing', 0.6, 9.5, -2.4],
+  ] as Deco[],
+  street: [
+    ['firehydrant', 3.5, 6.6, 12.9],
+    ['firehydrant', 3.5, -16.5, 12.9],
+    ['trafficlight_A', 3.2, -2.9, 13.2, Math.PI],
+    ['bush', 3, 11.2, 12.6],
+    ['bush', 3, 13.2, 12.6],
+    ['dumpster', 3, -9.6, -10.2, Math.PI],
+  ] as Deco[],
+};
+
 export const CITIES = [
   { name: 'Napoli', ground: 0x8fcf6a, street: 0x5b5f66 },
   { name: 'New York', ground: 0x9db44e, street: 0x4a4e55 },
