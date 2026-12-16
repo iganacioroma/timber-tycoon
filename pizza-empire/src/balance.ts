@@ -234,7 +234,7 @@ export const COUNTER_AT: [number, number] = [0, 3];
  * de atrás y los cocineros dejan las pizzas en la MESADA (pass) que está en la ventana de la cocina.
  */
 export const LAYOUT = {
-  mini: { x: 3.6, back: -2.2, front: 3.8 },
+  mini: { x: 3.6, back: -2.2, front: 10.5 },
   big: { x: 10, back: -8.6, kitchenWall: -3, front: 10.5 },
   /** Puerta de la cocina (x desde, x hasta) y de la calle. */
   kitchenDoor: [1.8, 3.4] as [number, number],
@@ -301,17 +301,17 @@ export const LOTS = {
  * El orden es el de la lista.
  */
 export const MARKET: { id: PadId; icon: string; title: string; desc: string; cost: number; needs?: PadId }[] = [
-  { id: 'machine', icon: '🤖', title: 'PREP MACHINE', desc: 'Puts raw pizzas in the ovens by itself', cost: 650, needs: 'pizzeria' },
-  { id: 'conveyor', icon: '➰', title: 'CONVEYOR BELT', desc: 'Carries pizzas from the ovens to the window', cost: 850, needs: 'pizzeria' },
+  { id: 'machine', icon: '🤖', title: 'PREP MACHINE', desc: 'Cooks prep 4x faster at the machine', cost: 650, needs: 'pizzeria' },
+  { id: 'conveyor', icon: '➰', title: 'CONVEYOR BELT', desc: 'Cooks load the belt by the oven: no walking', cost: 850, needs: 'pizzeria' },
   { id: 'fastPrep', icon: '⚡', title: 'FAST PREP', desc: 'You and the cooks prep 2x faster', cost: 900, needs: 'pizzeria' },
   { id: 'ovenLv3', icon: '🔥', title: 'OVEN LV3', desc: 'Ovens bake faster and hold more', cost: 1000, needs: 'pizzeria' },
-  { id: 'machine2', icon: '🤖', title: 'MACHINE LV2', desc: 'Prep machine works 2x faster', cost: 1600, needs: 'machine' },
+  { id: 'machine2', icon: '🤖', title: 'MACHINE LV2', desc: 'Cooks prep 2x faster again', cost: 1600, needs: 'machine' },
   { id: 'bag2', icon: '🎒', title: 'HUGE BAG', desc: 'Carry 2x more', cost: 1700, needs: 'dining' },
   { id: 'ovenLv4', icon: '🔥', title: 'OVEN LV4', desc: 'Turbo ovens', cost: 2800, needs: 'ovenLv3' },
 ];
-/** Máquina de preparar: una pizza cruda al horno cada tantos segundos (por horno). */
-export const MACHINE = { every: 2.6, lv2Mult: 0.5 };
-/** Cinta aérea: lleva una pizza de cada horno a la ventana cada tantos segundos. */
+/** Máquina de preparar: no trabaja sola, hace que los cocineros preparen más rápido (multiplica su tiempo). */
+export const MACHINE = { every: 2.6, cookMult: 0.25, lv2Mult: 0.12 };
+/** Cinta aérea: los cocineros la cargan al lado del horno (every = segundos por pizza) y la lleva a la ventana. */
 export const CONVEYOR = { every: 0.7, travel: 1.6 };
 export const CONVEYOR_Y = 2.3;
 /** Notas del diario (intro, premios, compras de locales). */
@@ -485,3 +485,5 @@ export const CAMERA = {
 export const STREET = { cars: 4, carSpeed: 5, laneA: 14.4, laneB: 16.4, walkers: 7, walkSpeed: 1.3, walkZ: 20.1, span: 42 };
 /** Música de fondo sintetizada (volumen relativo al resto). */
 export const MUSIC = { volume: 0.18, bpm: 112 };
+/** Pasillo (callejón) entre tu local chico y el depósito de atrás. */
+export const ALLEY = 1.6;

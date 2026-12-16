@@ -368,7 +368,8 @@ export class Game {
   }
   /** Segundos para preparar una pizza en la mesada. */
   prepTime(cook: boolean) {
-    return B.PREP.time * (cook ? B.PREP.cookMult : 1) * (Save.has('fastPrep') ? B.PREP.fastMult : 1);
+    const machine = cook && Save.has('machine') ? (Save.has('machine2') ? B.MACHINE.lv2Mult : B.MACHINE.cookMult) : 1;
+    return B.PREP.time * (cook ? B.PREP.cookMult : 1) * (Save.has('fastPrep') ? B.PREP.fastMult : 1) * machine;
   }
   /** Pizzas por segundo que pueden salir de los hornos. */
   /** Pizzas por segundo que se pueden preparar (vos + cocineros). */
@@ -751,13 +752,21 @@ export class Game {
     const next = new Set(this.visiblePadIds());
     for (const lot of Object.values(B.LOTS)) {
       if (Save.has(lot.pad)) continue;
+      const alley = lot === B.LOTS.back ? B.ALLEY : 0; // el de atrás deja un pasillo
       const w = lot.x1 - lot.x0 - 0.6;
-      const d = lot.z1 - lot.z0 - 0.6;
+      const d = lot.z1 - lot.z0 - 0.6 - alley;
       const near = (lot.x0 + lot.x1) / 2 + (lot.z0 + lot.z1) / 2 > 4; // queda entre la cámara y tu local
       const n = M.makeNeighbor(w, d, lot.color, lot.name, next.has(lot.pad), near);
-      n.position.set((lot.x0 + lot.x1) / 2, 0, (lot.z0 + lot.z1) / 2);
+      n.position.set((lot.x0 + lot.x1) / 2, 0, (lot.z0 + lot.z1) / 2 - alley / 2);
+      if (alley) {
+        const ground = M.box(lot.x1 - lot.x0, 0.03, alley + 0.8, 0x8f8a80, (lot.x0 + lot.x1) / 2, 0, lot.z1 - (alley + 0.8) / 2 + 0.3);
+        ground.castShadow = false;
+        this.world.add(ground);
+        for (const [x, c] of [[-6, 0x2f7d4f], [-4.8, 0x3a6fb0], [6.5, 0x2f7d4f]] as [number, number][]) this.world.add(M.box(0.9, 0.9, 0.7, c, x, 0, lot.z1 - alley / 2 - 0.2)); // contenedores
+        for (const x of [5, 5.6]) this.world.add(M.box(0.5, 0.4, 0.5, 0xc89b6d, x, 0, lot.z1 - alley / 2));
+      }
       this.world.add(n);
-      this.obstacles.push({ x0: lot.x0 + 0.3, x1: lot.x1 - 0.3, z0: lot.z0 + 0.3, z1: lot.z1 - 0.3 });
+      this.obstacles.push({ x0: lot.x0 + 0.3, x1: lot.x1 - 0.3, z0: lot.z0 + 0.3, z1: lot.z1 - 0.3 - alley });
     }
   }
 
@@ -788,6 +797,14 @@ export class Game {
       wall(-m.x, m.back, m.x, m.back, 2.6);
       wall(-m.x, m.back, -m.x, -0.3, 2.6);
       wall(m.x, m.back, m.x, -0.3, 2.6);
+      // costados y frente bajitos hasta la vereda, con la puerta de entrada
+      wall(-m.x, -0.3, -m.x, m.front, 1.1);
+      wall(m.x, -0.3, m.x, m.front, 1.1);
+      wall(-m.x, m.front, L.frontDoor[0], m.front, 1.1);
+      wall(L.frontDoor[1], m.front, m.x, m.front, 1.1);
+      const portal = M.makeEntrance(L.frontDoor[1] - L.frontDoor[0], trim, wallC, 'PIZZA EMPIRE', '#c8362e');
+      portal.position.set((L.frontDoor[0] + L.frontDoor[1]) / 2, 0, m.front);
+      this.world.add(portal);
       sign('PIZZA', 4.2, 0, m.back, 2.6);
       const awn = M.box(m.x * 2 + 0.4, 0.1, 1.2, M.C.yellow, 0, 2.6, m.back + 0.5);
       this.world.add(awn);
@@ -861,7 +878,6 @@ export class Game {
    * Devuelve el próximo punto al que ir (la puerta, o el destino si ya pasó).
    */
   private viaDoor(pos: THREE.Vector3, target: THREE.Vector3) {
-    if (!this.bigShop) return target;
     const f = B.LAYOUT.big.front;
     const outside = pos.z > f + 0.2;
     const tOutside = target.z > f + 0.2;
@@ -1256,24 +1272,6 @@ export class Game {
         o.pile++;
         syncStack(o.pileGroup, o.pile, 'column');
       }
-      // máquina: mete crudas sola
-      if (Save.has('machine') && o.baking.length < sp.slots) {
-        o.machT += dt;
-        if (o.machT >= B.MACHINE.every * (Save.has('machine2') ? B.MACHINE.lv2Mult : 1)) {
-          o.machT = 0;
-          o.baking.push(0);
-        }
-      }
-      // cinta: se lleva las listas a la ventana
-      if (Save.has('conveyor') && this.bigShop && o.pile > 0 && this.pass.pile + this.beltItems.length < B.LAYOUT.pass.max) {
-        o.beltT += dt;
-        if (o.beltT >= B.CONVEYOR.every) {
-          o.beltT = 0;
-          o.pile--;
-          syncStack(o.pileGroup, o.pile, 'column');
-          this.sendOnBelt(o);
-        }
-      }
       o.bar.visible = on;
       if (on) {
         M.setProgress(o.bar, o.baking[0] / sp.bake);
@@ -1296,6 +1294,11 @@ export class Game {
 
   /** Cajas viajando por la cinta aérea. */
   private beltItems: { mesh: THREE.Object3D; path: THREE.Vector3[]; t: number }[] = [];
+  private nearestOven(p: THREE.Vector3) {
+    let best: Oven | null = null;
+    for (const o of this.ovens) if (!best || dist2(p, o.pos) < dist2(p, best.pos)) best = o;
+    return best;
+  }
   private sendOnBelt(o: Oven) {
     const y = B.CONVEYOR_Y + 0.15;
     const rz = o.pos.z + 0.3;
@@ -1345,9 +1348,17 @@ export class Game {
     if (h.carry > 0) {
       // llevar las listas
       const toPass = this.bigShop;
-      target = toPass ? new THREE.Vector3(this.pass.pos.x - 1.0 + (idx % 3) * 1.0, 0, this.pass.pos.z - 1.0) : this.counterDropSpot(-0.6 + idx * 0.6);
-      const room = toPass ? this.pass.pile < B.LAYOUT.pass.max : this.counter.pile < B.COUNTER.pileMax;
-      if (dist2(h.pos, target) < 0.35 && h.cd <= 0 && room) {
+      const belt = toPass && Save.has('conveyor') ? this.nearestOven(h.pos) : null;
+      target = belt
+        ? belt.pos.clone().add(new THREE.Vector3(-0.6 + (idx % 3) * 0.6, 0, 1.4))
+        : toPass ? new THREE.Vector3(this.pass.pos.x - 1.0 + (idx % 3) * 1.0, 0, this.pass.pos.z - 1.0) : this.counterDropSpot(-0.6 + idx * 0.6);
+      const room = toPass ? this.pass.pile + this.beltItems.length < B.LAYOUT.pass.max : this.counter.pile < B.COUNTER.pileMax;
+      if (belt && dist2(h.pos, target) < 0.35 && h.cd <= 0 && room) {
+        h.carry--;
+        this.sendOnBelt(belt);
+        h.cd = B.CONVEYOR.every;
+        syncCarry(h.m.stack, h.carry, h.raw);
+      } else if (!belt && dist2(h.pos, target) < 0.35 && h.cd <= 0 && room) {
         h.carry--;
         if (toPass) {
           this.pass.pile++;
@@ -1392,7 +1403,8 @@ export class Game {
         h.oven = null;
         if (!h.prep) h.prep = this.preps[idx % this.preps.length] ?? null;
         if (h.prep) {
-          target = h.prep.front.clone().add(new THREE.Vector3(-0.5 + Math.floor(idx / this.preps.length) * 0.6, 0, 0));
+          const mo = Save.has('machine') && this.ovens.length ? this.ovens[idx % this.ovens.length] : null;
+          target = mo ? mo.pos.clone().add(new THREE.Vector3(1.25, 0, 0.95)) : h.prep.front.clone().add(new THREE.Vector3(-0.5 + Math.floor(idx / this.preps.length) * 0.6, 0, 0));
           if (dist2(h.pos, target) < 0.35) {
             h.prepT += dt;
             if (h.prepT >= this.prepTime(true)) {

@@ -150,15 +150,15 @@
     "semantic_hash": ""
   },
   "pizza-empire/src/Game.ts": {
-    "mtime": 1797433001.6844878,
-    "seen": 1797433041.3185375,
-    "ast_hash": "8f45969fe290b1b447c11367c780313c",
+    "mtime": 1797433768.8529382,
+    "seen": 1797433795.0704207,
+    "ast_hash": "979bcd64b40c7b34a84b9991d71fb021",
     "semantic_hash": ""
   },
   "pizza-empire/src/balance.ts": {
-    "mtime": 1797432984.79832,
-    "seen": 1797433041.3185394,
-    "ast_hash": "d05653ce268be943a4069a6a9a5167cf",
+    "mtime": 1797433768.853229,
+    "seen": 1797433795.0704224,
+    "ast_hash": "74d3cecd1cd973f19be5ddd95c510da4",
     "semantic_hash": ""
   },
   "pizza-empire/src/hud.ts": {
