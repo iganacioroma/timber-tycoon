@@ -1043,3 +1043,17 @@ export function makePlatePizza() {
   for (const [x, z] of [[0.1, 0.05], [-0.08, 0.1], [0.02, -0.12]]) g.add(cyl(0.05, 0.02, 0xfff1b8, x, 0.08, z, 8));
   return g;
 }
+
+/** Tramo inclinado de cinta entre dos puntos 3D (subida desde el horno o tobogán a la ventana). */
+export function makeRamp(a: THREE.Vector3, b: THREE.Vector3) {
+  const g = new THREE.Group();
+  const len = a.distanceTo(b);
+  const seg = new THREE.Group();
+  seg.add(box(0.5, 0.1, len, 0x3a3f47, 0, -0.05, 0));
+  seg.add(box(0.06, 0.12, len, 0xffc93c, 0.27, 0, 0), box(0.06, 0.12, len, 0xffc93c, -0.27, 0, 0));
+  seg.position.copy(a).add(b).multiplyScalar(0.5);
+  seg.lookAt(b.x, b.y, b.z);
+  g.add(seg);
+  shadowAll(g);
+  return g;
+}

@@ -196,7 +196,7 @@ export const PADS: PadDef[] = [
   { id: 'runner', icon: '🏃', title: 'RUNNER', cost: 450, at: [-2, -4.7], msg: 'RUNNER HIRED!', needs: 'pizzeria' },
   { id: 'dining', icon: '👟', title: 'BUY RIGHT LOT', cost: 500, at: [2.2, -0.3], msg: 'DINING ROOM OPEN!', needs: 'pizzeria', lot: 'the SHOE STORE next door' },
   { id: 'helper2', icon: '👨‍🍳', title: 'COOK #2', cost: 600, at: [2, -4.7], msg: 'COOK HIRED!', needs: 'pizzeria' },
-  { id: 'waiter1', icon: '🤵', title: 'WAITER #2', cost: 700, at: [6.2, 3.6], msg: 'WAITER HIRED!', needs: 'dining' },
+  { id: 'waiter1', icon: '🤵', title: 'WAITER #2', cost: 700, at: [2.7, 0.4], msg: 'WAITER HIRED!', needs: 'dining' },
   { id: 'reception', icon: '💁', title: 'RECEPTION', cost: 800, at: [7.0, 9.3], msg: 'RECEPTION OPEN!', needs: 'dining' },
   { id: 'orderHall', icon: '🧺', title: 'BUY LEFT LOT', cost: 1050, at: [-2.2, 0.0], msg: 'BIG ORDER HALL!', needs: 'pizzeria', lot: 'the LAUNDRY next door' },
   { id: 'cashier2', icon: '💵', title: 'CASHIER #2', cost: 1100, at: [-5.6, 1.0], msg: '2nd REGISTER OPEN!', needs: 'orderHall' },
@@ -204,7 +204,7 @@ export const PADS: PadDef[] = [
   { id: 'hall', icon: '👨‍👩‍👧', title: 'FAMILY BOOTHS', cost: 1500, at: [8.9, 9.5], msg: 'FAMILIES WELCOME!', needs: 'dining' },
   { id: 'delivery', icon: '🛵', title: 'BUY PARKING LOT', cost: 1600, at: [-8.4, -1.4], msg: 'DELIVERY OPEN!', needs: 'orderHall', lot: 'the EMPTY LOT on the corner' },
   { id: 'deliveryStaff', icon: '🧑‍💼', title: 'DELIVERY STAFF', cost: 1800, at: [-6, -1.4], msg: 'STAFF HIRED!', needs: 'delivery' },
-  { id: 'waiter2', icon: '🤵', title: 'WAITER #3', cost: 1900, at: [6.2, -2.2], msg: 'WAITER HIRED!', needs: 'restaurant' },
+  { id: 'waiter2', icon: '🤵', title: 'WAITER #3', cost: 1900, at: [2.7, -1.5], msg: 'WAITER HIRED!', needs: 'restaurant' },
   { id: 'oven3', icon: '🔥', title: 'OVEN #3', cost: 2000, at: [0, 0], msg: '3rd OVEN!', needs: 'pizzeria' },
   { id: 'drive', icon: '🚗', title: 'DRIVE-THRU', cost: 2200, at: [-8.4, -1.4], msg: 'DRIVE-THRU OPEN!', needs: 'delivery' },
   { id: 'helper3', icon: '👨‍🍳', title: 'COOK #3', cost: 1400, at: [2, -4.7], msg: 'COOK HIRED!', needs: 'pizzeria' },
@@ -314,7 +314,7 @@ export const MARKET: { id: PadId; icon: string; title: string; desc: string; cos
 /** Máquina de masa (arriba de cada mesada): hace una prepizza cada `every` s y las apila (hasta `stock`); los cocineros las llevan al horno. */
 export const MACHINE = { every: 1.6, lv2Mult: 0.5, stock: 6 };
 /** Cinta aérea: los cocineros la cargan al lado del horno (every = segundos por pizza) y la lleva a la ventana. */
-export const CONVEYOR = { every: 0.7, travel: 1.6 };
+export const CONVEYOR = { every: 0.7, travel: 3.2, chute: 2.2 };
 export const CONVEYOR_Y = 2.3;
 /** Notas del diario (intro, premios, compras de locales). */
 export const PAPER = {
@@ -415,14 +415,14 @@ export const EFFECTS = {
 export const DINING = {
   /** Mesas (x, z) de cada salón. Cada mesa tiene 2 sillas. */
   /** Mesas de 2 (de costado: sillas adelante y atrás). */
-  tables: [[5.4, 5.2], [7.0, 5.2], [5.4, 7.7], [7.0, 7.7]] as [number, number][],
-  /** Al pasar a RESTAURANT el rectángulo sigue hacia el fondo con más mesas. */
-  restaurantTables: [[5.4, 2.0], [7.0, 2.0], [5.4, -0.6], [7.0, -0.6]] as [number, number][],
+  tables: [[5.4, 7.7], [7.0, 7.7], [5.4, 5.2], [7.0, 5.2], [5.4, 2.6], [7.0, 2.6]] as [number, number][],
+  /** Al pasar a RESTAURANT se suma la fila del fondo. */
+  restaurantTables: [[5.4, -0.2], [7.0, -0.2]] as [number, number][],
   /** Boxes familiares contra la pared (2 bancos y mesa más grande, 4 lugares). Vienen con FAMILY TABLES; el restaurante suma más. */
-  booths: [[8.9, 7.5], [8.9, 4.9]] as [number, number][],
-  restaurantBooths: [[8.9, 2.0], [8.9, -0.8]] as [number, number][],
-  /** Alfombra del salón: x desde/hasta y z desde (sin / con restaurante) hasta. */
-  rug: { x0: 4.6, x1: 9.8, z0: 3.2, z0Restaurant: -2.6, z1: 9.0 },
+  booths: [[8.9, 7.5], [8.9, 4.9], [8.9, 2.3]] as [number, number][],
+  restaurantBooths: [[8.9, -0.4]] as [number, number][],
+  /** Alfombra del salón (todo el rectángulo). */
+  rug: { x0: 4.6, x1: 9.8, z0: -2.6, z0Restaurant: -2.6, z1: 9.0 },
   /** Con FAMILY TABLES las mesas son de 4 y llegan familias. */
   familySeats: 4,
   /** Cada cuánto llega un cliente para sentarse (si hay silla libre). */

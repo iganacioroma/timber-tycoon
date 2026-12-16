@@ -573,8 +573,13 @@ export class Game {
       const rz = this.ovens[0].pos.z + 0.3;
       const xs = this.ovens.map((o) => o.pos.x);
       this.world.add(M.makeRail(Math.min(...xs, 0), rz, Math.max(...xs, 0), rz, y));
-      this.world.add(M.makeRail(this.pass.pos.x, rz, this.pass.pos.x, this.pass.pos.z - 0.3, y));
+      const chuteZ = this.pass.pos.z - B.CONVEYOR.chute;
+      this.world.add(M.makeRail(this.pass.pos.x, rz, this.pass.pos.x, chuteZ, y));
+      // tobogán que baja a la ventana y rampas que suben desde la mesita de cada horno
+      this.world.add(M.makeRamp(new THREE.Vector3(this.pass.pos.x, y, chuteZ), new THREE.Vector3(this.pass.pos.x, 1.0, this.pass.pos.z - 0.15)));
+      for (const o of this.ovens) this.world.add(M.makeRamp(new THREE.Vector3(o.pilePos.x + 0.35, B.OVEN.tableH + 0.05, o.pilePos.z - 0.2), new THREE.Vector3(o.pos.x + 0.35, y, rz)));
       for (const x of [Math.min(...xs), Math.max(...xs)]) this.world.add(M.cyl(0.07, y, 0x3a3f47, x, 0, rz, 6));
+      this.world.add(M.cyl(0.07, y, 0x3a3f47, this.pass.pos.x, 0, chuteZ, 6));
     }
     // máquina del producto de la ciudad
     if (this.station) this.dyn.remove(this.station.pileGroup);
@@ -615,7 +620,8 @@ export class Game {
         const rt = M.makeSideTable();
         rt.position.set(outward * B.KITCHEN.rawTableDx, 0, 0);
         g.add(rt);
-        rawGroup.position.set(outward * B.KITCHEN.rawTableDx + 0.45, B.OVEN.tableH + 0.02, 0);
+        rawGroup.position.set(outward * B.KITCHEN.rawTableDx, B.OVEN.tableH + 0.02, 0);
+        rawGroup.userData.column = true;
         front = new THREE.Vector3(at[0] + outward * B.KITCHEN.rawTableDx, 0, at[1] + 0.9);
       } else rawGroup.position.set(0.55, 0.98, 0.15);
       g.add(rawGroup);
@@ -1483,11 +1489,11 @@ export class Game {
     const y = B.CONVEYOR_Y + 0.15;
     const rz = o.pos.z + 0.3;
     const path = [
-      new THREE.Vector3(o.pos.x, 1.2, rz),
-      new THREE.Vector3(o.pos.x, y, rz),
+      new THREE.Vector3(o.pilePos.x + 0.35, B.OVEN.tableH + 0.15, o.pilePos.z - 0.2),
+      new THREE.Vector3(o.pos.x + 0.35, y, rz),
       new THREE.Vector3(this.pass.pos.x, y, rz),
-      new THREE.Vector3(this.pass.pos.x, y, this.pass.pos.z - 0.3),
-      new THREE.Vector3(this.pass.pos.x, 1.05, this.pass.pos.z),
+      new THREE.Vector3(this.pass.pos.x, y, this.pass.pos.z - B.CONVEYOR.chute),
+      new THREE.Vector3(this.pass.pos.x, 1.15, this.pass.pos.z - 0.15),
     ];
     const mesh = M.makePizzaBox();
     mesh.scale.setScalar(0.4);
@@ -1499,10 +1505,12 @@ export class Game {
     for (let i = this.beltItems.length - 1; i >= 0; i--) {
       const it = this.beltItems[i];
       it.t += dt / B.CONVEYOR.travel;
-      const segs = it.path.length - 1;
-      const f = Math.min(it.t, 1) * segs;
-      const k = Math.min(Math.floor(f), segs - 1);
-      it.mesh.position.lerpVectors(it.path[k], it.path[k + 1], f - k);
+      // velocidad pareja: avanza según el largo de cada tramo (no salta en los cortos)
+      const lens = it.path.slice(1).map((p, j) => p.distanceTo(it.path[j]));
+      let d = Math.min(it.t, 1) * lens.reduce((a, b) => a + b, 0);
+      let k = 0;
+      while (k < lens.length - 1 && d > lens[k]) d -= lens[k++];
+      it.mesh.position.lerpVectors(it.path[k], it.path[k + 1], Math.min(1, d / Math.max(lens[k], 1e-4)));
       if (it.t >= 1) {
         this.dyn.remove(it.mesh);
         this.beltItems.splice(i, 1);
@@ -1883,7 +1891,7 @@ export class Game {
       // buscan en la ventana de la cocina (del lado del salón), no en el mostrador de las cajas
       target = new THREE.Vector3(this.pass.pos.x + 0.6 + idx * 0.5, 0, B.LAYOUT.big.kitchenWall + 1.1);
       const waiting = this.diners.filter((d) => d.state === 'wait' && !d.claimed).sort((a, b) => a.patience - b.patience);
-      if (!waiting.length) target = new THREE.Vector3(5.0 + idx * 0.7, 0, 3.5); // espera en el salón
+      if (!waiting.length) target = new THREE.Vector3(0.8 + idx * 0.6, 0, -0.9); // espera en el salón
       else if (dist2(w.pos, target) < 0.4 && w.cd <= 0 && this.pass.pile > 0) {
         const n = Math.min(B.WAITER.carry, waiting.length, this.pass.pile);
         this.pass.pile -= n;
@@ -1906,7 +1914,7 @@ export class Game {
         this.serveDiner(d, false);
         w.targets.shift();
       }
-    } else target = new THREE.Vector3(5.0 + idx * 0.7, 0, 3.5);
+    } else target = new THREE.Vector3(0.8 + idx * 0.6, 0, -0.9);
     target = this.viaGate(w.pos, target);
     const moving = moveTo(w.pos, target, B.WAITER.speed * this.staffMult, dt);
     if (moving) w.m.group.rotation.y = Math.atan2(target.x - w.pos.x, target.z - w.pos.z);
@@ -3054,7 +3062,9 @@ function syncRaw(g: THREE.Group, n: number) {
   while (g.children.length < n) {
     const r = M.makeRawPizza();
     const i = g.children.length;
-    r.position.set(-0.45 + (i % 3) * 0.45, Math.floor(i / 3) * M.RAW_H, 0);
+    // en la mesita de la máquina van apiladas una arriba de otra
+    if (g.userData.column) r.position.set(0, i * M.RAW_H * 0.75, 0);
+    else r.position.set(-0.45 + (i % 3) * 0.45, Math.floor(i / 3) * M.RAW_H, 0);
     r.scale.setScalar(0.6);
     g.add(r);
   }
