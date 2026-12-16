@@ -3,6 +3,7 @@
  * Unidades: 1 = aprox. 1 metro. Piso = plano XZ.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const C = {
   dark: 0x3a3f47,
@@ -43,6 +44,7 @@ export function mat(color: number) {
   let m = matCache.get(color);
   if (!m) {
     m = new THREE.MeshToonMaterial({ color, gradientMap: ramp() });
+    m.userData.shared = true; // se puede fusionar con otros del mismo color
     matCache.set(color, m);
   }
   return m;
@@ -163,6 +165,7 @@ export function makePerson(shirt: number, opts: { chef?: boolean; hair?: number;
     hair.position.y = 1.3;
     body.add(hair);
   }
+  mergeColored(body);
   const stack = new THREE.Group();
   stack.position.set(0, 0.85, 0.42);
   body.add(stack);
@@ -302,6 +305,7 @@ export function makeTree(s = 1) {
   crown.position.y = 1.5 * s;
   g.add(crown);
   shadowAll(g);
+  g.userData.static = true;
   return g;
 }
 
@@ -474,6 +478,7 @@ export function makeTV() {
 /** Auto (mira hacia +Z). */
 export function makeCar(color: number) {
   const g = new THREE.Group();
+  g.userData.vehicle = true;
   g.add(box(1.7, 0.6, 3.2, color, 0, 0.3, 0));
   g.add(box(1.5, 0.55, 1.7, color, 0, 0.9, -0.2));
   g.add(box(1.52, 0.4, 0.05, C.glass, 0, 0.98, 0.66));
@@ -485,6 +490,7 @@ export function makeCar(color: number) {
     g.add(w);
   }
   shadowAll(g);
+  g.userData.static = true;
   return g;
 }
 
@@ -570,12 +576,14 @@ export function makeBelt(x0: number, x1: number, z: number) {
   }
   g.add(box(len, 0.1, 0.04, 0xd9443a, (x0 + x1) / 2, 0.78, z));
   shadowAll(g);
+  g.userData.static = true;
   return g;
 }
 
 /** Negocio vecino (lote que todavía no es tuyo). Frente hacia +Z. */
-export function makeNeighbor(w: number, d: number, color: number, name: string, forSale: boolean, low = false) {
+export function makeNeighbor(w: number, d: number, color: number, name: string, forSale: boolean, low = false, rear = false) {
   if (low) return makeNeighborLow(w, d, color, name, forSale);
+  if (rear) return makeNeighborRear(w, d, color, name, forSale);
   const g = new THREE.Group();
   const h = B_NEIGHBOR_H;
   const f = d / 2; // frente (mira a la calle, +z)
@@ -625,6 +633,7 @@ export function makeNeighbor(w: number, d: number, color: number, name: string, 
     g.add(fs);
   }
   shadowAll(g);
+  g.userData.static = true;
   return g;
 }
 
@@ -700,6 +709,7 @@ function makeNeighborLow(w: number, d: number, color: number, name: string, forS
   }
   shadowAll(g);
   floor.receiveShadow = true;
+  g.userData.static = true;
   return g;
 }
 const B_NEIGHBOR_H = 3.2;
@@ -741,6 +751,7 @@ export function makeLamp() {
   bulb.position.set(0.42, 2.45, 0);
   g.add(bulb);
   shadowAll(g);
+  g.userData.static = true;
   return g;
 }
 /** Maceta con planta. */
@@ -751,6 +762,7 @@ export function makePlanter() {
   leaf.position.y = 0.75;
   g.add(leaf);
   shadowAll(g);
+  g.userData.static = true;
   return g;
 }
 
@@ -805,6 +817,7 @@ export function makeTownHouse(w: number, h: number, color: number, seed: number)
   }
   if (seed % 3 === 0) g.add(cyl(0.3, 0.8, 0xb9c2c9, w / 4, h + 0.3, 0, 8)); // tanque de agua
   shadowAll(g);
+  g.userData.static = true;
   return g;
 }
 /** Banco de plaza. */
@@ -814,6 +827,7 @@ export function makeBench() {
   g.add(box(1.6, 0.4, 0.08, C.wood, 0, 0.55, -0.22));
   for (const x of [-0.7, 0.7]) g.add(box(0.08, 0.45, 0.45, 0x2f3a45, x, 0, 0));
   shadowAll(g);
+  g.userData.static = true;
   return g;
 }
 /** Fuente de la plaza. */
@@ -825,6 +839,7 @@ export function makeFountain() {
   g.add(cyl(0.2, 1.2, 0xc9ced6, 0, 0, 0, 8));
   g.add(cyl(0.55, 0.12, 0xc9ced6, 0, 1.1, 0, 12));
   shadowAll(g);
+  g.userData.static = true;
   return g;
 }
 /** Parada de colectivo. */
@@ -838,6 +853,7 @@ export function makeBusStop() {
   sg.position.set(1.4, 2.4, 0);
   g.add(sg);
   shadowAll(g);
+  g.userData.static = true;
   return g;
 }
 
@@ -871,6 +887,7 @@ export function makeEntrance(dw: number, trim: number, wallC: number, text: stri
   mat0.castShadow = false;
   g.add(mat0);
   shadowAll(g);
+  g.userData.static = true;
   return g;
 }
 
@@ -887,4 +904,104 @@ export function makePlayerRing() {
   arrow.name = 'arrow';
   g.add(arrow);
   return g;
+}
+
+/** Máquina de masa que va arriba de la mesada (estiradora + dispensador de salsa). */
+export function makeDoughMachine(lv2: boolean) {
+  const g = new THREE.Group();
+  g.add(box(1.3, 0.55, 0.6, lv2 ? 0xffb703 : 0x8d99ae, -0.1, 0.96, -0.15));
+  g.add(box(1.1, 0.08, 0.5, 0x3a3f47, -0.1, 1.51, -0.15));
+  const roller = cyl(0.12, 1.0, 0xe8e8e8, -0.1, 1.3, 0.2, 10);
+  roller.rotation.z = Math.PI / 2;
+  roller.position.set(-0.1, 1.3, 0.2);
+  g.add(roller);
+  g.add(cyl(0.12, 0.35, 0xd9443a, 0.45, 1.51, -0.2, 10)); // salsa
+  const light = box(0.12, 0.12, 0.04, 0x5be35b, 0.4, 1.25, 0.16);
+  light.name = 'light';
+  g.add(light);
+  shadowAll(g);
+  return g;
+}
+
+/** Vecino visto desde ATRÁS (el lado que mira a tu local): portón de carga, puerta de servicio, caños, escalera de incendio. */
+function makeNeighborRear(w: number, d: number, color: number, name: string, forSale: boolean) {
+  const g = new THREE.Group();
+  const h = B_NEIGHBOR_H;
+  const f = d / 2; // este lado mira a tu local (+z): es la parte de atrás del depósito
+  const back = 0x8b8f96;
+  g.add(box(w, h, d, color, 0, 0, 0));
+  g.add(box(w + 0.02, h * 0.98, 0.04, back, 0, 0, f + 0.01)); // pared trasera sin revoque
+  g.add(box(w + 0.2, 0.18, d + 0.2, 0xd9d2c3, 0, h, 0));
+  // portón de carga (persiana) con muelle
+  const dx = -w * 0.25;
+  g.add(box(2.6, 2.2, 0.06, 0xb9c2c9, dx, 0.3, f + 0.03));
+  for (let i = 0; i < 9; i++) g.add(box(2.6, 0.03, 0.08, 0x8d99ae, dx, 0.4 + i * 0.23, f + 0.05));
+  g.add(box(3.2, 0.3, 1.1, 0x6b6f76, dx, 0, f + 0.55)); // muelle
+  for (const sx of [-1, 1]) g.add(box(0.15, 0.35, 0.2, 0x222222, dx + sx * 1.3, 0.15, f + 1.1)); // topes negros
+  g.add(box(0.5, 0.25, 0.08, 0xffc93c, dx, 2.6, f + 0.05)); // luz de carga
+  // puerta de servicio con escalón y cartel
+  const sx0 = w * 0.18;
+  g.add(box(1.0, 1.9, 0.1, 0x5a6b7a, sx0, 0, f + 0.03));
+  g.add(box(1.2, 0.12, 0.5, 0x9a948a, sx0, 0, f + 0.25));
+  const st = makeSign('STAFF ONLY', 1.0, 0.25, '#d9443a');
+  st.position.set(sx0, 2.15, f + 0.1);
+  g.add(st);
+  // caños y aires en la pared
+  for (const x of [w * 0.34, w * 0.36]) g.add(box(0.1, h, 0.1, 0x6b6f76, x, 0, f + 0.08));
+  g.add(box(0.9, 0.6, 0.45, 0xc9ced6, w * 0.05, 2.1, f + 0.25));
+  g.add(box(0.9, 0.6, 0.45, 0xc9ced6, -w * 0.42, 2.3, f + 0.25));
+  // escalera de incendio
+  const ex = w * 0.42;
+  g.add(box(1.4, 0.06, 0.7, 0x2f3a45, ex - 0.4, 1.8, f + 0.35));
+  for (let i = 0; i < 6; i++) g.add(box(0.5, 0.05, 0.25, 0x2f3a45, ex - 0.1 + i * 0.02, 0.3 * i, f + 0.5 + 0.0));
+  g.add(box(0.05, 0.9, 0.05, 0x2f3a45, ex - 1.05, 1.8, f + 0.68));
+  g.add(box(1.4, 0.05, 0.05, 0x2f3a45, ex - 0.4, 2.7, f + 0.68));
+  // ventanitas altas con rejas
+  for (let i = 0; i < 3; i++) {
+    const x = -w * 0.05 + i * 1.3;
+    g.add(box(0.7, 0.4, 0.05, 0x9fd3ee, x, 2.8, f + 0.03));
+    for (let k = 0; k < 3; k++) g.add(box(0.03, 0.4, 0.07, 0x3a3f47, x - 0.2 + k * 0.2, 2.8, f + 0.05));
+  }
+  // nombre del negocio arriba, chiquito (desde atrás)
+  const sg = makeSign(name, 2.6, 0.4, '#3a3f47');
+  sg.position.set(-w * 0.25, h - 0.15, f + 0.06);
+  g.add(sg);
+  g.add(makeRoof(w, d, h, 0));
+  if (forSale) {
+    const fs = makeSign('FOR SALE', 2, 0.8, '#d9443a');
+    fs.position.set(0, h + 0.8, 0);
+    g.add(fs);
+  }
+  shadowAll(g);
+  g.userData.static = true;
+  return g;
+}
+
+let vcMat: THREE.MeshToonMaterial | null = null;
+/** Junta las piezas de un grupo en una sola malla con colores por vértice (menos dibujos por cuadro). */
+export function mergeColored(g: THREE.Group) {
+  if (!vcMat) vcMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: ramp() });
+  const parts: THREE.BufferGeometry[] = [];
+  const meshes: THREE.Mesh[] = [];
+  g.updateMatrix();
+  for (const c of g.children) {
+    const m = c as THREE.Mesh;
+    if (!m.isMesh || Array.isArray(m.material)) continue;
+    const col = (m.material as THREE.MeshToonMaterial).color;
+    if (!col) continue;
+    m.updateMatrix();
+    const geo = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrix);
+    for (const k of Object.keys(geo.attributes)) if (k !== 'position' && k !== 'normal') geo.deleteAttribute(k);
+    const n = geo.attributes.position.count;
+    const arr = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) arr.set([col.r, col.g, col.b], i * 3);
+    geo.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    parts.push(geo);
+    meshes.push(m);
+  }
+  if (parts.length < 2) return;
+  const merged = mergeGeometries(parts, false);
+  if (!merged) return;
+  for (const m of meshes) g.remove(m);
+  g.add(new THREE.Mesh(merged, vcMat));
 }

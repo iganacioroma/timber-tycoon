@@ -1,5 +1,5 @@
 {
-  "0": ".build",
+  "0": ".applyUpgrades",
   "1": "three/models.ts",
   "2": "Game",
   "3": "package.json",
@@ -23,7 +23,7 @@
   "21": "src/Game.ts",
   "22": "src/models.ts",
   "23": "src/balance.ts",
-  "24": ".buy",
+  "24": ".updatePads",
   "25": "save.ts",
   "26": "SoundImpl",
   "27": "compilerOptions",
@@ -37,5 +37,6 @@
   "35": "start",
   "36": "pizza-empire/src/vite-env.d.ts",
   "37": "Joystick",
+  "38": ".updateOrder",
   "39": ".constructor"
 }

@@ -301,7 +301,7 @@ export const LOTS = {
  * El orden es el de la lista.
  */
 export const MARKET: { id: PadId; icon: string; title: string; desc: string; cost: number; needs?: PadId }[] = [
-  { id: 'machine', icon: '🤖', title: 'PREP MACHINE', desc: 'Cooks prep 4x faster at the machine', cost: 650, needs: 'pizzeria' },
+  { id: 'machine', icon: '🤖', title: 'PREP MACHINE', desc: 'Goes on the prep tables: cooks prep 4x faster', cost: 650, needs: 'pizzeria' },
   { id: 'conveyor', icon: '➰', title: 'CONVEYOR BELT', desc: 'Cooks load the belt by the oven: no walking', cost: 850, needs: 'pizzeria' },
   { id: 'fastPrep', icon: '⚡', title: 'FAST PREP', desc: 'You and the cooks prep 2x faster', cost: 900, needs: 'pizzeria' },
   { id: 'ovenLv3', icon: '🔥', title: 'OVEN LV3', desc: 'Ovens bake faster and hold more', cost: 1000, needs: 'pizzeria' },
@@ -482,7 +482,7 @@ export const CAMERA = {
 };
 
 /** Vida en la calle: autos que pasan y gente caminando por la vereda de enfrente. */
-export const STREET = { cars: 4, carSpeed: 5, laneA: 14.4, laneB: 16.4, walkers: 7, walkSpeed: 1.3, walkZ: 20.1, span: 42 };
+export const STREET = { cars: 4, gap: 4.2, carSpeed: 5, laneA: 14.4, laneB: 16.4, walkers: 7, walkSpeed: 1.3, walkZ: 20.1, span: 42 };
 /** Música de fondo sintetizada (volumen relativo al resto). */
 export const MUSIC = { volume: 0.18, bpm: 112 };
 /** Pasillo (callejón) entre tu local chico y el depósito de atrás. */

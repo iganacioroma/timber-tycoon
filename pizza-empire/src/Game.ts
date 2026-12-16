@@ -4,6 +4,7 @@
  * los clientes pagan → pisás cuadros para comprar → el local crece → nueva ciudad.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as B from './balance';
 import * as M from './models';
 import * as K from './kenney';
@@ -384,6 +385,7 @@ export class Game {
 
   /** Arma (o rearma) todo lo estático. fresh = arranque o ciudad nueva. */
   private build(fresh: boolean) {
+    for (const o of this.world.children) if (o.userData.merged) (o as THREE.Mesh).geometry.dispose();
     this.world.clear();
     this.obstacles = [];
     const city = B.CITIES[Save.data.city % B.CITIES.length];
@@ -446,6 +448,7 @@ export class Game {
       const h = 3.5 + ((k * 5) % 3) * 1.2;
       const hs = K.get(K.BUILDINGS[k % K.BUILDINGS.length], w) ?? M.makeTownHouse(w, h, palette[k % palette.length], k);
       hs.position.set(bx + w / 2, 0, -14.5);
+      hs.userData.static = true;
       if (K.ready('bA')) hs.rotation.y = Math.PI; // la fachada de Kenney mira hacia el local
       this.world.add(hs);
       bx += w + 0.4;
@@ -458,6 +461,7 @@ export class Game {
     park.castShadow = false;
     this.world.add(park);
     const fountain = K.get('fountain', 6) ?? M.makeFountain();
+    fountain.userData.static = true;
     fountain.position.set(18.5, 0, 1.5);
     this.world.add(fountain);
     for (const [x, z, r] of [[15.5, 6.5, 0], [21.5, 6.5, 0], [15.5, -3.5, Math.PI], [21.5, -3.5, Math.PI]]) {
@@ -481,6 +485,7 @@ export class Game {
     for (const [x, c] of [[-16, 0xd9443a], [-8, 0x2f7dd1], [15, 0xf2c230], [22, 0x37b37e]] as [number, number][]) {
       const car = M.makeCar(c);
       car.position.set(x, 0, 18.3);
+      car.userData.static = true;
       car.rotation.y = Math.PI / 2;
       this.world.add(car);
     }
@@ -533,14 +538,6 @@ export class Game {
     });
     for (const o of this.ovens) syncStack(o.pileGroup, o.pile, 'column');
     // máquinas de preparar (al costado de cada horno) y cinta aérea a la ventana
-    if (Save.has('machine')) {
-      for (const o of this.ovens) {
-        const mc = M.makePrepMachine();
-        mc.position.set(o.pos.x + 1.25, 0, o.pos.z);
-        this.world.add(mc);
-        this.obstacles.push({ x0: o.pos.x + 0.85, x1: o.pos.x + 1.65, z0: o.pos.z - 0.4, z1: o.pos.z + 0.4 });
-      }
-    }
     if (Save.has('conveyor') && this.bigShop) {
       const y = B.CONVEYOR_Y;
       const rz = this.ovens[0].pos.z + 0.3;
@@ -573,6 +570,8 @@ export class Game {
     this.preps = [];
     for (const at of this.bigShop ? B.PREP_TABLES.kitchen : B.PREP_TABLES.mini) {
       const g = M.makePrepTable();
+      // con la máquina comprada, la mesada tiene la máquina arriba (el cocinero saca la pre-pizza y la lleva al horno)
+      if (this.bigShop && Save.has('machine')) g.add(M.makeDoughMachine(Save.has('machine2')));
       g.position.set(at[0], 0, at[1]);
       this.world.add(g);
       const bar = M.makeProgressBar();
@@ -699,7 +698,52 @@ export class Game {
     syncStack(this.pass.pileGroup, this.pass.pile, 'counter');
 
     this.refreshPads();
+    this.mergeStatic();
     this.resize();
+  }
+
+  /**
+   * Junta en una sola malla todo lo que no se mueve y comparte material (paredes, vecinos, árboles...).
+   * Pasa de ~900 dibujos por cuadro a ~150: clave para celulares flojos.
+   */
+  private mergeStatic() {
+    this.world.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(this.world.matrixWorld).invert();
+    const buckets = new Map<string, { mat: THREE.Material; cast: boolean; recv: boolean; geos: THREE.BufferGeometry[]; meshes: THREE.Mesh[] }>();
+    const eligible = (o: THREE.Object3D) => {
+      for (let p = o.parent; p && p !== this.world; p = p.parent) if (!p.userData.static || !p.visible) return false;
+      return o.visible;
+    };
+    this.world.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh || Array.isArray(mesh.material) || !mesh.material.userData.shared || !eligible(mesh)) return;
+      const key = mesh.material.uuid + (mesh.castShadow ? 'c' : '') + (mesh.receiveShadow ? 'r' : '');
+      let b = buckets.get(key);
+      if (!b) buckets.set(key, (b = { mat: mesh.material, cast: mesh.castShadow, recv: mesh.receiveShadow, geos: [], meshes: [] }));
+      const geo = mesh.geometry.index ? mesh.geometry.clone() : mesh.geometry.clone();
+      geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, mesh.matrixWorld));
+      for (const k of Object.keys(geo.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') geo.deleteAttribute(k);
+      b.geos.push(geo.index ? geo : geo);
+      b.meshes.push(mesh);
+    });
+    for (const b of buckets.values()) {
+      if (b.meshes.length < 2) continue;
+      // todas indexadas o todas sin índice
+      const geos = b.geos.map((g) => (g.index ? g.toNonIndexed() : g));
+      let merged: THREE.BufferGeometry | null = null;
+      try {
+        merged = mergeGeometries(geos, false);
+      } catch {
+        merged = null;
+      }
+      if (!merged) continue;
+      for (const m of b.meshes) m.parent?.remove(m);
+      const big = new THREE.Mesh(merged, b.mat);
+      big.castShadow = b.cast;
+      big.receiveShadow = b.recv;
+      big.userData.merged = true;
+      this.world.add(big);
+    }
   }
 
   private playerRing = M.makePlayerRing();
@@ -716,7 +760,7 @@ export class Game {
       g.rotation.y = (dir * Math.PI) / 2;
       g.position.set(-S.span + ((i * 2 * S.span) / S.cars) % (2 * S.span), 0, dir > 0 ? S.laneA : S.laneB);
       this.street.add(g);
-      this.traffic.push({ g, dir, speed: S.carSpeed * (0.8 + ((i * 37) % 10) / 25) });
+      this.traffic.push({ g, dir, speed: S.carSpeed });
     }
     const shirts = [0x9b5de5, 0xf15bb5, 0x00bbf9, 0x00f5d4, 0xfee440, 0xff924c, 0x6a994e];
     for (let i = 0; i < S.walkers; i++) {
@@ -734,8 +778,17 @@ export class Game {
       if (dir > 0 && o.position.x > S.span) o.position.x = -S.span;
       if (dir < 0 && o.position.x < -S.span) o.position.x = S.span;
     };
+    // autos del juego (clientes, delivery) que están en la calle: el tránsito frena detrás de ellos
+    const others: THREE.Vector3[] = [];
+    for (const o of this.dyn.children) if (o.userData.vehicle && o.position.z > S.laneA - 2) others.push(o.position);
     for (const c of this.traffic) {
-      c.g.position.x += c.dir * c.speed * dt;
+      const p = c.g.position;
+      let blocked = false;
+      for (const q of [...others, ...this.traffic.filter((t) => t !== c).map((t) => t.g.position)]) {
+        const ahead = (q.x - p.x) * c.dir;
+        if (Math.abs(q.z - p.z) < 1.6 && ahead > 0 && ahead < S.gap) blocked = true;
+      }
+      if (!blocked) p.x += c.dir * c.speed * dt;
       wrap(c.g, c.dir);
     }
     for (const w of this.walkers) {
@@ -756,7 +809,7 @@ export class Game {
       const w = lot.x1 - lot.x0 - 0.6;
       const d = lot.z1 - lot.z0 - 0.6 - alley;
       const near = (lot.x0 + lot.x1) / 2 + (lot.z0 + lot.z1) / 2 > 4; // queda entre la cámara y tu local
-      const n = M.makeNeighbor(w, d, lot.color, lot.name, next.has(lot.pad), near);
+      const n = M.makeNeighbor(w, d, lot.color, lot.name, next.has(lot.pad), near, lot === B.LOTS.back);
       n.position.set((lot.x0 + lot.x1) / 2, 0, (lot.z0 + lot.z1) / 2 - alley / 2);
       if (alley) {
         const ground = M.box(lot.x1 - lot.x0, 0.03, alley + 0.8, 0x8f8a80, (lot.x0 + lot.x1) / 2, 0, lot.z1 - (alley + 0.8) / 2 + 0.3);
@@ -1403,8 +1456,7 @@ export class Game {
         h.oven = null;
         if (!h.prep) h.prep = this.preps[idx % this.preps.length] ?? null;
         if (h.prep) {
-          const mo = Save.has('machine') && this.ovens.length ? this.ovens[idx % this.ovens.length] : null;
-          target = mo ? mo.pos.clone().add(new THREE.Vector3(1.25, 0, 0.95)) : h.prep.front.clone().add(new THREE.Vector3(-0.5 + Math.floor(idx / this.preps.length) * 0.6, 0, 0));
+          target = h.prep.front.clone().add(new THREE.Vector3(-0.5 + Math.floor(idx / this.preps.length) * 0.6, 0, 0));
           if (dist2(h.pos, target) < 0.35) {
             h.prepT += dt;
             if (h.prepT >= this.prepTime(true)) {
@@ -2337,6 +2389,7 @@ export class Game {
     g.rotation.y = -Math.PI / 2;
     wrap.add(g);
     wrap.userData.color = color;
+    wrap.userData.vehicle = true;
     return wrap;
   }
 

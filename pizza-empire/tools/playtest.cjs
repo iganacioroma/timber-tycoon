@@ -101,6 +101,7 @@ if (process.env.NOTABLES) console.log('sin servir mesas');
   console.log(`vendidas ${res.sold}, con propina ${res.stats.tips}, se fueron enojados ${res.stats.angry} (mesas ${res.stats.dinerAngry}), mozos sirvieron ${res.stats.waiterServed}`);
   if (process.env.SHOTAT) { const [x, z] = process.env.SHOTAT.split(',').map(Number); await page.evaluate(([x, z]) => { window.__pe.game.player.pos.set(x, 0, z); }, [x, z]); await page.waitForTimeout(1500); }
   if (shot) { if (process.env.HIDEPAPER) await page.evaluate(() => document.querySelectorAll('.paperWrap').forEach((e) => e.remove())); await page.waitForTimeout(800); await page.screenshot({ path: shot }); }
+  if (process.env.PERF) console.log('PERF', JSON.stringify(await page.evaluate(() => { const g = window.__pe.game; let n = 0; g.scene.traverse((o) => o.isMesh && n++); const per = {}; for (const c of g.scene.children) { let k = 0; c.traverse((o) => o.isMesh && k++); per[c.type + (c === g.world ? ':world' : '') + (c === g.dyn ? ':dyn' : '')] = (per[c.type + (c === g.world ? ':world' : '') + (c === g.dyn ? ':dyn' : '')] || 0) + k; } const wm = {}; g.world.traverse((o) => { if (o.isMesh) { const key = o.material.type + (o.material.userData.shared ? 'S' : '') ; wm[key] = (wm[key] || 0) + 1; } }); return { calls: g.renderer.info.render.calls, tris: g.renderer.info.render.triangles, meshes: n, per, wm, shadow: g.renderer.shadowMap.enabled }; })));
   if (errors.length) console.log('ERRORES:', errors);
   await browser.close();
 })();
