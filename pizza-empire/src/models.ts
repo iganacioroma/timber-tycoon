@@ -576,27 +576,74 @@ export function makeBelt(x0: number, x1: number, z: number) {
 /** Negocio vecino (lote que todavía no es tuyo). Frente hacia +Z. */
 export function makeNeighbor(w: number, d: number, color: number, name: string, forSale: boolean) {
   const g = new THREE.Group();
-  const h = 1.0;
+  const h = B_NEIGHBOR_H;
+  const f = d / 2; // frente (mira a la calle, +z)
   g.add(box(w, h, d, color, 0, 0, 0));
-  g.add(box(w - 0.1, 0.08, d - 0.1, 0xe9e2d4, 0, h, 0)); // techo claro
-  for (const [px, pz, pw, pd] of [[0, d / 2 - 0.1, w, 0.2], [0, -d / 2 + 0.1, w, 0.2], [w / 2 - 0.1, 0, 0.2, d], [-w / 2 + 0.1, 0, 0.2, d]]) g.add(box(pw, 0.3, pd, color, px, h, pz)); // pretil
-  g.add(box(0.9, 0.5, 0.7, 0xb9c2c9, -w / 4, h + 0.08, -d / 4)); // aire acondicionado
-  g.add(box(0.6, 0.35, 0.6, 0xb9c2c9, w / 5, h + 0.08, d / 6));
-  // vidriera y puerta
-  g.add(box(w * 0.55, 0.5, 0.06, C.glass, -w * 0.12, 0.3, d / 2 + 0.02));
-  
-  const stripes = 7;
-  for (let i = 0; i < stripes; i++) g.add(box((w * 0.8) / stripes, 0.08, 0.5, i % 2 ? 0xffffff : color, -w * 0.4 + ((i + 0.5) * w * 0.8) / stripes, 0.9, d / 2 + 0.25));
-  const sg = makeSign(name, Math.min(w * 0.7, 4), 0.6, '#3a3f47');
-  sg.position.set(0, h + 0.45, d / 2 - 0.3);
+  // zócalo oscuro y cornisa
+  g.add(box(w + 0.06, 0.25, d + 0.06, 0x4a4e57, 0, 0, 0));
+  g.add(box(w + 0.2, 0.18, d + 0.2, 0xf4efe6, 0, h, 0));
+  g.add(box(w + 0.06, 0.1, 0.12, 0xf4efe6, 0, 1.45, f + 0.04)); // línea entre pisos
+  // techo con pretil y aires
+  g.add(box(w - 0.1, 0.05, d - 0.1, 0xd9d2c3, 0, h + 0.18, 0));
+  g.add(box(0.9, 0.5, 0.7, 0xb9c2c9, -w / 4, h + 0.2, -d / 4));
+  g.add(box(0.6, 0.35, 0.6, 0xb9c2c9, w / 5, h + 0.2, d / 6));
+  // planta baja: vidriera grande + puerta
+  g.add(box(w * 0.5, 0.9, 0.08, C.glass, -w * 0.15, 0.3, f + 0.02));
+  g.add(box(w * 0.5 + 0.12, 0.1, 0.1, 0xffffff, -w * 0.15, 1.2, f + 0.04));
+  g.add(box(0.7, 1.05, 0.08, 0x6b4a32, w * 0.28, 0.25, f + 0.02));
+  // toldo a rayas inclinado
+  const stripes = 9;
+  const aw = new THREE.Group();
+  for (let i = 0; i < stripes; i++) aw.add(box((w * 0.86) / stripes, 0.06, 0.7, i % 2 ? 0xffffff : color, -w * 0.43 + ((i + 0.5) * w * 0.86) / stripes, 0, 0));
+  aw.position.set(0, 1.3, f + 0.35);
+  aw.rotation.x = 0.35;
+  g.add(aw);
+  // primer piso: ventanas con balcón
+  const nWin = Math.max(2, Math.floor(w / 1.6));
+  for (let i = 0; i < nWin; i++) {
+    const x = -w / 2 + ((i + 0.5) * w) / nWin;
+    g.add(box(0.7, 0.8, 0.06, 0x9fd3ee, x, 1.9, f + 0.02));
+    g.add(box(0.82, 0.08, 0.1, 0xffffff, x, 2.7, f + 0.04));
+    g.add(box(0.9, 0.06, 0.3, 0x3a3f47, x, 1.82, f + 0.15)); // balconcito
+  }
+  // ventanas del costado que mira a la cámara (+x)
+  const nSide = Math.max(1, Math.floor(d / 2));
+  for (let i = 0; i < nSide; i++) {
+    const z = -d / 2 + ((i + 0.5) * d) / nSide;
+    g.add(box(0.06, 0.8, 0.7, 0x9fd3ee, w / 2 + 0.02, 1.9, z));
+  }
+  const sg = makeSign(name, Math.min(w * 0.7, 4), 0.55, '#3a3f47');
+  sg.position.set(0, 2.95, f + 0.08);
   g.add(sg);
   if (forSale) {
-    const fs = makeSign('FOR SALE', 1.8, 0.7, '#d9443a');
-    fs.position.set(0, h + 0.5, 0);
+    const fs = makeSign('FOR SALE', 2, 0.8, '#d9443a');
+    fs.position.set(0, h + 0.8, 0);
     g.add(fs);
   }
   shadowAll(g);
+  // materiales propios para poder hacerlo transparente cuando tapa al jugador
+  g.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh && !Array.isArray(m.material)) {
+      m.material = (m.material as THREE.Material).clone();
+      m.material.transparent = true;
+    }
+  });
   return g;
+}
+const B_NEIGHBOR_H = 3.2;
+
+/** Hace transparente (o no) un grupo cuyos materiales son propios. */
+export function setFade(g: THREE.Object3D, opacity: number) {
+  g.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh) {
+      const mm = m.material as THREE.Material;
+      mm.opacity = opacity;
+      mm.depthWrite = opacity > 0.95;
+      m.castShadow = opacity > 0.95;
+    }
+  });
 }
 
 /** Máquina de preparar (al lado del horno). */

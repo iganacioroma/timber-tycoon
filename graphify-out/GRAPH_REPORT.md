@@ -1,17 +1,17 @@
 # Graph Report - timber-tycoon  (2026-12-16)
 
 ## Corpus Check
-- 40 files · ~64,346 words
+- 40 files · ~64,743 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 8 file(s) not represented in the graph (top: .glb 7, (none) 1)
 
 ## Summary
-- 811 nodes · 1932 edges · 37 communities (23 shown, 14 thin omitted)
+- 813 nodes · 1930 edges · 39 communities (26 shown, 13 thin omitted)
 - Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 29 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `12a3cdcc`
+- Built from commit: `926008f2`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -46,13 +46,16 @@
 - compilerOptions
 - .update
 - .updateDiners
+- CrazySDK.ts
 - Joystick
 - pizza-empire/README.md
 - HUD
 - GameState.ts
+- .moveCity
+- src/main.ts
 
 ## God Nodes (most connected - your core abstractions)
-1. `Game` - 100 edges
+1. `Game` - 101 edges
 2. `Game` - 93 edges
 3. `GameStateImpl` - 33 edges
 4. `box()` - 31 edges
@@ -78,19 +81,19 @@
 ## Import Cycles
 - 3-file cycle: `src/systems/CrazySDK.ts -> src/systems/Sound.ts -> src/systems/GameState.ts -> src/systems/CrazySDK.ts`
 
-## Communities (37 total, 14 thin omitted)
+## Communities (39 total, 13 thin omitted)
 
 ### Community 0 - "config/balance.ts"
-Cohesion: 0.11
-Nodes (28): axeDamage(), beltLength(), carryCapacity(), cartSpeed(), CHAIN_IDS, COMPANY_STAGES, exportBonus(), furnitureCraftSeconds() (+20 more)
+Cohesion: 0.15
+Nodes (19): beltLength(), cartSpeed(), CHAIN_IDS, furnitureCraftSeconds(), harvesterCount(), harvesterInterval(), harvesterSpeed(), paperCraftSeconds() (+11 more)
 
 ### Community 1 - "models.ts"
-Cohesion: 0.09
-Nodes (42): shirtColor(), mk(), box(), boxGeo, C, cyl(), logBodyGeo, logEndGeo (+34 more)
+Cohesion: 0.07
+Nodes (47): treeCount(), truckTripSeconds(), worldSize(), disposeTree(), mk(), mergeStatic(), zoneLayout(), box() (+39 more)
 
 ### Community 2 - "Game"
 Cohesion: 0.06
-Nodes (18): axeSwingSeconds(), storageCapacity(), streakMult(), territoryInfo(), toolTier(), treeHp(), truckModel(), truckTripSeconds() (+10 more)
+Nodes (19): axeDamage(), axeSwingSeconds(), carryCapacity(), furnitureValueMult(), harvesterLoad(), paperValueFrac(), plankValue(), shipCapacity() (+11 more)
 
 ### Community 3 - "package.json"
 Cohesion: 0.09
@@ -98,11 +101,11 @@ Nodes (24): dependencies, three@^0.170.0, description, devDependencies, @types/t
 
 ### Community 5 - "GameStateImpl"
 Cohesion: 0.12
-Nodes (8): perkCost(), PerkId, perkInfo(), upgradeCost(), UpgradeId, GameStateImpl, SaveData, Pad
+Nodes (5): PerkId, UpgradeId, GameStateImpl, SaveData, Pad
 
 ### Community 6 - "CrazySDKImpl"
-Cohesion: 0.07
-Nodes (6): Próximos pasos (fuera del MVP), CGAdCallbacks, CGSdk, CrazySDKImpl, finish(), IS_CRAZYGAMES_BUILD
+Cohesion: 0.16
+Nodes (3): Próximos pasos (fuera del MVP), CrazySDKImpl, finish()
 
 ### Community 7 - "compilerOptions"
 Cohesion: 0.17
@@ -126,31 +129,35 @@ Nodes (8): { chromium }, minutes, botStep(), { chromium }, fs, levelOf(), pickPu
 
 ### Community 17 - "three/Game.ts"
 Cohesion: 0.07
-Nodes (28): ActiveOrder, CASH_SPOTS, CashPile, chainTier(), chipGeo, Feeder, FloatText, GroundLog (+20 more)
+Nodes (30): exportBonus(), storageTier(), ActiveOrder, CASH_SPOTS, CashPile, chainTier(), chipGeo, Feeder (+22 more)
 
 ### Community 18 - "HUD"
 Cohesion: 0.09
-Nodes (9): start(), rewardGold(), updateAdButton(), HUD, open(), render(), open(), render() (+1 more)
+Nodes (10): setLang(), start(), rewardGold(), updateAdButton(), HUD, open(), render(), open() (+2 more)
 
 ### Community 19 - "HUD.ts"
-Cohesion: 0.13
-Nodes (18): BALANCE, companyStage(), plankValue(), saleGoal(), sawValueMult(), Lang, lang, listeners (+10 more)
+Cohesion: 0.15
+Nodes (15): COMPANY_STAGES, companyStage(), PERK_IDS, saleGoal(), Lang, lang, listeners, onLangChange() (+7 more)
 
 ### Community 20 - "kenney.ts"
 Cohesion: 0.13
 Nodes (6): BUILDINGS, cache, FILES, get(), KenneyId, ready()
 
 ### Community 21 - "src/Game.ts"
-Cohesion: 0.08
-Nodes (25): BOUNDS, Box2, CAM_OFFSET, Cashier, checkerFloor(), Customer, Diner, EXIT (+17 more)
+Cohesion: 0.07
+Nodes (27): BOUNDS, Box2, CAM_OFFSET, Cashier, checkerFloor(), Customer, Diner, EXIT (+19 more)
 
 ### Community 22 - "src/models.ts"
-Cohesion: 0.09
-Nodes (50): lowWall(), sign(), wall(), box(), boxGeo, bubbleTex, C, cyl() (+42 more)
+Cohesion: 0.08
+Nodes (53): lowWall(), sign(), wall(), box(), boxGeo, bubbleTex, C, cyl() (+45 more)
 
 ### Community 23 - "src/balance.ts"
 Cohesion: 0.04
-Nodes (44): AWARDS, BIG_COUNTER, CAMERA, CASHIER, CITIES, CITY_MULT_STEP, cityCostMult(), CONVEYOR (+36 more)
+Nodes (43): AWARDS, BIG_COUNTER, CAMERA, CASHIER, CITIES, CITY_MULT_STEP, CONVEYOR, CONVEYOR_Y (+35 more)
+
+### Community 24 - "HUD"
+Cohesion: 0.20
+Nodes (3): render(), pick(), fmt()
 
 ### Community 25 - "save.ts"
 Cohesion: 0.19
@@ -161,19 +168,27 @@ Cohesion: 0.18
 Nodes (10): compilerOptions, lib, module, moduleResolution, noEmit, skipLibCheck, strict, target (+2 more)
 
 ### Community 28 - ".update"
-Cohesion: 0.15
-Nodes (7): dist2(), walk(), idxSeed(), moveTo(), syncStack(), animatePerson(), makePizzaBox()
+Cohesion: 0.24
+Nodes (6): dist2(), idxSeed(), moveTo(), syncStack(), animatePerson(), makePizzaBox()
 
 ### Community 29 - ".updateDiners"
-Cohesion: 0.19
-Nodes (8): cityIncomeMult(), patience(), pick(), randomHair(), randomShirt(), makeBubble(), makePatienceBar(), setPatience()
+Cohesion: 0.15
+Nodes (3): patience(), walk(), setPatience()
+
+### Community 30 - "CrazySDK.ts"
+Cohesion: 0.12
+Nodes (4): CGAdCallbacks, CGSdk, CrazySDK, IS_CRAZYGAMES_BUILD
 
 ### Community 35 - "GameState.ts"
 Cohesion: 0.15
-Nodes (12): LookNeed, MissionId, missionsFor(), todayKey(), zeroLevels(), zeroPerks(), ZONE_COUNT, zoneCost() (+4 more)
+Nodes (14): LookNeed, MissionId, missionsFor(), perkCost(), perkInfo(), todayKey(), upgradeCost(), zeroLevels() (+6 more)
+
+### Community 38 - "src/main.ts"
+Cohesion: 0.33
+Nodes (3): BALANCE, Bridge, Joystick
 
 ## Knowledge Gaps
-- **14 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **13 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
@@ -181,14 +196,14 @@ _Questions this graph is uniquely positioned to answer:_
 - **Why does `three` connect `package.json` to `models.ts`, `three/Game.ts`, `kenney.ts`, `src/Game.ts`, `src/models.ts`?**
   _High betweenness centrality (0.427) - this node is a cross-community bridge._
 - **Should `config/balance.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.11494252873563218 - nodes in this community are weakly interconnected._
-- **Why does `Game` connect `Game` to `HUD`, `src/Game.ts`, `src/models.ts`, `HUD`, `save.ts`, `.update`, `.updateDiners`, `.viaPartition`, `Joystick`?**
-  _High betweenness centrality (0.150) - this node is a cross-community bridge._
+  _Cohesion score 0.14736842105263157 - nodes in this community are weakly interconnected._
+- **Why does `Game` connect `Game` to `HUD`, `.moveCity`, `src/Game.ts`, `src/models.ts`, `HUD`, `save.ts`, `.update`, `.updateDiners`, `Joystick`?**
+  _High betweenness centrality (0.152) - this node is a cross-community bridge._
 - **Should `models.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.08944793850454227 - nodes in this community are weakly interconnected._
-- **Why does `Game` connect `Game` to `config/balance.ts`, `models.ts`, `three/Game.ts`, `HUD`, `HUD.ts`?**
+  _Cohesion score 0.07229832572298325 - nodes in this community are weakly interconnected._
+- **Why does `Game` connect `Game` to `three/Game.ts`, `HUD`, `src/main.ts`, `models.ts`?**
   _High betweenness centrality (0.120) - this node is a cross-community bridge._
 - **Should `Game` be split into smaller, more focused modules?**
-  _Cohesion score 0.059211803533294506 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.06446886446886448 - nodes in this community are weakly interconnected._
 - **Should `package.json` be split into smaller, more focused modules?**
   _Cohesion score 0.08547008547008547 - nodes in this community are weakly interconnected._

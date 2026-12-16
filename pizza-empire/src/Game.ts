@@ -696,8 +696,23 @@ export class Game {
     this.resize();
   }
 
+  private neighborObjs: { g: THREE.Object3D; cx: number; cz: number; half: number; fade: number }[] = [];
+  /** Un local vecino se vuelve transparente si el jugador queda detrás (visto desde la cámara). */
+  private updateNeighborFade(dt: number) {
+    const p = this.player.pos;
+    for (const n of this.neighborObjs) {
+      const behind = p.x + p.z < n.cx + n.cz && Math.abs(p.x - p.z - (n.cx - n.cz)) < n.half && Math.hypot(p.x - n.cx, p.z - n.cz) < n.half + 4;
+      const want = behind ? 0.3 : 1;
+      if (Math.abs(n.fade - want) < 0.01) continue;
+      n.fade += (want - n.fade) * Math.min(1, dt * 8);
+      if (Math.abs(n.fade - want) < 0.02) n.fade = want;
+      M.setFade(n.g, n.fade);
+    }
+  }
+
   /** Los negocios vecinos que todavía no compraste (con FOR SALE si es el próximo). */
   private buildNeighbors() {
+    this.neighborObjs = [];
     const next = new Set(this.visiblePadIds());
     for (const lot of Object.values(B.LOTS)) {
       if (Save.has(lot.pad)) continue;
@@ -706,6 +721,7 @@ export class Game {
       const n = M.makeNeighbor(w, d, lot.color, lot.name, next.has(lot.pad));
       n.position.set((lot.x0 + lot.x1) / 2, 0, (lot.z0 + lot.z1) / 2);
       this.world.add(n);
+      this.neighborObjs.push({ g: n, cx: n.position.x, cz: n.position.z, half: (w + d) / 2 + 1, fade: 1 });
       this.obstacles.push({ x0: lot.x0 + 0.3, x1: lot.x1 - 0.3, z0: lot.z0 + 0.3, z1: lot.z1 - 0.3 });
     }
   }
@@ -991,6 +1007,7 @@ export class Game {
     this.time += dt;
     Save.data.playTime += dt;
     this.updatePlayer(dt);
+    this.updateNeighborFade(dt);
     this.updateOvens(dt);
     this.updateStation(dt);
     this.updateBelt(dt);

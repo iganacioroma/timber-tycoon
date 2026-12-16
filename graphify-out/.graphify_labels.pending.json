@@ -29,11 +29,13 @@
   "27": "compilerOptions",
   "28": ".update",
   "29": ".updateDiners",
-  "30": ".viaPartition",
+  "30": "CrazySDK.ts",
   "31": "Joystick",
   "32": "pizza-empire/README.md",
   "33": "HUD",
   "34": "LICENSE-kenney.md",
   "35": "GameState.ts",
-  "36": "pizza-empire/src/vite-env.d.ts"
+  "36": "pizza-empire/src/vite-env.d.ts",
+  "37": ".moveCity",
+  "38": "src/main.ts"
 }
