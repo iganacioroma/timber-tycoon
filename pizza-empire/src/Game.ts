@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import * as B from './balance';
 import * as M from './models';
+import * as K from './kenney';
 import { Save } from './save';
 import { Sound } from './sound';
 import { HUD, fmt } from './hud';
@@ -438,8 +439,9 @@ export class Game {
     while (bx < 34) {
       const w = 5 + ((k * 7) % 4);
       const h = 3.5 + ((k * 5) % 3) * 1.2;
-      const hs = M.makeTownHouse(w, h, palette[k % palette.length], k);
+      const hs = K.get(K.BUILDINGS[k % K.BUILDINGS.length], w) ?? M.makeTownHouse(w, h, palette[k % palette.length], k);
       hs.position.set(bx + w / 2, 0, -14.5);
+      if (K.ready('bA')) hs.rotation.y = Math.PI; // la fachada de Kenney mira hacia el local
       this.world.add(hs);
       bx += w + 0.4;
       k++;
@@ -450,7 +452,7 @@ export class Game {
     const park = M.box(9, 0.05, 15, 0x7cc46a, 18.5, 0, 1.5);
     park.castShadow = false;
     this.world.add(park);
-    const fountain = M.makeFountain();
+    const fountain = K.get('fountain', 6) ?? M.makeFountain();
     fountain.position.set(18.5, 0, 1.5);
     this.world.add(fountain);
     for (const [x, z, r] of [[15.5, 6.5, 0], [21.5, 6.5, 0], [15.5, -3.5, Math.PI], [21.5, -3.5, Math.PI]]) {
