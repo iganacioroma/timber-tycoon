@@ -55,10 +55,12 @@ if (process.env.NOTABLES) console.log('sin servir mesas');
         const atPrep = prep && Math.hypot(p.pos.x - prep.front.x, p.pos.z - prep.front.z) < 1.2;
         const r0 = g.regs[0];
         const charge = r0 && !r0.staff && r0.cust && Math.hypot(r0.cust.pos.x - r0.x, r0.cust.pos.z - 3.95) < 0.6;
-        const sta = g.station;
+        const lowK = g.counter.extras.length ? g.counter.extras.indexOf(Math.min(...g.counter.extras)) : -1;
+        const sta = lowK >= 0 ? g.stations[lowK] : null;
+        const cex = lowK >= 0 ? g.counter.extras[lowK] : 9;
         if (charge && p.raw === 0) target = { x: r0.x, z: 2.15 };
-        else if (sta && !g.cashier && p.raw === 0 && p.extra < 2 && sta.pile > 0 && g.counter.extras < 3) target = { x: sta.pos.x, z: sta.pos.z };
-        else if (p.extra > 0 && g.counter.extras < 3 && p.raw === 0) target = { x: g.counter.pos.x, z: g.counter.pos.z - 1.1 };
+        else if (sta && !g.cashier && p.raw === 0 && p.extras.length < 2 && sta.pile > 0 && cex < 3) target = { x: sta.pos.x, z: sta.pos.z };
+        else if (p.extras.some((k) => g.counter.extras[k] < 8) && p.raw === 0) target = { x: g.counter.pos.x, z: g.counter.pos.z - 1.1 };
         else if (p.raw > 0 && freeOv && !(atPrep && p.carry + p.raw < cap && g.freeOvenSlots() > 0)) target = { x: freeOv.pilePos.x, z: freeOv.pilePos.z + 0.7 };
         else if (p.raw > 0 && atPrep && p.carry + p.raw < cap && g.freeOvenSlots() > 0) target = { x: prep.front.x, z: prep.front.z };
         else if (p.carry < cap && src && src.pile > 0 && !(p.carry > 0 && g.counter.pile === 0 && src.pile < 2)) target = src;
@@ -67,7 +69,7 @@ if (process.env.NOTABLES) console.log('sin servir mesas');
         else target = src || { x: 0, z: 0 };
       }
       // local chico: rodear el mostrador por la izquierda
-      if (!g.bigShop && (p.pos.z < 3) !== (target.z < 3) && Math.abs(p.pos.x) < 2.1 && Math.abs(p.pos.z - 3) < 1.6) target = { x: -2.3, z: p.pos.z };
+      if (!g.bigShop && (p.pos.z < 3) !== (target.z < 3) && Math.abs(p.pos.z - 3) < 1.6) target = Math.abs(p.pos.x + 2.4) < 0.3 ? { x: -2.4, z: target.z < 3 ? 1.3 : 4.7 } : { x: -2.4, z: p.pos.z };
       // mostrador cerrado: salir/entrar por la puertita
       const inBox = (v) => v.z < 3 && v.x < 4.5;
       if (g.bigShop && inBox(p.pos) !== inBox(target)) {
@@ -92,7 +94,7 @@ if (process.env.NOTABLES) console.log('sin servir mesas');
         }
       }
       const dx = target.x - p.pos.x, dz = target.z - p.pos.z, d = Math.hypot(dx, dz);
-      if (window.DBGT && i % 400 === 0) log.push('T ' + JSON.stringify(g.obstacles.filter(o=>o.x1>5.5&&o.x0<7.5&&o.z0<-1&&o.z1>-3)) + target.x.toFixed(1) + ',' + target.z.toFixed(1) + ' p ' + p.pos.x.toFixed(2) + ',' + p.pos.z.toFixed(2) + ' cz ' + g.counter.pos.z);
+      if (window.DBGT && i % 400 === 0) log.push('T ' + JSON.stringify([p.extras, g.counter.extras, g.stations.map(s=>[s.pile,s.pos.x,s.pos.z])]) + target.x.toFixed(1) + ',' + target.z.toFixed(1) + ' p ' + p.pos.x.toFixed(2) + ',' + p.pos.z.toFixed(2) + ' cz ' + g.counter.pos.z);
       const v = p.pos.clone();
       if (d > 0.15) v.set(dx / d, 0, dz / d); else v.set(0, 0, 0);
       g.steer = v;

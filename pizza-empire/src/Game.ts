@@ -56,8 +56,8 @@ interface Customer {
   reg: number;
   patience: number;
   bar: THREE.Group;
-  /** Pide además el producto de la ciudad. */
-  extra: boolean;
+  /** Producto extra que pide (índice en products; -1 = nada). */
+  extra: number;
   bubble: THREE.Sprite | null;
 }
 interface Helper {
@@ -81,8 +81,9 @@ interface Cashier {
   pos: THREE.Vector3;
   carry: number;
   cd: number;
-  /** Productos extra que lleva. */
+  /** Productos extra que lleva (cuántos y de cuál). */
   extra: number;
+  extraIdx: number;
 }
 interface Seat {
   pos: THREE.Vector3;
@@ -109,6 +110,8 @@ interface Diner {
   car: ParkedCar | null;
 }
 interface ParkedCar {
+  /** Ya salió de la entrada (al llegar) o del lugar (al irse): ocupa el pasillo. */
+  entered?: boolean;
   group: THREE.Group;
   pos: THREE.Vector3;
   spot: number;
@@ -172,10 +175,10 @@ export class Game {
   paused = false;
   time = 0;
 
-  player = { m: M.makePerson(0xd9443a, { chef: true, pants: 0x2a2f3a }), pos: new THREE.Vector3(-1.4, 0, -0.6), carry: 0, raw: 0, extra: 0, prepT: 0, cd: 0, moving: false };
+  player = { m: M.makePerson(0xd9443a, { chef: true, pants: 0x2a2f3a }), pos: new THREE.Vector3(-1.4, 0, -0.6), carry: 0, raw: 0, extra: 0, extras: [] as number[], prepT: 0, cd: 0, moving: false };
   ovens: Oven[] = [];
   preps: Prep[] = [];
-  counter = { pos: new THREE.Vector3(...[B.COUNTER_AT[0], 0, B.COUNTER_AT[1]]), pile: 0, pileGroup: new THREE.Group(), hot: [] as boolean[], extras: 0, extrasGroup: new THREE.Group() };
+  counter = { pos: new THREE.Vector3(...[B.COUNTER_AT[0], 0, B.COUNTER_AT[1]]), pile: 0, pileGroup: new THREE.Group(), hot: [] as boolean[], extras: [] as number[], extrasGroups: [] as THREE.Group[] };
   /** Estadísticas para el bot: clientes que se fueron enojados y propinas cobradas. */
   stats = { angry: 0, tips: 0, waiterServed: 0, dinerAngry: 0 };
   customers: Customer[] = [];
@@ -290,29 +293,49 @@ export class Game {
   }
   /** Producto extra de esta ciudad (null en la primera). */
   get product() {
-    return B.PRODUCTS[Save.data.city % B.PRODUCTS.length];
+    const c = Save.data.city;
+    return c >= 1 && c < B.PRODUCTS.length ? B.PRODUCTS[c] : null;
   }
-  station: { pos: THREE.Vector3; pile: number; t: number; pileGroup: THREE.Group } | null = null;
-  private syncProducts(g: THREE.Group, n: number, cols = 4) {
-    const prod = this.product;
-    while (g.children.length > n) g.remove(g.children[g.children.length - 1]);
-    while (prod && g.children.length < n) {
-      const i = g.children.length;
+  /** Productos de esta ciudad: se acumulan (cada ciudad suma uno nuevo a los anteriores). */
+  get products() {
+    return B.PRODUCTS.slice(1, Math.min(Save.data.city, B.PRODUCTS.length - 1) + 1).filter((p): p is NonNullable<typeof p> => !!p);
+  }
+  stations: { idx: number; pos: THREE.Vector3; pile: number; t: number; pileGroup: THREE.Group }[] = [];
+  /** La primera máquina (el bot la usa). */
+  get station() {
+    return this.stations[0] ?? null;
+  }
+  /** Dibuja una fila de productos (cada uno de su tipo). */
+  private syncProductList(g: THREE.Group, idxs: number[], cols = 4) {
+    const key = idxs.join(',');
+    if (g.userData.key === key) return;
+    g.userData.key = key;
+    g.clear();
+    const prods = this.products;
+    idxs.forEach((k, i) => {
+      const prod = prods[k];
+      if (!prod) return;
       const it = M.makeProduct(prod.kind, prod.color);
       it.position.set((i % cols) * 0.3, Math.floor(i / cols) * 0.38, 0);
       g.add(it);
-    }
+    });
+  }
+  private syncProducts(g: THREE.Group, n: number, idx: number, cols = 4) {
+    this.syncProductList(g, Array(n).fill(idx), cols);
+  }
+  private syncCounterExtras() {
+    this.counter.extrasGroups.forEach((g, k) => this.syncProducts(g, this.counter.extras[k] ?? 0, k, 2));
   }
   private updateStation(dt: number) {
-    const st = this.station;
-    const prod = this.product;
-    if (!st || !prod) return;
-    if (st.pile < prod.max) {
+    const prods = this.products;
+    for (const st of this.stations) {
+      const prod = prods[st.idx];
+      if (!prod || st.pile >= prod.max) continue;
       st.t += dt;
       if (st.t >= prod.every) {
         st.t = 0;
         st.pile++;
-        this.syncProducts(st.pileGroup, st.pile);
+        this.syncProducts(st.pileGroup, st.pile, st.idx);
       }
     }
   }
@@ -329,7 +352,8 @@ export class Game {
     // syncCarry limpia la pila: volver a colgar el grupo
     if (g.parent !== p.m.stack) p.m.stack.add(g);
     g.position.set(-0.15, p.carry * M.PIZZA_BOX_H + p.raw * M.RAW_H * 0.6 + 0.02, 0);
-    this.syncProducts(g, p.extra, 2);
+    p.extra = p.extras.length;
+    this.syncProductList(g, p.extras, 2);
   }
 
   /** Nivel de una mejora de fama (0 a 3). */
@@ -591,26 +615,40 @@ export class Game {
       for (const x of [Math.min(...xs, dx), Math.max(...xs, dx)]) this.world.add(M.cyl(0.07, y, 0x3a3f47, x, 0, rz, 6));
       this.world.add(M.cyl(0.07, y, 0x3a3f47, dx, 0, chuteZ, 6));
     }
-    // máquina del producto de la ciudad
-    if (this.station) this.dyn.remove(this.station.pileGroup);
-    const oldPile = this.station?.pile ?? 0;
-    this.station = null;
-    const prod = this.product;
-    if (prod) {
-      const at = this.bigShop ? B.STATION.big : B.STATION.mini;
+    // máquinas de productos (se suman de ciudad en ciudad), en fila contra la pared
+    const oldSt = this.stations.map((s) => s.pile);
+    for (const s of this.stations) this.dyn.remove(s.pileGroup);
+    this.stations = [];
+    const prods = this.products;
+    const spots = this.bigShop ? B.STATION.big : B.STATION.mini;
+    const face = this.bigShop ? 1 : -1; // hacia dónde mira la máquina (x)
+    const rot = (face * Math.PI) / 2;
+    prods.slice(0, spots.length).forEach((prod, k) => {
+      const at = spots[k];
       const sg = M.makeStation(prod.color, prod.icon);
       sg.position.set(at[0], 0, at[1]);
+      sg.rotation.y = rot;
       this.world.add(sg);
-      this.obstacles.push({ x0: at[0] - 0.5, x1: at[0] + 0.5, z0: at[1] - 0.4, z1: at[1] + 0.4 });
+      this.obstacles.push({ x0: at[0] - 0.4, x1: at[0] + 0.4, z0: at[1] - 0.5, z1: at[1] + 0.5 });
       const pileGroup = new THREE.Group();
-      pileGroup.position.set(at[0] - 0.45, 1.36, at[1] - 0.1);
+      const off = new THREE.Vector3(-0.45, 0, -0.1).applyAxisAngle(new THREE.Vector3(0, 1, 0), rot);
+      pileGroup.position.set(at[0] + off.x, 1.36, at[1] + off.z);
+      pileGroup.rotation.y = rot;
       this.dyn.add(pileGroup);
-      this.station = { pos: new THREE.Vector3(at[0], 0, at[1] + 0.9), pile: oldPile, t: 0, pileGroup };
-      this.syncProducts(pileGroup, oldPile);
-    }
-    if (!this.counter.extrasGroup.parent) this.dyn.add(this.counter.extrasGroup);
-    this.counter.extrasGroup.position.set(this.counter.pos.x - 1.45, 1.0, this.counter.pos.z - 0.2);
-    this.syncProducts(this.counter.extrasGroup, this.counter.extras);
+      const st = { idx: k, pos: new THREE.Vector3(at[0] + face * 0.9, 0, at[1]), pile: oldSt[k] ?? 0, t: 0, pileGroup };
+      this.stations.push(st);
+      this.syncProducts(pileGroup, st.pile, k);
+    });
+    // productos en el mostrador: un lugarcito por cada uno
+    for (const g of this.counter.extrasGroups) this.dyn.remove(g);
+    this.counter.extrasGroups = prods.map((_, k) => {
+      const g = new THREE.Group();
+      g.position.set(this.counter.pos.x - 1.45 + k * 0.62, 1.0, this.counter.pos.z - 0.2);
+      this.dyn.add(g);
+      return g;
+    });
+    this.counter.extras = prods.map((_, k) => this.counter.extras[k] ?? 0);
+    this.syncCounterExtras();
     // mesadas de preparación
     const oldPreps = this.preps;
     this.preps = [];
@@ -667,7 +705,7 @@ export class Game {
       const pos = new THREE.Vector3(0, 0, B.LAYOUT.big.kitchenWall + 1.2);
       m.group.position.copy(pos);
       this.dyn.add(m.group);
-      this.cashier = { m, pos, carry: 0, cd: 0, extra: 0 };
+      this.cashier = { m, pos, carry: 0, cd: 0, extra: 0, extraIdx: 0 };
     } else if (!Save.has('runner') && this.cashier) {
       this.dyn.remove(this.cashier.m.group);
       this.cashier = null;
@@ -1074,24 +1112,26 @@ export class Game {
     c.cd -= dt;
     let target: THREE.Vector3;
     // productos: si faltan en el mostrador, los trae de la máquina
-    const st = this.station;
-    if (st && (c.extra > 0 || (c.carry === 0 && st.pile >= 2 && this.counter.extras < 3))) {
+    // la máquina cuyo producto falta más en el mostrador
+    const st = c.extra > 0 ? this.stations[c.extraIdx] : [...this.stations].filter((s) => s.pile >= 2 && (this.counter.extras[s.idx] ?? 0) < 3).sort((a, b) => (this.counter.extras[a.idx] ?? 0) - (this.counter.extras[b.idx] ?? 0))[0];
+    if (st && (c.extra > 0 || c.carry === 0)) {
       if (c.extra === 0) {
         target = st.pos;
         if (dist2(c.pos, target) < 0.35 && c.cd <= 0) {
           const n = Math.min(3, st.pile);
           st.pile -= n;
           c.extra = n;
+          c.extraIdx = st.idx;
           c.cd = B.CASHIER.pickInterval;
-          this.syncProducts(st.pileGroup, st.pile);
+          this.syncProducts(st.pileGroup, st.pile, st.idx);
         }
       } else {
         target = this.counterDropSpot(-0.6);
-        if (dist2(c.pos, target) < 0.35 && c.cd <= 0 && this.counter.extras < B.STATION.counterMax) {
+        if (dist2(c.pos, target) < 0.35 && c.cd <= 0) {
+          if ((this.counter.extras[c.extraIdx] ?? 0) < B.STATION.counterMax) this.counter.extras[c.extraIdx]++;
           c.extra--;
-          this.counter.extras++;
           c.cd = B.CASHIER.pickInterval;
-          this.syncProducts(this.counter.extrasGroup, this.counter.extras);
+          this.syncCounterExtras();
         }
       }
       const mv = moveTo(c.pos, target, B.CASHIER.speed * this.staffMult, dt);
@@ -1195,10 +1235,13 @@ export class Game {
     this.dyn.add(m.group);
     const bar = M.makePatienceBar();
     m.group.add(bar);
-    const prod = this.product;
-    const extra = !!prod && Math.random() < prod.chance;
+    const prods = this.products;
+    const S = B.STATION;
+    const wants = prods.length > 0 && Math.random() < Math.min(S.chanceMax, S.chanceBase + S.chancePer * prods.length);
+    const extra = wants ? Math.floor(Math.random() * prods.length) : -1;
+    const prod = prods[extra];
     let bubble: THREE.Sprite | null = null;
-    if (extra && prod) {
+    if (prod) {
       bubble = M.makeBubble(prod.icon);
       bubble.position.y = 2.6;
       bubble.scale.multiplyScalar(0.7);
@@ -1310,12 +1353,12 @@ export class Game {
     p.cd -= dt;
     if (p.cd > 0) return;
     // agarrar productos de la máquina (hasta 2 a la vez)
-    const st = this.station;
-    if (st && st.pile > 0 && p.extra < B.PLAYER.extraMax && p.carry + p.raw + p.extra < this.carryCap() + B.PLAYER.extraMax && dist2(p.pos, st.pos) < B.STATION.reach) {
+    const st = this.stations.filter((s) => s.pile > 0 && dist2(p.pos, s.pos) < B.STATION.reach).sort((a, b) => dist2(p.pos, a.pos) - dist2(p.pos, b.pos))[0];
+    if (st && p.extras.length < B.PLAYER.extraMax && p.carry + p.raw + p.extras.length < this.carryCap() + B.PLAYER.extraMax) {
       st.pile--;
-      p.extra++;
+      p.extras.push(st.idx);
       p.cd = B.PLAYER.pickInterval;
-      this.syncProducts(st.pileGroup, st.pile);
+      this.syncProducts(st.pileGroup, st.pile, st.idx);
       this.syncPlayer();
       Sound.pickup();
       return;
@@ -1387,10 +1430,11 @@ export class Game {
       }
     }
     // dejar productos en el mostrador
-    if (p.extra > 0 && this.counter.extras < B.STATION.counterMax && this.nearCounter(p.pos, B.PLAYER.reach + 0.2)) {
-      p.extra--;
-      this.counter.extras++;
-      this.syncProducts(this.counter.extrasGroup, this.counter.extras);
+    const dropK = p.extras.findIndex((k) => (this.counter.extras[k] ?? 0) < B.STATION.counterMax);
+    if (dropK >= 0 && this.nearCounter(p.pos, B.PLAYER.reach + 0.2)) {
+      const k = p.extras.splice(dropK, 1)[0];
+      this.counter.extras[k]++;
+      this.syncCounterExtras();
       p.cd = B.PLAYER.dropInterval;
       this.syncPlayer();
       Sound.drop();
@@ -1793,8 +1837,7 @@ export class Game {
     d.hot = hot;
     d.bubble.visible = false;
     d.bar.visible = false;
-    const plate = M.makePizzaBox();
-    M.setBoxHot(plate, hot);
+    const plate = M.makePlatePizza();
     plate.position.set(d.seat.table.x + (d.seat.pos.x - d.seat.table.x) * 0.35, 0.73, d.seat.table.z);
     this.dyn.add(plate);
     d.seat.plate = plate;
@@ -1844,15 +1887,15 @@ export class Game {
 
   /** ¿Tiene lo extra que pidió (o no pidió nada)? */
   private extraReady(c: Customer) {
-    return !c.extra || this.counter.extras > 0;
+    return c.extra < 0 || (this.counter.extras[c.extra] ?? 0) > 0;
   }
   /** Le da el producto extra y cobra. */
   private giveExtra(c: Customer) {
-    const prod = this.product;
+    const prod = this.products[c.extra];
     if (c.bubble) c.bubble.visible = false;
-    if (!c.extra || !prod) return;
-    this.counter.extras--;
-    this.syncProducts(this.counter.extrasGroup, this.counter.extras);
+    if (c.extra < 0 || !prod) return;
+    this.counter.extras[c.extra]--;
+    this.syncCounterExtras();
     const it = M.makeProduct(prod.kind, prod.color);
     it.position.set(0.25, 0.6, 0.1);
     c.m.stack.add(it);
@@ -2499,7 +2542,9 @@ export class Game {
     if (!free.length) return null;
     const spot = free[Math.floor(Math.random() * free.length)];
     const group = M.makeCar(pick(B.WINDOWS.carColors));
-    const pos = new THREE.Vector3(P.carAisle, 0, P.area.z1 + 2);
+    // si ya hay autos esperando en la entrada, se pone atrás (no encima)
+    const waiting = this.cars.filter((c) => c.state === 'arrive' && !c.entered).length;
+    const pos = new THREE.Vector3(P.carAisle, 0, P.area.z1 + 2 + waiting * P.carGap);
     group.position.copy(pos);
     this.dyn.add(group);
     const car: ParkedCar = { group, pos, spot, state: 'arrive', leg: 0, members: [] };
@@ -2520,7 +2565,30 @@ export class Game {
       let to: THREE.Vector3 | null = null;
       if (c.state === 'arrive') to = c.leg === 0 ? aisle : spot;
       else if (c.state === 'leave') to = c.leg === 0 ? aisle : new THREE.Vector3(P.carAisle, 0, P.area.z1 + 3);
+      // pasillo de una sola mano: los que se van tienen prioridad; y nadie se le mete encima al de adelante
+      let hold = false;
+      if (to && !c.entered) {
+        if (c.state === 'arrive') hold = this.cars.some((o) => o.state === 'leave') || this.cars.some((o) => o !== c && o.state === 'arrive' && !o.entered && o.pos.z < c.pos.z - 0.1);
+        else hold = this.cars.some((o) => o.state === 'arrive' && o.entered);
+      }
+      if (to && !hold) {
+        const dir = to.clone().sub(c.pos).setY(0);
+        if (dir.lengthSq() > 1e-4) {
+          dir.normalize();
+          for (const o of this.cars) {
+            if (o === c || o.state === 'parked') continue;
+            const rel = o.pos.clone().sub(c.pos);
+            const ahead = rel.dot(dir);
+            if (ahead > 0.05 && ahead < P.carGap && Math.abs(rel.x * dir.z - rel.z * dir.x) < 1.3) hold = true;
+          }
+        }
+      }
+      if (to && hold) {
+        c.group.position.copy(c.pos);
+        continue;
+      }
       if (to) {
+        c.entered = true;
         const moving = moveTo(c.pos, to, P.driveSpeed, dt);
         if (moving) c.group.rotation.y = Math.atan2(to.x - c.pos.x, to.z - c.pos.z);
         if (!moving) {
@@ -2528,6 +2596,7 @@ export class Game {
           else if (c.state === 'arrive') {
             c.state = 'parked';
             c.leg = 0;
+            c.entered = false;
             c.members.forEach((d, k) => {
               d.pos.copy(c.pos).add(new THREE.Vector3((spot.x < P.carAisle ? 1 : -1) * 1.2, 0, k * 0.5 - 0.5));
               d.m.group.visible = true;
@@ -2822,7 +2891,8 @@ export class Game {
     this.player.carry = 0;
     this.player.raw = 0;
     this.player.extra = 0;
-    this.counter.extras = 0;
+    this.player.extras = [];
+    this.counter.extras = [];
     this.syncPlayer();
     this.player.pos.set(-1.4, 0, -0.6);
     this.clearOvens();
@@ -2880,7 +2950,8 @@ export class Game {
     this.player.carry = 0;
     this.player.raw = 0;
     this.player.extra = 0;
-    this.counter.extras = 0;
+    this.player.extras = [];
+    this.counter.extras = [];
     this.syncPlayer();
     this.player.pos.set(-1.4, 0, -0.6);
     this.clearOvens();

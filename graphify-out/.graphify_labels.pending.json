@@ -16,10 +16,10 @@
   "14": "deploy.yml",
   "15": "vite-env.d.ts",
   "16": "playtest.cjs",
-  "17": ".applyUpgrades",
+  "17": "GameState.ts",
   "18": "HUD",
   "19": "src/main.ts",
-  "20": "tr",
+  "20": "sound.ts",
   "21": "src/Game.ts",
   "22": "src/models.ts",
   "23": "src/balance.ts",
@@ -36,9 +36,7 @@
   "34": "LICENSE-kenney.md",
   "35": "HUD",
   "36": "pizza-empire/src/vite-env.d.ts",
-  "37": "Joystick",
-  "38": "fmt",
-  "39": "start",
+  "37": ".buildShop",
   "40": "crazy.ts",
   "41": "CrazyImpl"
 }

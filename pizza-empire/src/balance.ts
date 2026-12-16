@@ -5,7 +5,7 @@
 
 export const PLAYER = {
   /** Productos extra que llevás arriba de la pila (aparte de las pizzas). */
-  extraMax: 2,
+  extraMax: 3,
   speed: 6.2,
   /** Pizzas que podés cargar al principio (sube con la mochila). */
   carryBase: 4,
@@ -293,6 +293,8 @@ export const PARKING = {
   /** Chance de que un grupo venga en auto. */
   carChance: 0.6,
   driveSpeed: 6,
+  /** Distancia mínima entre autos andando (no se enciman). */
+  carGap: 3.0,
 };
 /** Empleado de ventanilla: va a buscar las pizzas de a poco (no se queda con una pila). */
 export const WINDOW_STAFF = { carry: 2, speed: 3.2 };
@@ -355,13 +357,27 @@ export const FAME = {
 export type ProductKind = 'soda' | 'icecream' | 'coffee' | 'juice';
 export const PRODUCTS: ({ kind: ProductKind; icon: string; name: string; color: number; price: number; every: number; max: number; chance: number } | null)[] = [
   null,
-  { kind: 'soda', icon: '🥤', name: 'SODA', color: 0xd9443a, price: 4, every: 1.6, max: 8, chance: 0.5 },
-  { kind: 'icecream', icon: '🍦', name: 'GELATO', color: 0xf7a8c4, price: 5, every: 1.8, max: 8, chance: 0.5 },
-  { kind: 'coffee', icon: '☕', name: 'COFFEE', color: 0x6f4a2f, price: 5, every: 1.6, max: 8, chance: 0.55 },
-  { kind: 'juice', icon: '🍹', name: 'JUICE', color: 0xffa62b, price: 6, every: 1.6, max: 8, chance: 0.55 },
+  { kind: 'soda', icon: '🥤', name: 'SODA', color: 0xd9443a, price: 4, every: 1.6, max: 12, chance: 0.5 },
+  { kind: 'icecream', icon: '🍦', name: 'GELATO', color: 0xf7a8c4, price: 5, every: 1.8, max: 12, chance: 0.5 },
+  { kind: 'coffee', icon: '☕', name: 'COFFEE', color: 0x6f4a2f, price: 5, every: 1.6, max: 12, chance: 0.55 },
+  { kind: 'juice', icon: '🍹', name: 'JUICE', color: 0xffa62b, price: 6, every: 1.6, max: 12, chance: 0.55 },
 ];
 /** Dónde va la máquina del producto (local chico / con cocina atrás). */
-export const STATION = { mini: [2.9, 1.3] as [number, number], big: [-3.0, -2.0] as [number, number], reach: 1.4, counterMax: 8 };
+/**
+ * Máquinas de productos: se suman de ciudad en ciudad (2da: gaseosa; 3ra: + helado; ...).
+ * Van en fila contra una pared: mini = pared derecha mirando a -x; big = pared izquierda de la caja mirando a +x.
+ */
+export const STATION = {
+  mini: [[3.1, 2.2], [3.1, 1.0], [3.1, -0.2], [3.1, -1.4]] as [number, number][],
+  big: [[-3.1, -2.2], [-3.1, -1.0], [-3.1, 0.2], [-3.1, 1.4]] as [number, number][],
+  reach: 0.7,
+  /** Máximo de cada producto en el mostrador. */
+  counterMax: 8,
+  /** Chance de que un cliente pida algo extra: base + por cada producto que haya. */
+  chanceBase: 0.35,
+  chancePer: 0.1,
+  chanceMax: 0.7,
+};
 export const PARTITION = { x: 3.6, z0: 4.8, z1: 8.6, openZ: 9.7 };
 
 /**
