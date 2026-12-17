@@ -52,6 +52,8 @@ interface Customer {
   pos: THREE.Vector3;
   state: 'queue' | 'pay' | 'pickup' | 'leave';
   wait: number;
+  /** Segundos esperando lo extra. */
+  xw?: number;
   lane: number;
   /** Caja donde paga (-1 = ninguna). */
   reg: number;
@@ -437,6 +439,8 @@ export class Game {
     for (const o of this.world.children) if (o.userData.merged) (o as THREE.Mesh).geometry.dispose();
     this.world.clear();
     this.obstacles = [];
+    this.navGrid = null;
+    this.navVer++;
     const city = B.CITIES[Save.data.city % B.CITIES.length];
     const stage = this.stage;
     this.stageBuilt = stage;
@@ -939,6 +943,128 @@ export class Game {
     add(rail);
     // tachos y balde
     for (const [x, z] of S.bins) add(M.makeBin(x, z));
+  }
+
+  // ---------- Caminos en el salón ----------
+  private navGrid: Uint8Array | null = null;
+  private navVer = 0;
+  private navCache = new WeakMap<object, { tx: number; tz: number; ver: number; pts: THREE.Vector3[] }>();
+  /** ¿El punto está adentro del salón? */
+  private inDining(v: THREE.Vector3) {
+    const N = B.NAV;
+    return v.x > N.inX && v.x < N.x1 && v.z > N.z0 && v.z < N.z1 - 0.1;
+  }
+  private buildNav() {
+    const N = B.NAV;
+    const nx = Math.ceil((N.x1 - N.x0) / N.cell);
+    const nz = Math.ceil((N.z1 - N.z0) / N.cell);
+    const g = new Uint8Array(nx * nz);
+    for (let iz = 0; iz < nz; iz++) {
+      for (let ix = 0; ix < nx; ix++) {
+        const x = N.x0 + (ix + 0.5) * N.cell;
+        const z = N.z0 + (iz + 0.5) * N.cell;
+        for (const b of this.obstacles) {
+          if (x > b.x0 - N.pad && x < b.x1 + N.pad && z > b.z0 - N.pad && z < b.z1 + N.pad) {
+            g[iz * nx + ix] = 1;
+            break;
+          }
+        }
+      }
+    }
+    this.navGrid = g;
+  }
+  /**
+   * Próximo punto hacia `target` esquivando los muebles del salón (si los dos puntos están adentro).
+   * Devuelve el mismo `target` cuando ya va derecho.
+   */
+  private nav(key: object, pos: THREE.Vector3, target: THREE.Vector3) {
+    if (!this.inDining(pos) || !this.inDining(target)) return target;
+    if (!this.navGrid) this.buildNav();
+    let c = this.navCache.get(key);
+    if (!c || c.ver !== this.navVer || Math.abs(c.tx - target.x) > 0.2 || Math.abs(c.tz - target.z) > 0.2) {
+      c = { tx: target.x, tz: target.z, ver: this.navVer, pts: this.navPath(pos, target) };
+      this.navCache.set(key, c);
+    }
+    while (c.pts.length && dist2(pos, c.pts[0]) < 0.1) c.pts.shift();
+    // el último tramo va derecho al destino real (no a una copia)
+    return c.pts.length > 1 ? c.pts[0] : target;
+  }
+  private navPath(from: THREE.Vector3, to: THREE.Vector3): THREE.Vector3[] {
+    const N = B.NAV;
+    const g = this.navGrid!;
+    const nx = Math.ceil((N.x1 - N.x0) / N.cell);
+    const nz = Math.ceil((N.z1 - N.z0) / N.cell);
+    const cellOf = (v: THREE.Vector3) => {
+      const ix = Math.max(0, Math.min(nx - 1, Math.floor((v.x - N.x0) / N.cell)));
+      const iz = Math.max(0, Math.min(nz - 1, Math.floor((v.z - N.z0) / N.cell)));
+      return iz * nx + ix;
+    };
+    const s = cellOf(from);
+    const t = cellOf(to);
+    if (s === t) return [];
+    const cost = (i: number) => (g[i] ? N.blockedCost : 1);
+    const H = (i: number) => Math.hypot((i % nx) - (t % nx), Math.floor(i / nx) - Math.floor(t / nx));
+    const gs = new Float32Array(nx * nz).fill(Infinity);
+    const prev = new Int32Array(nx * nz).fill(-1);
+    const open: number[] = [s];
+    const f = new Float32Array(nx * nz).fill(Infinity);
+    gs[s] = 0;
+    f[s] = H(s);
+    const closed = new Uint8Array(nx * nz);
+    let guard = 0;
+    while (open.length && guard++ < 6000) {
+      let bi = 0;
+      for (let k = 1; k < open.length; k++) if (f[open[k]] < f[open[bi]]) bi = k;
+      const cur = open.splice(bi, 1)[0];
+      if (cur === t) break;
+      closed[cur] = 1;
+      const cx = cur % nx;
+      const cz = Math.floor(cur / nx);
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dz) continue;
+          const x = cx + dx;
+          const z = cz + dz;
+          if (x < 0 || z < 0 || x >= nx || z >= nz) continue;
+          const n = z * nx + x;
+          if (closed[n]) continue;
+          const ng = gs[cur] + (dx && dz ? 1.414 : 1) * cost(n);
+          if (ng < gs[n]) {
+            gs[n] = ng;
+            f[n] = ng + H(n);
+            prev[n] = cur;
+            if (!open.includes(n)) open.push(n);
+          }
+        }
+      }
+    }
+    if (prev[t] < 0) return [];
+    const cells: number[] = [];
+    for (let i = t; i !== s && i >= 0; i = prev[i]) cells.push(i);
+    cells.reverse();
+    const pt = (i: number) => new THREE.Vector3(N.x0 + ((i % nx) + 0.5) * N.cell, 0, N.z0 + (Math.floor(i / nx) + 0.5) * N.cell);
+    // se saltean puntos mientras haya línea libre (camino más natural)
+    const free = (a: THREE.Vector3, b: THREE.Vector3) => {
+      const d = Math.hypot(b.x - a.x, b.z - a.z);
+      const n = Math.ceil(d / (N.cell * 0.5));
+      for (let k = 1; k < n; k++) {
+        const v = new THREE.Vector3(a.x + ((b.x - a.x) * k) / n, 0, a.z + ((b.z - a.z) * k) / n);
+        if (g[cellOf(v)]) return false;
+      }
+      return true;
+    };
+    const out: THREE.Vector3[] = [];
+    let at = from.clone();
+    let k = 0;
+    while (k < cells.length) {
+      let j = cells.length - 1;
+      while (j > k && !free(at, pt(cells[j]))) j--;
+      const p = j === cells.length - 1 ? to.clone() : pt(cells[j]);
+      out.push(p);
+      at = p;
+      k = j + 1;
+    }
+    return out;
   }
 
   /** Look de la ciudad actual. */
@@ -1958,7 +2084,7 @@ export class Game {
     const rec = !!this.receptionist;
     const every = B.DINING.spawnEvery / (rec ? B.RECEPTION.dinerSpawnMult : 1);
     const hostLine = this.diners.filter((d) => d.state === 'toHost');
-    if (free.length && this.dinerT >= every && hostLine.length < 8) {
+    if (free.length && this.dinerT >= every && hostLine.length < 4) {
       this.dinerT = 0;
       // mesa con más sillas libres
       const byTable = new Map<THREE.Vector3, Seat[]>();
@@ -2024,11 +2150,13 @@ export class Game {
         const back = new THREE.Vector3(B.RECEPTION.podium[0], 0, B.RECEPTION.podium[1]).sub(this.host.pos);
         if (back.lengthSq() > 0.01) back.normalize();
         const spot = this.host.pos.clone().addScaledVector(back, 0.75 * (k + 1));
-        const moving = moveTo(d.pos, spot, B.RECEPTION.speed * this.staffMult * 1.15, dt);
-        if (moving) d.m.group.rotation.y = Math.atan2(spot.x - d.pos.x, spot.z - d.pos.z);
+        const st = this.nav(d, d.pos, spot);
+        const moving = moveTo(d.pos, st, B.RECEPTION.speed * this.staffMult * 1.15, dt);
+        if (moving) d.m.group.rotation.y = Math.atan2(st.x - d.pos.x, st.z - d.pos.z);
         M.animatePerson(d.m, this.time + i, moving);
       } else if (d.state === 'toSeat') {
-        const to = this.viaPartition(d.pos, this.viaDoor(d.pos, d.seat.pos));
+        let to = this.viaDoor(d.pos, d.seat.pos);
+        to = this.inDining(d.pos) && this.inDining(to) ? this.nav(d, d.pos, to) : this.viaPartition(d.pos, to);
         const moving = moveTo(d.pos, to, B.CUSTOMER.speed, dt) || to !== d.seat.pos;
         d.m.group.rotation.y = Math.atan2(to.x - d.pos.x, to.z - d.pos.z);
         M.animatePerson(d.m, this.time + i, moving);
@@ -2069,7 +2197,8 @@ export class Game {
         }
       } else {
         const exit = d.car ? new THREE.Vector3(B.PARKING.gate[0], 0, B.PARKING.gate[1]) : EXIT;
-        const to = this.viaDoor(d.pos, this.viaPartition(d.pos, exit));
+        const door = this.viaDoor(d.pos, exit);
+        const to = this.inDining(d.pos) && this.inDining(door) ? this.nav(d, d.pos, door) : this.viaDoor(d.pos, this.viaPartition(d.pos, exit));
         const moving = moveTo(d.pos, to, B.CUSTOMER.speed * 1.2, dt) || to !== exit;
         if (!moving && d.car) {
           d.state = 'toCar';
@@ -2137,13 +2266,23 @@ export class Game {
         h.mode = 'back';
       }
     } else if (h.mode === 'back' && dist2(h.pos, podium) < 0.2) h.mode = 'idle';
-    const moving = moveTo(h.pos, target, B.RECEPTION.speed * this.staffMult, dt);
+    const step = this.nav(h, h.pos, target);
+    const moving = moveTo(h.pos, step, B.RECEPTION.speed * this.staffMult, dt) || step !== target;
+    if (moving) target = step;
     r.group.position.copy(h.pos);
     r.group.rotation.y = moving ? Math.atan2(target.x - h.pos.x, target.z - h.pos.z) : -Math.PI / 2;
     M.animatePerson(r, this.time + 5, moving);
   }
 
   /** ¿Tiene lo extra que pidió (o no pidió nada)? */
+  /** Si lo extra que pidió no está, espera un poco y se lleva sólo la pizza (no se traba la fila). */
+  private giveUpExtra(c: Customer, dt: number) {
+    c.xw = (c.xw ?? 0) + dt;
+    if (c.xw < B.STATION.extraWait) return false;
+    c.extra = -1;
+    if (c.bubble) c.bubble.visible = false;
+    return true;
+  }
   private extraReady(c: Customer) {
     return c.extra < 0 || (this.counter.extras[c.extra] ?? 0) > 0;
   }
@@ -2227,7 +2366,7 @@ export class Game {
         w.targets.shift();
       }
     } else target = new THREE.Vector3(0.8 + idx * 0.6, 0, -0.9);
-    target = this.viaGate(w.pos, target);
+    target = this.nav(w, w.pos, this.viaGate(w.pos, target));
     const moving = moveTo(w.pos, target, B.WAITER.speed * this.staffMult, dt);
     if (moving) w.m.group.rotation.y = Math.atan2(target.x - w.pos.x, target.z - w.pos.z);
     w.m.group.position.copy(w.pos);
@@ -2293,7 +2432,7 @@ export class Game {
         const moving = moveTo(c.pos, to, B.CUSTOMER.speed, dt) || to !== spot;
         c.m.group.rotation.y = moving ? Math.atan2(to.x - c.pos.x, to.z - c.pos.z) : Math.PI;
         M.animatePerson(c.m, this.time + i, moving);
-        if (i === 0 && !moving && this.counter.pile > 0 && this.extraReady(c)) {
+        if (i === 0 && !moving && this.counter.pile > 0 && (this.extraReady(c) || this.giveUpExtra(c, dt))) {
           c.wait += dt;
           if (c.wait >= B.CUSTOMER.serveTime) {
             const hot = this.takeFromCounter(1) > 0;
@@ -2536,7 +2675,7 @@ export class Game {
     pickup.forEach((c, i) => {
       const spot = new THREE.Vector3(this.counter.pos.x - 1.1 + (i % 4) * 0.75, 0, B.REGISTERS.frontZ + Math.floor(i / 4) * 0.85);
       const moving = walk(c, spot, i + 7, Math.PI);
-      if (!moving && i === 0 && this.counter.pile > 0 && this.extraReady(c)) {
+      if (!moving && i === 0 && this.counter.pile > 0 && (this.extraReady(c) || this.giveUpExtra(c, dt))) {
         c.wait += dt;
         if (c.wait >= B.CUSTOMER.serveTime) {
           const hot = this.takeFromCounter(1) > 0;

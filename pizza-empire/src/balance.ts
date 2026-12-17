@@ -420,6 +420,8 @@ export const STATION = {
   mini: [[3.1, 2.2], [3.1, 1.0], [3.1, -0.2], [3.1, -1.4]] as [number, number][],
   big: [[-3.1, -2.2], [-3.1, -1.0], [-3.1, 0.2], [-3.1, 1.4]] as [number, number][],
   reach: 0.7,
+  /** Segundos que espera lo extra antes de llevarse sólo la pizza. */
+  extraWait: 4,
   /** Máximo de cada producto en el mostrador. */
   counterMax: 8,
   /** Chance de que un cliente pida algo extra: base + por cada producto que haya. */
@@ -619,3 +621,6 @@ export const STORAGE = {
   /** Tachos de basura / balde (x, z). */
   bins: [[-9.4, -3.6], [5.2, -3.5]] as [number, number][],
 };
+
+/** Caminos dentro del salón: grilla que esquiva mesas, barras y boxes (para clientes, mozos y recepcionista). */
+export const NAV = { x0: -3.0, x1: 10.0, z0: -3.0, z1: 10.5, cell: 0.25, pad: 0.22, blockedCost: 30, inX: -2.95 };

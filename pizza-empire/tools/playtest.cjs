@@ -100,18 +100,19 @@ if (process.env.NOTABLES) console.log('sin servir mesas');
       if (d > 0.15) v.set(dx / d, 0, dz / d); else v.set(0, 0, 0);
       g.steer = v;
       g.update(dt);
+      if (i % 80 === 0) { window.__st = window.__st || { n: 0, last: new Map() }; for (const d of g.diners) { if (!['toSeat', 'leave', 'follow'].includes(d.state)) { window.__st.last.delete(d); continue; } const o = window.__st.last.get(d); if (o && Math.hypot(o[0] - d.pos.x, o[1] - d.pos.z) < 0.05 && o[2] === d.state) { window.__st.n++; if (window.__st.n < 6) log.push('STUCK ' + d.state + ' ' + d.pos.x.toFixed(2) + ',' + d.pos.z.toFixed(2) + ' seat ' + d.seat.pos.x.toFixed(2) + ',' + d.seat.pos.z.toFixed(2)); } window.__st.last.set(d, [d.pos.x, d.pos.z, d.state]); } }
       const t = i * dt;
       if (firstSale === null && Save.data.sold > 0) firstSale = t;
       if (t >= nextLog) { log.push(`${Math.round(t)}s p=(${p.pos.x.toFixed(1)},${p.pos.z.toFixed(1)}) carry=${p.carry} raw=${p.raw} pass=${g.bigShop ? g.pass.pile : "-"} $${Math.round(Save.data.money)} sold=${Save.data.sold} stage=${g.stage} city=${Save.data.city} q=${g.customers.length} counter=${g.counter.pile} H=${g.helpers.map(h=>`${h.pos.x.toFixed(1)},${h.pos.z.toFixed(1)}c${h.carry}r${h.raw}`).join("|")} ov=${g.ovens.map(o=>o.pile+"/"+o.baking.length).join(",")} prod=${g.production.toFixed(2)} prep=${g.prepRate.toFixed(2)} rate=${g.spawnRate().toFixed(2)} ang=${g.stats.angry} D=${JSON.stringify(g.diners.reduce((m,d)=>(m[d.state]=(m[d.state]||0)+1,m),{}))} host=${g.host.mode} DP=${g.diners.filter(d=>d.state==="toSeat").slice(0,3).map(d=>d.pos.x.toFixed(1)+","+d.pos.z.toFixed(1)+">"+d.seat.pos.x.toFixed(1)+","+d.seat.pos.z.toFixed(1)).join(" ")} st=${g.rating.toFixed(1)}`); nextLog += logStep; }
     }
     g.steer = null;
     g.paused = false;
-    return { firstSale, buys: g.buyLog, log, city: Save.data.city, stats: g.stats, sold: Save.data.sold };
+    return { stuck: window.__st ? window.__st.n : 0, firstSale, buys: g.buyLog, log, city: Save.data.city, stats: g.stats, sold: Save.data.sold };
   }, [minutes, lazy, !!process.env.NOTABLES, Number(process.env.CITY || 0), process.env.SAVEIN ? require('fs').readFileSync(process.env.SAVEIN, 'utf8') : '']);
   console.log('primera venta: ' + res.firstSale + 's');
   console.log(res.buys.map((b) => `${b.id}@${b.t}s`).join('  '));
   console.log(res.log.join('\n'));
-  console.log(`vendidas ${res.sold}, con propina ${res.stats.tips}, se fueron enojados ${res.stats.angry} (mesas ${res.stats.dinerAngry}), mozos sirvieron ${res.stats.waiterServed}, horas pico ${res.stats.rushWon}/${res.stats.rushes}`);
+  console.log(`vendidas ${res.sold}, con propina ${res.stats.tips}, se fueron enojados ${res.stats.angry} (mesas ${res.stats.dinerAngry}), mozos sirvieron ${res.stats.waiterServed}, horas pico ${res.stats.rushWon}/${res.stats.rushes}, trabados ${res.stuck}`);
   if (process.env.SHOTAT) { const [x, z] = process.env.SHOTAT.split(',').map(Number); await page.evaluate(([x, z]) => { window.__pe.game.player.pos.set(x, 0, z); }, [x, z]); await page.waitForTimeout(1500); }
   if (shot) { if (process.env.HIDEPAPER) await page.evaluate(() => document.querySelectorAll('.paperWrap').forEach((e) => e.remove())); await page.waitForTimeout(800); await page.screenshot({ path: shot }); }
   if (process.env.SHOTS && shot) { let k = 0; for (const xz of process.env.SHOTS.split(';')) { const [x, z] = xz.split(',').map(Number); await page.evaluate(([x, z]) => { window.__pe.game.player.pos.set(x, 0, z); }, [x, z]); await page.waitForTimeout(1200); await page.screenshot({ path: shot.replace('.png', `-${++k}.png`) }); } }
