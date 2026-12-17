@@ -170,14 +170,12 @@ export const LOOK = {
 type Deco = [string, number, number, number, number?, number?];
 export const DECOR = {
   kitchen: [
-    ['fridge_A_decorated', 0.6, 9.2, -7.5, -Math.PI / 2],
+    ['fridge_A_decorated', 0.6, 9.3, -5.2, -Math.PI / 2],
     ['crate_tomatoes', 0.4, -9.2, -7.9],
     ['crate_cheese', 0.4, -9.2, -7.0],
     ['crate_onions', 0.4, -9.2, -7.9, 0, 0.37],
-    ['shelf_papertowel_decorated', 0.7, 9.85, -5.9, -Math.PI / 2, 2.0],
     ['kitchencounter_sink_backsplash', 0.6, -9.3, -5.2, Math.PI / 2],
     ['dishrack_plates', 0.6, -9.3, -5.2, Math.PI / 2, 0.92],
-    ['pot_A', 0.6, 9.3, -4.0, 0, 0],
   ] as Deco[],
   mini: [
     ['crate_tomatoes', 0.38, -3.1, -1.7],
@@ -496,7 +494,7 @@ export const DINING = {
   booths: [[8.9, 7.5], [8.9, 4.9], [8.9, 2.3]] as [number, number][],
   restaurantBooths: [[8.9, -0.4]] as [number, number][],
   /** Alfombra del salón (todo el rectángulo). */
-  rug: { x0: 4.6, x1: 9.85, z0: -2.6, z0Restaurant: -2.6, z1: 10.3 },
+  rug: { x0: 4.6, x1: 9.86, z0: -2.86, z0Restaurant: -2.86, z1: 10.36 },
   /** Pedazo de alfombra entre los canteros y el salón (adelante de la caja de empleados). */
   rugFront: { x0: 3.75, z0: 3.1 },
   /** Con FAMILY TABLES las mesas son de 4 y llegan familias. */
@@ -608,4 +606,16 @@ export const DINING_PLANS = {
   belt: { x: 6.1, w: 1.0, z0: 1.8, z1: 8.4, left: 5.0, right: 7.2, stools: [2.4, 3.7, 5.0, 6.3, 7.6] },
   bistro: { tables: [[5.3, 8.4], [6.9, 8.4], [5.3, 6.4], [6.9, 6.4], [5.3, 4.4], [6.9, 4.4], [5.3, 2.4], [6.9, 2.4]] as [number, number][] },
   tiki: { x: 5.0, w: 0.8, z0: 1.8, z1: 8.4, stoolX: 5.85, stools: [2.4, 3.7, 5.0, 6.3, 7.6], tables: [[7.1, 7.7], [7.1, 5.2], [7.1, 2.6]] as [number, number][] },
+};
+
+/** Depósito de insumos en la esquina de atrás a la derecha de la cocina (con puerta). */
+export const STORAGE = {
+  x0: 7.4,
+  z1: -6.2,
+  door: [8.2, 9.2] as [number, number],
+  wallH: 2.2,
+  /** Estantes con frascos en la pared del fondo (x). */
+  backShelves: [-4.1, 0.5],
+  /** Tachos de basura / balde (x, z). */
+  bins: [[-9.4, -3.6], [5.2, -3.5]] as [number, number][],
 };

@@ -16,7 +16,7 @@
   "14": "deploy.yml",
   "15": "vite-env.d.ts",
   "16": "playtest.cjs",
-  "17": ".applyUpgrades",
+  "17": "tr",
   "18": "kenney.ts",
   "19": "HUD",
   "20": "GameState.ts",
@@ -46,5 +46,6 @@
   "44": ".updatePlayer",
   "45": ".updatePlayer",
   "46": "PerkId",
-  "47": "Joystick"
+  "47": "Joystick",
+  "48": ".updateOvens"
 }

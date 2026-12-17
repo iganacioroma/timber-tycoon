@@ -1323,3 +1323,70 @@ export function makeEiffel(h = 16) {
   g.userData.static = true;
   return g;
 }
+
+/** Estante de depósito con latas y frascos. */
+export function makeShelf() {
+  const g = new THREE.Group();
+  const wood = 0x8a6a48;
+  for (const s of [-0.5, 0.5]) g.add(box(0.06, 1.9, 0.45, wood, s, 0, 0));
+  const cols = [0xd9443a, 0xf2c230, 0x37b37e, 0xeeeeee, 0x2f7dd1];
+  for (let k = 0; k < 4; k++) {
+    const y = 0.15 + k * 0.48;
+    g.add(box(1.06, 0.05, 0.45, wood, 0, y, 0));
+    for (let i = 0; i < 4; i++) g.add(cyl(0.09, 0.22, cols[(i + k) % cols.length], -0.36 + i * 0.24, y + 0.05, 0, 8));
+  }
+  shadowAll(g);
+  g.userData.static = true;
+  return g;
+}
+/** Bolsa de harina. */
+export function makeFlourSack(x: number, z: number, rot = 0) {
+  const g = new THREE.Group();
+  g.add(box(0.45, 0.5, 0.32, 0xeee6d2, 0, 0, 0));
+  g.add(box(0.3, 0.12, 0.02, 0xc8362e, 0, 0.22, 0.17));
+  g.position.set(x, 0, z);
+  g.rotation.y = rot;
+  shadowAll(g);
+  g.userData.static = true;
+  return g;
+}
+/** Estante de pared con frascos y una tabla. */
+export function makeWallShelf() {
+  const g = new THREE.Group();
+  g.add(box(1.4, 0.05, 0.3, 0x8a6a48, 0, 0, 0));
+  const cols = [0xf2c230, 0xd9443a, 0x6b8e4e, 0xf6e7c8];
+  for (let i = 0; i < 4; i++) g.add(cyl(0.08, 0.2, cols[i], -0.5 + i * 0.33, 0.05, 0, 8));
+  g.add(box(0.5, 0.6, 0.04, 0xb07a45, 0.2, -0.65, 0.05));
+  shadowAll(g);
+  g.userData.static = true;
+  return g;
+}
+/** Riel de comandas (papelitos colgando). */
+export function makeTicketRail(len: number) {
+  const g = new THREE.Group();
+  g.add(box(len, 0.05, 0.06, 0x9aa3ad, 0, 0, 0));
+  for (let x = -len / 2 + 0.3; x < len / 2 - 0.2; x += 0.42) g.add(box(0.22, 0.3, 0.01, 0xffffff, x, -0.32, 0.03));
+  shadowAll(g);
+  g.userData.static = true;
+  return g;
+}
+/** Tacho de basura con tapa. */
+export function makeBin(x: number, z: number) {
+  const g = new THREE.Group();
+  g.add(cyl(0.25, 0.6, 0x5f6b77, 0, 0, 0, 10));
+  g.add(cyl(0.27, 0.06, 0x3a3f47, 0, 0.6, 0, 10));
+  g.position.set(x, 0, z);
+  shadowAll(g);
+  g.userData.static = true;
+  return g;
+}
+/** Lámpara colgante (sobre mesas). */
+export function makePendant(y: number, color: number) {
+  const g = new THREE.Group();
+  g.add(cyl(0.01, 3.2 - y, 0x222222, 0, y, 0, 4));
+  const shade = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.24, 12, 1, true), new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide, emissive: 0x332200 }));
+  shade.position.y = y;
+  g.add(shade);
+  g.userData.static = true;
+  return g;
+}

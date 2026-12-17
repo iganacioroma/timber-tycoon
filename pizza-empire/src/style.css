@@ -151,3 +151,5 @@ html, body {
   display: none; animation: bob 1s ease-in-out infinite;
 }
 .rush.show { display: block; }
+
+.hint { white-space: normal; max-width: 92vw; text-align: center; width: max-content; }

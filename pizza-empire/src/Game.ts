@@ -543,12 +543,15 @@ export class Game {
           const bt = M.makeBooth();
           bt.position.set(x, 0, z);
           this.world.add(bt);
+          const pd = M.makePendant(2.0, 0xf2c230);
+          pd.position.set(x, 0, z);
+          this.world.add(pd);
           this.obstacles.push({ x0: x - 0.9, x1: x + 0.9, z0: z - 1.0, z1: z + 1.0 });
           addSeats(x, z, [[-0.45, -0.75], [0.45, -0.75], [-0.45, 0.75], [0.45, 0.75]]);
         }
       }
       // si quedaron clientes de sillas que ya no existen, se van
-      for (const o of oldSeats.slice(this.seats.length)) if (o.diner && o.diner.state !== 'leave') o.diner.state = 'leave';
+      for (const o of oldSeats.slice(this.seats.length)) if (o.diner && o.diner.state !== 'leave') this.dinerLeaves(o.diner);
     }
     for (const seat of this.seats) if (seat.diner) seat.diner.seat = seat;
 
@@ -830,10 +833,12 @@ export class Game {
       // marco de la ventanilla y cartel sobre la pared
       const sx = Math.sign(cfg.spot[0]);
       const wx = sx * B.LAYOUT.big.x;
-      this.world.add(M.box(0.6, 0.12, 1.8, M.C.yellow, wx, 1.1, cfg.spot[1]));
-      for (const dz of [-0.9, 0.9]) this.world.add(M.box(0.3, 2.4, 0.2, M.C.dark, wx, 0, cfg.spot[1] + dz));
-      const sg = M.makeSign(cfg.sign, 2.6, 0.55, kind === 'drive' ? '#2f7dd1' : '#d9443a');
-      sg.position.set(wx + sx * 0.2, 2.7, cfg.spot[1]);
+      // ventanilla abierta: mostrador bajo con un toldito, sin pared arriba (se ve todo)
+      this.world.add(M.box(0.7, 0.1, 2.0, M.C.yellow, wx, 1.1, cfg.spot[1]));
+      for (const dz of [-0.95, 0.95]) this.world.add(M.cyl(0.05, 1.9, M.C.dark, wx + sx * 0.3, 1.1, cfg.spot[1] + dz, 6));
+      this.world.add(M.box(0.9, 0.06, 2.2, kind === 'drive' ? 0x2f7dd1 : 0xd9443a, wx + sx * 0.3, 3.0, cfg.spot[1]));
+      const sg = M.makeSign(cfg.sign, 2.0, 0.42, kind === 'drive' ? '#2f7dd1' : '#d9443a');
+      sg.position.set(wx + sx * 0.75, 2.75, cfg.spot[1]);
       sg.rotation.y = sx * Math.PI / 2;
       this.world.add(sg);
       const staffPad = kind === 'delivery' ? 'deliveryStaff' : 'driveStaff';
@@ -881,6 +886,59 @@ export class Game {
     if (this.bigShop) for (const d of B.DECOR.kitchen) put(d[0], d[1], d[2], d[3], d[4] ?? 0, d[5] ?? 0);
     else for (const d of B.DECOR.mini) put(d[0], d[1], d[2], d[3], d[4] ?? 0, d[5] ?? 0);
     if (Save.has('dining')) for (const d of B.DECOR.dining) put(d[0], d[1], d[2], d[3], d[4] ?? 0, d[5] ?? 0);
+  }
+
+  /**
+   * Detalles de la cocina: depósito de insumos con puerta (bolsas de harina, latas, cajones de tomate, quesos),
+   * estantes con frascos en la pared del fondo, riel de comandas sobre la ventana, tachos y balde.
+   */
+  private buildKitchenDetails(trim: number, wallC: number) {
+    const g = B.LAYOUT.big;
+    const S = B.STORAGE;
+    const add = (o: THREE.Object3D) => this.world.add(o);
+    // depósito: dos paredes y una puerta
+    const wall = (x0: number, z0: number, x1: number, z1: number) => {
+      const w = Math.max(0.2, Math.abs(x1 - x0));
+      const d = Math.max(0.2, Math.abs(z1 - z0));
+      add(M.box(w, S.wallH, d, wallC, (x0 + x1) / 2, 0, (z0 + z1) / 2));
+      add(M.box(w + 0.04, 0.08, d + 0.04, trim, (x0 + x1) / 2, S.wallH, (z0 + z1) / 2));
+      this.obstacles.push({ x0: Math.min(x0, x1) - 0.1, x1: Math.max(x0, x1) + 0.1, z0: Math.min(z0, z1) - 0.1, z1: Math.max(z0, z1) + 0.1 });
+    };
+    wall(S.x0, g.back, S.x0, S.z1);
+    wall(S.x0, S.z1, S.door[0], S.z1);
+    wall(S.door[1], S.z1, g.x, S.z1);
+    const floor = M.box(g.x - S.x0, 0.025, S.z1 - g.back, 0xb9a58a, (S.x0 + g.x) / 2, 0, (S.z1 + g.back) / 2);
+    floor.castShadow = false;
+    add(floor);
+    const sg = M.makeSign('STORAGE', 1.5, 0.32, '#5a6470');
+    sg.position.set((S.door[0] + S.door[1]) / 2, S.wallH + 0.25, S.z1 + 0.12);
+    add(sg);
+    // estantes con latas (fondo) y bolsas de harina / cajones (costado)
+    for (const sx of [S.x0 + 0.9, S.x0 + 2.0]) {
+      const sh = M.makeShelf();
+      sh.position.set(sx, 0, g.back + 0.35);
+      add(sh);
+    }
+    for (let i = 0; i < 4; i++) add(M.makeFlourSack((S.x0 + 0.45) + (i % 2) * 0.55, S.z1 - 0.5 - Math.floor(i / 2) * 0.6, i * 0.7));
+    for (const [n, x, z] of [['crate_tomatoes', g.x - 0.5, S.z1 - 0.5], ['crate_cheese', g.x - 0.5, S.z1 - 1.1], ['crate_onions', g.x - 0.5, S.z1 - 0.5]] as [string, number, number][]) {
+      const c = K2.get(n, 0, { scale: 0.4 });
+      if (!c) continue;
+      c.position.set(x, n === 'crate_onions' ? 0.37 : 0, z);
+      c.rotation.y = -Math.PI / 2;
+      add(c);
+    }
+    // estantes con frascos en la pared del fondo de la cocina (entre los hornos)
+    for (const x of S.backShelves) {
+      const sh = M.makeWallShelf();
+      sh.position.set(x, 1.6, g.back + 0.2);
+      add(sh);
+    }
+    // riel de comandas arriba de la ventana de la cocina
+    const rail = M.makeTicketRail(B.LAYOUT.pass.len);
+    rail.position.set(B.LAYOUT.pass.x, 1.75, g.kitchenWall - 0.1);
+    add(rail);
+    // tachos y balde
+    for (const [x, z] of S.bins) add(M.makeBin(x, z));
   }
 
   /** Look de la ciudad actual. */
@@ -1130,9 +1188,7 @@ export class Game {
     const xR = own.right ? g.x : B.LOTS.right.x0;
     // piso del salón (a cuadros, sólo lo que es tuyo) y de la cocina (gris)
     this.world.add(checkerFloor(xR - xL, g.front - g.kitchenWall, (xL + xR) / 2, (g.front + g.kitchenWall) / 2, floorC));
-    const kf = M.box(g.x * 2, 0.02, g.kitchenWall - g.back, 0xcfd6dc, 0, 0, (g.kitchenWall + g.back) / 2);
-    kf.castShadow = false;
-    this.world.add(kf);
+    this.world.add(tileFloor(g.x * 2, g.kitchenWall - g.back, 0, (g.kitchenWall + g.back) / 2));
     // pared del fondo con el cartel
     wall(-g.x, g.back, g.x, g.back, 3.4);
     sign(stage >= 2 ? look.sign : 'PIZZERIA', 8, 0, g.back, 3.4);
@@ -1150,8 +1206,13 @@ export class Game {
     wall(-g.x, g.back, -g.x, g.kitchenWall, 3.4);
     wall(g.x, g.back, g.x, g.kitchenWall, B.KITCHEN.frontWallH); // el costado cercano a la cámara, bajo
     // el costado izquierdo queda lejos de la cámara: alto como los vecinos, con ventanas
-    wall(xL, g.kitchenWall, xL, g.front, 3.4);
-    for (let z = g.kitchenWall + 2; z < g.front - 1; z += 2.6) this.world.add(M.box(0.08, 1.1, 1.3, 0x9fd3ee, xL + 0.2, 1.6, z));
+    if (own.left) wall(xL, g.kitchenWall, xL, g.front, 1.1);
+    else {
+      wall(xL, g.kitchenWall, xL, g.front, 3.4);
+      for (let z = g.kitchenWall + 2; z < g.front - 1; z += 2.6) this.world.add(M.box(0.08, 1.1, 1.3, 0x9fd3ee, xL + 0.2, 1.6, z));
+    }
+    // cocina con baldosas chicas y depósito de insumos
+    this.buildKitchenDetails(trim, wallC);
     wall(xR, g.kitchenWall, xR, g.front, 1.1);
     // frente con la puerta
     wall(xL, g.front, L.frontDoor[0], g.front, 1.1);
@@ -3383,6 +3444,37 @@ function fmtTime(s: number) {
   const m = Math.floor((s % 3600) / 60);
   return h ? `${h}h ${m}m` : `${Math.max(1, m)} min`;
 }
+/** Piso de cocina: baldosas blancas chicas con junta gris. */
+function tileFloor(w: number, d: number, cx: number, cz: number) {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 128;
+  const c = cv.getContext('2d')!;
+  c.fillStyle = '#e9edf0';
+  c.fillRect(0, 0, 128, 128);
+  c.fillStyle = '#dfe4e8';
+  c.fillRect(0, 0, 64, 64);
+  c.fillRect(64, 64, 64, 64);
+  c.strokeStyle = '#b8c0c8';
+  c.lineWidth = 3;
+  for (const v of [0, 64, 128]) {
+    c.beginPath();
+    c.moveTo(v, 0);
+    c.lineTo(v, 128);
+    c.moveTo(0, v);
+    c.lineTo(128, v);
+    c.stroke();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(w / 1.2, d / 1.2);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshToonMaterial({ map: tex, gradientMap: M.ramp() }));
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(cx, 0.012, cz);
+  m.receiveShadow = true;
+  return m;
+}
+
 function checkerFloor(w: number, d: number, cx: number, cz: number, colors: [string, string] = ['#f6c843', '#fff6dc']) {
   const cv = document.createElement('canvas');
   // baldosas con junta y un poco de brillo (2x2 por repetición)
