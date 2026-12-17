@@ -74,6 +74,7 @@ if (process.env.NOTABLES) console.log('sin servir mesas');
         else if (prep && g.freeOvenSlots() > 0) target = { x: prep.front.x, z: prep.front.z };
         else target = src || { x: 0, z: 0 };
       }
+      const orig = { x: target.x, z: target.z };
       // local chico: rodear el mostrador por la izquierda
       if (!g.bigShop && (p.pos.z < 3) !== (target.z < 3) && Math.abs(p.pos.z - 3) < 1.6) target = Math.abs(p.pos.x + 2.4) < 0.3 ? { x: -2.4, z: target.z < 3 ? 1.3 : 4.7 } : { x: -2.4, z: p.pos.z };
       // mostrador cerrado: salir/entrar por la puertita
@@ -115,6 +116,23 @@ if (process.env.NOTABLES) console.log('sin servir mesas');
           target = Math.abs(p.pos.x - door) < 0.5 ? far : near;
         }
       }
+      // salón y patio: usar la grilla de caminos del juego (esquiva mesas, barras y paredes)
+      if (g.bigShop) {
+        const P = p.pos.clone();
+        const T = p.pos.clone().set(orig.x, 0, orig.z);
+        if (P.x > 3.5 && P.x <= 4.9 && P.z > 3 && P.z < 4.8 && orig.x > 4.9 && orig.z > -3) target = { x: 5.1, z: 4.4 };
+        else if (g.inDining(P) && g.inDining(T) && P.x > 4.9 && P.z > -3) {
+          const n = g.nav(g.player, P, T);
+          target = { x: n.x, z: n.z };
+        }
+      }
+      // trabado contra algo: unos pasos de costado
+      window.__bk = window.__bk || { x: 0, z: 0, n: 0, j: 0, a: 0 };
+      const bk = window.__bk;
+      if (Math.hypot(p.pos.x - bk.x, p.pos.z - bk.z) < 0.02 && Math.hypot(orig.x - p.pos.x, orig.z - p.pos.z) > 0.5) bk.n++; else bk.n = 0;
+      bk.x = p.pos.x; bk.z = p.pos.z;
+      if (bk.n > 30) { bk.j = 25; bk.a = Math.random() * Math.PI * 2; bk.n = 0; }
+      if (bk.j > 0) { bk.j--; target = { x: p.pos.x + Math.cos(bk.a), z: p.pos.z + Math.sin(bk.a) }; }
       const dx = target.x - p.pos.x, dz = target.z - p.pos.z, d = Math.hypot(dx, dz);
       if (window.DBGT && i % 400 === 0) log.push('T ' + JSON.stringify([p.extras, g.counter.extras, g.stations.map(s=>[s.pile,s.pos.x,s.pos.z])]) + target.x.toFixed(1) + ',' + target.z.toFixed(1) + ' p ' + p.pos.x.toFixed(2) + ',' + p.pos.z.toFixed(2) + ' cz ' + g.counter.pos.z);
       const v = p.pos.clone();

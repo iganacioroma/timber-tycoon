@@ -98,6 +98,8 @@ interface Seat {
   dirty: THREE.Object3D | null;
   /** Mozo que va a levantar ese plato. */
   busBy: Waiter | null;
+  /** Mesa del patio (paga más). */
+  patio?: boolean;
 }
 interface Diner {
   m: M.PersonModel;
@@ -627,6 +629,13 @@ export class Game {
         addTables(b.tables);
       } else addTables(D.tables);
       if (rest) addTables(D.restaurantTables);
+      // patio de la ciudad (sector extra)
+      if (Save.has('patio')) {
+        const n0 = this.seats.length;
+        this.buildPatio();
+        addTables(B.PATIO.tables);
+        for (const st of this.seats.slice(n0)) st.patio = true;
+      }
       // boxes familiares contra la pared
       if (Save.has('hall')) {
         for (const [x, z] of rest ? [...D.booths, ...D.restaurantBooths] : D.booths) {
@@ -671,17 +680,18 @@ export class Game {
     this.buildCityExtra();
     // vereda de atrás
     this.world.add(M.box(80, 0.04, 2.2, 0xd8d2c4, 0, 0, -11.2));
-    // plaza a la derecha
-    const park = M.box(9, 0.05, 15, 0x7cc46a, 18.5, 0, 1.5);
+    // plaza a la derecha (se corre si tenés el patio)
+    const ps = Save.has('patio') ? B.PATIO.parkShift : 0;
+    const park = M.box(9, 0.05, 15, 0x7cc46a, 18.5 + ps, 0, 1.5);
     park.castShadow = false;
     this.world.add(park);
     const fountain = K.get('fountain', 6) ?? M.makeFountain();
     fountain.userData.static = true;
-    fountain.position.set(18.5, 0, 1.5);
+    fountain.position.set(18.5 + ps, 0, 1.5);
     this.world.add(fountain);
     for (const [x, z, r] of [[15.5, 6.5, 0], [21.5, 6.5, 0], [15.5, -3.5, Math.PI], [21.5, -3.5, Math.PI]]) {
       const bn = M.makeBench();
-      bn.position.set(x, 0, z);
+      bn.position.set(x + ps, 0, z);
       bn.rotation.y = r;
       this.world.add(bn);
     }
@@ -708,6 +718,7 @@ export class Game {
     // árboles de decoración
     for (const [x, z, s] of [[-13, -7, 1.2], [-15, 2, 1], [15, -6, 1.3], [22, -6, 1], [-12, 9, 0.9], [14.5, 9.5, 1], [-18, -3, 1.4], [22.5, 9.5, 1.2]]) {
       if (x < -11 && Save.has('delivery')) continue; // ahí va el playón
+      if (ps && x > 13 && x < 16 && z > -1) continue; // ahí va el patio
       const t = this.look.tree === 'palm' ? M.makePalm(s) : this.look.tree === 'cherry' ? M.makeCherry(s) : M.makeTree(s);
       t.position.set(x, 0, z);
       this.world.add(t);
@@ -875,7 +886,7 @@ export class Game {
 
     // mozos
     // el salón viene con un mozo incluido (sin mozo las mesas se enojan enseguida)
-    const wantWaiters = (['dining', 'waiter1', 'waiter2'] as B.PadId[]).filter((h) => Save.has(h)).length;
+    const wantWaiters = (['dining', 'waiter1', 'waiter2', 'waiter3'] as B.PadId[]).filter((h) => Save.has(h)).length;
     while (this.waiters.length < wantWaiters) {
       const m = M.makePerson(0x1f2d3d, { pants: 0x111111, staff: true });
       m.body.add(M.box(0.2, 0.08, 0.04, 0xd9443a, 0, 1.0, 0.21)); // moñito
@@ -1070,6 +1081,77 @@ export class Game {
     for (const [x, z] of S.bins) add(M.makeBin(x, z));
   }
 
+  /** Patio al costado del salón: piso, cerco bajo, cartel, sombrillas y decoración de la ciudad. */
+  private buildPatio() {
+    const P = B.PATIO;
+    const lk = P.looks[Save.data.city % P.looks.length];
+    const add = (o: THREE.Object3D) => this.world.add(o);
+    const floor = M.box(P.x1 - P.x0, 0.04, P.z1 - P.z0, lk.floor, (P.x0 + P.x1) / 2, 0, (P.z0 + P.z1) / 2);
+    floor.castShadow = false;
+    add(floor);
+    // juntas del piso
+    for (let x = P.x0 + 1.4; x < P.x1; x += 1.4) {
+      const j = M.box(0.03, 0.045, P.z1 - P.z0, 0x000000, x, 0, (P.z0 + P.z1) / 2);
+      (j.material as THREE.MeshToonMaterial).transparent = true;
+      (j.material as THREE.MeshToonMaterial).opacity = 0.12;
+      j.castShadow = false;
+      add(j);
+    }
+    // cerco bajo (atrás, derecha y adelante)
+    const fence = (x0: number, z0: number, x1: number, z1: number) => {
+      const w = Math.max(0.12, Math.abs(x1 - x0));
+      const d = Math.max(0.12, Math.abs(z1 - z0));
+      add(M.box(w, P.fenceH, d, lk.fence, (x0 + x1) / 2, 0, (z0 + z1) / 2));
+      add(M.box(w + 0.08, 0.08, d + 0.08, 0xffffff, (x0 + x1) / 2, P.fenceH, (z0 + z1) / 2));
+      this.obstacles.push({ x0: Math.min(x0, x1) - 0.06, x1: Math.max(x0, x1) + 0.06, z0: Math.min(z0, z1) - 0.06, z1: Math.max(z0, z1) + 0.06 });
+    };
+    fence(P.x0, P.z0, P.x1, P.z0);
+    fence(P.x1, P.z0, P.x1, P.z1);
+    fence(P.x0, P.z1, P.x1, P.z1);
+    // cartel sobre el cerco de adelante
+    const sg = M.makeSign(lk.name, 2.6, 0.5, '#' + lk.fence.toString(16).padStart(6, '0'));
+    sg.position.set((P.x0 + P.x1) / 2, 1.2, P.z1 + 0.1);
+    add(sg);
+    for (const x of [(P.x0 + P.x1) / 2 - 1.2, (P.x0 + P.x1) / 2 + 1.2]) add(M.box(0.08, 1.2, 0.08, lk.fence, x, 0, P.z1 + 0.05));
+    // sombrillas en las mesas
+    for (const [x, z] of P.tables) {
+      const u = M.makeParasol(lk.umbrella[0], lk.umbrella[1]);
+      u.position.set(x, 0, z);
+      add(u);
+    }
+    // decoración propia de la ciudad
+    if (lk.extra === 'lights') {
+      for (const z of [3.9, 6.5]) {
+        const l = M.makeStringLights(P.x1 - P.x0 - 0.6);
+        l.position.set((P.x0 + P.x1) / 2, 0, z);
+        add(l);
+      }
+    } else if (lk.extra === 'cherry') {
+      for (const [x, z] of [[15.0, 1.4], [15.0, 9.8]]) {
+        const t = M.makeCherry(0.7);
+        t.position.set(x, 0, z);
+        add(t);
+      }
+      for (const z of [3.9, 6.5]) {
+        const l = M.makeLantern();
+        l.position.set(15.2, 0, z);
+        add(l);
+      }
+    } else if (lk.extra === 'flowers') {
+      for (let x = P.x0 + 0.8; x < P.x1 - 0.4; x += 1.5) {
+        const f = M.makeFlowerPot(x % 3 < 1.5 ? 0xd9443a : 0xf2c230);
+        f.position.set(x, P.fenceH, P.z1);
+        add(f);
+      }
+    } else if (lk.extra === 'palm') {
+      for (const [x, z] of [[15.0, 1.4], [15.0, 9.8]]) {
+        const t = M.makePalm(0.8);
+        t.position.set(x, 0, z);
+        add(t);
+      }
+    }
+  }
+
   // ---------- Caminos en el salón ----------
   private navGrid: Uint8Array | null = null;
   private navVer = 0;
@@ -1077,11 +1159,14 @@ export class Game {
   /** ¿El punto está adentro del salón? */
   private inDining(v: THREE.Vector3) {
     const N = B.NAV;
-    return v.x > N.inX && v.x < N.x1 && v.z > N.z0 && v.z < N.z1 - 0.1;
+    return v.x > N.inX && v.x < this.navX1 && v.z > N.z0 && v.z < N.z1 - 0.1;
+  }
+  get navX1() {
+    return Save.has('patio') ? B.PATIO.navX1 : B.NAV.x1;
   }
   private buildNav() {
     const N = B.NAV;
-    const nx = Math.ceil((N.x1 - N.x0) / N.cell);
+    const nx = Math.ceil((this.navX1 - N.x0) / N.cell);
     const nz = Math.ceil((N.z1 - N.z0) / N.cell);
     const g = new Uint8Array(nx * nz);
     for (let iz = 0; iz < nz; iz++) {
@@ -1117,7 +1202,7 @@ export class Game {
   private navPath(from: THREE.Vector3, to: THREE.Vector3): THREE.Vector3[] {
     const N = B.NAV;
     const g = this.navGrid!;
-    const nx = Math.ceil((N.x1 - N.x0) / N.cell);
+    const nx = Math.ceil((this.navX1 - N.x0) / N.cell);
     const nz = Math.ceil((N.z1 - N.z0) / N.cell);
     const cellOf = (v: THREE.Vector3) => {
       const ix = Math.max(0, Math.min(nx - 1, Math.floor((v.x - N.x0) / N.cell)));
@@ -1496,7 +1581,10 @@ export class Game {
     }
     // cocina con baldosas chicas y depósito de insumos
     this.buildKitchenDetails(trim, wallC);
-    wall(xR, g.kitchenWall, xR, g.front, 1.1);
+    if (Save.has('patio')) {
+      wall(xR, g.kitchenWall, xR, B.PATIO.door[0], 1.1);
+      wall(xR, B.PATIO.door[1], xR, g.front, 1.1);
+    } else wall(xR, g.kitchenWall, xR, g.front, 1.1);
     // frente con la puerta
     wall(xL, g.front, L.frontDoor[0], g.front, 1.1);
     wall(L.frontDoor[1], g.front, xR, g.front, 1.1);
@@ -2240,7 +2328,7 @@ export class Game {
     const free = this.seats.filter((s) => !s.diner && !s.dirty);
     this.dinerT += dt;
     const rec = !!this.receptionist;
-    const every = B.DINING.spawnEvery / (rec ? B.RECEPTION.dinerSpawnMult : 1);
+    const every = B.DINING.spawnEvery / (rec ? B.RECEPTION.dinerSpawnMult : 1) / (Save.has('patio') ? B.PATIO.spawnMult : 1);
     const hostLine = this.diners.filter((d) => d.state === 'toHost');
     if (free.length && this.dinerT >= every && hostLine.length < 4) {
       this.dinerT = 0;
@@ -2347,7 +2435,7 @@ export class Game {
         d.m.body.rotation.x = Math.sin(this.time * 8 + i) * 0.06;
         if (d.t <= 0) {
           d.m.body.rotation.x = 0;
-          const amount = this.price() * B.DINING.priceMult * (d.hot ? B.TIP.mult : 1);
+          const amount = this.price() * B.DINING.priceMult * (d.hot ? B.TIP.mult : 1) * (d.seat.patio ? B.PATIO.priceMult : 1);
           if (d.hot) this.stats.tips++;
           this.earn(amount, d.pos, d.hot);
           this.served(d.patience / B.DINING.patience);

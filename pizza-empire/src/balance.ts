@@ -186,7 +186,7 @@ export const DECOR = {
     ['pictureframe_medium', 0.8, -3.45, 4.5, Math.PI / 2, 1.5],
   ] as Deco[],
   dining: [
-    ['cactus_medium_A', 0.9, 9.5, 9.0],
+    ['cactus_medium_A', 0.9, 9.55, -1.7],
     ['cactus_small_A', 0.9, 4.85, -2.45],
     ['pictureframe_large_A', 0.7, 5.3, -2.82, 0, 0.35],
     ['pictureframe_large_B', 0.7, 8.15, -2.82, 0, 0.35],
@@ -224,7 +224,7 @@ export const FIRST_MINUTE = {
 export type PadId =
   | 'ovenLv2' | 'bag1' | 'helper1' | 'pizzeria' | 'oven2' | 'cashier' | 'runner' | 'cashier2' | 'dining' | 'helper2' | 'waiter1' | 'reception'
   | 'fastPrep' | 'ovenLv3' | 'orderHall' | 'restaurant' | 'hall' | 'bag2' | 'delivery' | 'deliveryStaff' | 'waiter2' | 'oven3'
-  | 'drive' | 'helper3' | 'driveStaff' | 'ovenLv4' | 'newCity' | 'machine' | 'conveyor' | 'machine2' | 'dishwasher';
+  | 'drive' | 'helper3' | 'driveStaff' | 'ovenLv4' | 'newCity' | 'machine' | 'conveyor' | 'machine2' | 'dishwasher' | 'patio' | 'waiter3';
 
 export interface PadDef {
   id: PadId;
@@ -273,6 +273,8 @@ export const PADS: PadDef[] = [
   { id: 'drive', icon: '🚗', title: 'DRIVE-THRU', cost: 2200, at: [-8.4, -1.4], msg: 'DRIVE-THRU OPEN!', needs: 'delivery', minCity: 2 },
   { id: 'helper3', icon: '👨‍🍳', title: 'COOK #3', cost: 1400, at: [2, -4.7], msg: 'COOK HIRED!', needs: 'pizzeria', minCity: 1 },
   { id: 'driveStaff', icon: '🧑‍💼', title: 'DRIVE STAFF', cost: 2600, at: [-6, -1.4], msg: 'STAFF HIRED!', needs: 'drive', minCity: 2 },
+  { id: 'patio', icon: '⛱️', title: 'BUY PATIO', cost: 2400, at: [9.2, 9.6], size: 1.4, msg: 'PATIO OPEN!', needs: 'restaurant', minCity: 1, lot: 'the YARD next to the dining room' },
+  { id: 'waiter3', icon: '🤵', title: 'WAITER #4', cost: 2600, at: [9.2, 9.6], size: 1.4, msg: 'WAITER HIRED!', needs: 'patio', minCity: 1 },
   { id: 'newCity', icon: '✈️', title: 'NEW CITY', cost: 5500, at: [-8.4, 1.2], msg: '', needs: 'restaurant' },
 ];
 
@@ -638,7 +640,7 @@ export const NAV = { x0: -3.0, x1: 10.0, z0: -3.0, z1: 10.5, cell: 0.25, pad: 0.
 /** Más detalles del local: baño, perchero, pizarrón del menú, platos sucios. */
 export const EXTRAS = {
   wc: [9.4, -2.45] as [number, number],
-  coatRack: [8.6, 10.0] as [number, number],
+  coatRack: [7.6, 10.05] as [number, number],
   menuBoard: [-3.4, -2.9] as [number, number],
   sidewalkBoard: [-3.3, 11.1] as [number, number],
   dirtyPlates: [-9.3, -4.2] as [number, number],
@@ -690,4 +692,32 @@ export const DISH = {
   waiterCarry: 4,
   /** Qué tan cerca de la pileta hay que estar para lavar. */
   reach: 0.9,
+};
+
+/**
+ * Sector extra de cada ciudad (desde NY): un patio al costado del salón, con puerta en la esquina de adelante.
+ * Trae más clientes (spawnMult) y esas mesas pagan más (priceMult). Estilo distinto por ciudad (looks, mismo orden que CITIES).
+ */
+export const PATIO = {
+  x0: 10,
+  x1: 15.6,
+  z0: 0.8,
+  z1: 10.5,
+  /** Puerta en la pared derecha del salón (z desde, z hasta). */
+  door: [8.8, 10.2] as [number, number],
+  tables: [[11.6, 2.6], [13.9, 2.6], [11.6, 5.2], [13.9, 5.2], [11.6, 7.8], [13.9, 7.8]] as [number, number][],
+  fenceH: 0.7,
+  spawnMult: 1.6,
+  priceMult: 1.25,
+  /** La grilla de caminos llega hasta acá cuando tenés el patio. */
+  navX1: 15.8,
+  /** La plaza se corre a la derecha para dejar lugar. */
+  parkShift: 3.5,
+  looks: [
+    { name: 'PATIO', floor: 0xb5563f, fence: 0x2b2b2b, umbrella: [0xd9443a, 0xffffff], extra: 'lights' },
+    { name: 'STREET PATIO', floor: 0xa8513c, fence: 0x2b2b2b, umbrella: [0xd9443a, 0xffffff], extra: 'lights' },
+    { name: 'ZEN GARDEN', floor: 0xd9d1bd, fence: 0x8b5a2b, umbrella: [0xc8362e, 0xc8362e], extra: 'cherry' },
+    { name: 'TERRASSE', floor: 0x9aa0a6, fence: 0x1f3a5f, umbrella: [0x1f3a5f, 0xffffff], extra: 'flowers' },
+    { name: 'BEACH DECK', floor: 0xc89a62, fence: 0xffffff, umbrella: [0xf2c230, 0x0f9d8a], extra: 'palm' },
+  ] as { name: string; floor: number; fence: number; umbrella: [number, number]; extra: 'lights' | 'cherry' | 'flowers' | 'palm' }[],
 };

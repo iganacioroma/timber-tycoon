@@ -1576,3 +1576,42 @@ export function makeDishPit(len: number) {
   shadowAll(g);
   return g;
 }
+
+/** Sombrilla de mesa (gajos de 2 colores). */
+export function makeParasol(c1: number, c2: number) {
+  const g = new THREE.Group();
+  g.add(cyl(0.04, 2.1, 0xdddddd, 0, 0, 0, 6));
+  const n = 8;
+  for (let i = 0; i < n; i++) {
+    const geo = new THREE.ConeGeometry(1.0, 0.45, n, 1, true, (i / n) * Math.PI * 2, (Math.PI * 2) / n);
+    const m = new THREE.Mesh(geo, new THREE.MeshToonMaterial({ color: i % 2 ? c2 : c1, side: THREE.DoubleSide }));
+    m.position.y = 2.1;
+    m.castShadow = true;
+    g.add(m);
+  }
+  g.add(cyl(0.06, 0.12, 0xdddddd, 0, 2.3, 0, 6));
+  return g;
+}
+/** Guirnalda de lamparitas entre dos postes (a lo largo de x). */
+export function makeStringLights(len: number) {
+  const g = new THREE.Group();
+  g.add(cyl(0.05, 2.6, 0x2b2b2b, -len / 2, 0, 0, 6), cyl(0.05, 2.6, 0x2b2b2b, len / 2, 0, 0, 6));
+  const n = Math.max(4, Math.round(len / 0.6));
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const x = -len / 2 + t * len;
+    const y = 2.55 - Math.sin(t * Math.PI) * 0.35;
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffe08a }));
+    b.position.set(x, y, 0);
+    g.add(b);
+  }
+  return g;
+}
+/** Maceta con flores. */
+export function makeFlowerPot(color: number) {
+  const g = new THREE.Group();
+  g.add(box(0.7, 0.4, 0.35, 0x8a5a33, 0, 0, 0));
+  g.add(box(0.62, 0.12, 0.28, 0x3f8f3a, 0, 0.4, 0));
+  for (let i = 0; i < 5; i++) g.add(box(0.1, 0.1, 0.1, i % 2 ? color : 0xffffff, -0.25 + i * 0.125, 0.52, (i % 2) * 0.08 - 0.04));
+  return g;
+}
