@@ -20,6 +20,9 @@ export interface SaveData {
   awards: string[];
   /** Fama (🌟): se gana con premios y notas del diario; se gasta en mejoras para siempre. */
   fame: number;
+  /** Personaje elegido y color del delantal/gorro (-1 = todavía no eligió). */
+  lookWho: number;
+  lookColor: number;
   perks: Record<string, number>;
   /** Mejoras del mercado que ya te mostramos (para avisar las nuevas). */
   seenMarket: string[];
@@ -33,7 +36,7 @@ export interface SaveData {
 }
 
 function fresh(): SaveData {
-  return { money: 0, bought: [], city: 0, muted: false, sold: 0, playTime: 0, padPaid: {}, ratings: [], happy: 0, awards: [], fame: 0, perks: {}, seenMarket: [], lastSeen: 0, rate: 0, giftDay: '', streak: 0 };
+  return { money: 0, bought: [], city: 0, muted: false, sold: 0, playTime: 0, padPaid: {}, ratings: [], happy: 0, awards: [], fame: 0, lookWho: -1, lookColor: 0, perks: {}, seenMarket: [], lastSeen: 0, rate: 0, giftDay: '', streak: 0 };
 }
 
 export const Save = {

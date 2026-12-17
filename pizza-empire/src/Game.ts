@@ -278,15 +278,69 @@ export class Game {
     this.build(true);
     // jugador que vuelve: ganancias offline y regalo diario
     if (Save.data.sold > 0) this.welcomeBack();
-    // diario de presentación (corto, se saltea tocando)
+    this.applyPlayerLook();
+    // primera vez: elegir personaje; después el diario de presentación (corto, se saltea tocando)
+    if (Save.data.lookWho < 0) {
+      this.paused = true;
+      this.openLookPicker(() => this.introPaper());
+    } else this.introPaper();
+    this.hud.onLook = () => {
+      this.paused = true;
+      this.openLookPicker(() => (this.paused = false));
+    };
+    this.camTarget.copy(this.player.pos);
+    this.resize();
+    this.renderer.setAnimationLoop(() => this.frame());
+  }
+
+  /** Diario del principio (sólo en una partida nueva). */
+  private introPaper() {
     if (Save.data.sold === 0 && Save.data.bought.length === 0) {
       const city = B.CITIES[Save.data.city % B.CITIES.length].name;
       this.paused = true;
       this.hud.newspaper(`New pizzeria opens in ${city}!`, '"Tiny shop, big dreams," says the young owner.', true, B.PAPER.introSeconds, () => (this.paused = false));
-    }
-    this.camTarget.copy(this.player.pos);
+    } else this.paused = false;
+  }
+
+  /** Cambia el modelo del jugador según lo elegido (personaje y color de gorro/delantal). */
+  private applyPlayerLook() {
+    const L = B.LOOKS;
+    const who = L.who[Math.max(0, Save.data.lookWho) % L.who.length];
+    const col = L.colors[Save.data.lookColor % L.colors.length];
+    const old = this.player.m;
+    const m = M.makePerson(col, { who, hat: 'cap', hatColor: col, apron: col, pants: 0x2a2f3a });
+    m.group.position.copy(old.group.position);
+    m.group.rotation.copy(old.group.rotation);
+    if (this.closeUp) m.group.rotation.y = Math.PI / 4;
+    this.dyn.remove(old.group);
+    old.group.remove(this.playerRing);
+    m.group.add(this.playerRing);
+    this.dyn.add(m.group);
+    this.player.m = m;
+    this.syncPlayer();
+  }
+  /** Ventana para elegir personaje y color (se ve el cambio en vivo). */
+  private closeUp = false;
+  private openLookPicker(done: () => void) {
+    const L = B.LOOKS;
+    this.closeUp = true;
     this.resize();
-    this.renderer.setAnimationLoop(() => this.frame());
+    this.player.m.group.rotation.y = Math.PI / 4;
+    if (Save.data.lookWho < 0) Save.data.lookWho = 0;
+    this.hud.lookPicker(
+      (dw, dc) => {
+        Save.data.lookWho = (Save.data.lookWho + dw + L.who.length) % L.who.length;
+        Save.data.lookColor = (Save.data.lookColor + dc + L.colors.length) % L.colors.length;
+        this.applyPlayerLook();
+        return L.colors[Save.data.lookColor];
+      },
+      () => {
+        Save.save();
+        this.closeUp = false;
+        this.resize();
+        done();
+      },
+    );
   }
 
   // ===================================================================
@@ -439,6 +493,7 @@ export class Game {
     for (const o of this.world.children) if (o.userData.merged) (o as THREE.Mesh).geometry.dispose();
     this.world.clear();
     this.obstacles = [];
+    Object.assign(M.UNIFORM, B.UNIFORMS[Save.data.city % B.UNIFORMS.length]);
     this.navGrid = null;
     this.navVer++;
     const city = B.CITIES[Save.data.city % B.CITIES.length];
@@ -752,7 +807,7 @@ export class Game {
     // chefs
     const wantHelpers = (['helper1', 'helper2', 'helper3'] as B.PadId[]).filter((h) => Save.has(h)).length;
     while (this.helpers.length < wantHelpers) {
-      const m = M.makePerson(0x2f7dd1, { chef: true });
+      const m = M.makePerson(0x2f7dd1, { chef: true, staff: true });
       const pos = new THREE.Vector3(-3 + this.helpers.length, 0, 0);
       m.group.position.copy(pos);
       this.dyn.add(m.group);
@@ -770,7 +825,7 @@ export class Game {
 
     // empleado de mostrador (lleva de la mesada al mostrador)
     if (Save.has('runner') && !this.cashier) {
-      const m = M.makePerson(0xffb703, { pants: 0x2a2f3a, who: 'employee' });
+      const m = M.makePerson(0xffb703, { pants: 0x2a2f3a, staff: true });
       const pos = new THREE.Vector3(0, 0, B.LAYOUT.big.kitchenWall + 1.2);
       m.group.position.copy(pos);
       this.dyn.add(m.group);
@@ -784,7 +839,7 @@ export class Game {
     // el salón viene con un mozo incluido (sin mozo las mesas se enojan enseguida)
     const wantWaiters = (['dining', 'waiter1', 'waiter2'] as B.PadId[]).filter((h) => Save.has(h)).length;
     while (this.waiters.length < wantWaiters) {
-      const m = M.makePerson(0x1f2d3d, { pants: 0x111111, who: 'employee' });
+      const m = M.makePerson(0x1f2d3d, { pants: 0x111111, staff: true });
       m.body.add(M.box(0.2, 0.08, 0.04, 0xd9443a, 0, 1.0, 0.21)); // moñito
       const pos = new THREE.Vector3(3 + this.waiters.length, 0, 3.5);
       m.group.position.copy(pos);
@@ -803,7 +858,7 @@ export class Game {
       this.world.add(M.box(0.5, 1.1, 0.8, 0x5a3a1b, px - 0.7, 0, pz));
       this.world.add(M.box(0.6, 0.06, 0.9, M.C.yellow, px - 0.7, 1.1, pz));
       this.obstacles.push({ x0: px - 0.95, x1: px - 0.45, z0: pz - 0.4, z1: pz + 0.4 });
-      const r = M.makePerson(0xd94f8a, { hair: 0x1b1b1b, pants: 0x2a2f3a, who: 'femB' });
+      const r = M.makePerson(0xd94f8a, { hair: 0x1b1b1b, pants: 0x2a2f3a, staff: true });
       r.group.position.set(px, 0, pz);
       r.group.rotation.y = -Math.PI / 2;
       this.dyn.add(r.group);
@@ -847,7 +902,7 @@ export class Game {
       this.world.add(sg);
       const staffPad = kind === 'delivery' ? 'deliveryStaff' : 'driveStaff';
       if (Save.has(staffPad) && !w.staff) {
-        const m = M.makePerson(kind === 'drive' ? 0x2f7dd1 : 0xd9443a, { pants: 0x2a2f3a, who: 'employee' });
+        const m = M.makePerson(kind === 'drive' ? 0x2f7dd1 : 0xd9443a, { pants: 0x2a2f3a, staff: true });
         const pos = new THREE.Vector3(cfg.spot[0], 0, cfg.spot[1]);
         m.group.position.copy(pos);
         this.dyn.add(m.group);
@@ -890,6 +945,22 @@ export class Game {
     if (this.bigShop) for (const d of B.DECOR.kitchen) put(d[0], d[1], d[2], d[3], d[4] ?? 0, d[5] ?? 0);
     else for (const d of B.DECOR.mini) put(d[0], d[1], d[2], d[3], d[4] ?? 0, d[5] ?? 0);
     if (Save.has('dining')) for (const d of B.DECOR.dining) put(d[0], d[1], d[2], d[3], d[4] ?? 0, d[5] ?? 0);
+    const E = B.EXTRAS;
+    const at = (o: THREE.Object3D, p: [number, number], rot = 0) => {
+      o.position.set(p[0], 0, p[1]);
+      o.rotation.y = rot;
+      this.world.add(o);
+    };
+    at(M.makeSidewalkBoard(), E.sidewalkBoard, 0.3);
+    if (this.bigShop) {
+      at(M.makeMenuBoard(), E.menuBoard);
+      at(M.makeDirtyPlates(), E.dirtyPlates, Math.PI / 2);
+    }
+    if (Save.has('dining')) {
+      at(M.makeWC(this.look.trim), E.wc);
+      this.obstacles.push({ x0: E.wc[0] - 0.45, x1: E.wc[0] + 0.45, z0: E.wc[1] - 0.45, z1: E.wc[1] + 0.45 });
+      at(M.makeCoatRack(), E.coatRack);
+    }
   }
 
   /**
@@ -1250,7 +1321,9 @@ export class Game {
       const w = lot.x1 - lot.x0 - 0.6;
       const d = lot.z1 - lot.z0 - 0.6 - alley;
       const near = (lot.x0 + lot.x1) / 2 + (lot.z0 + lot.z1) / 2 > 4; // queda entre la cámara y tu local
-      const n = M.makeNeighbor(w, d, lot.color, lot.name, next.has(lot.pad), near, lot === B.LOTS.back);
+      const which = lot === B.LOTS.back ? 'back' : lot === B.LOTS.left ? 'left' : 'right';
+      const own = B.CITY_LOTS[Save.data.city % B.CITY_LOTS.length][which];
+      const n = M.makeNeighbor(w, d, own[1], own[0], next.has(lot.pad), near, lot === B.LOTS.back);
       n.position.set((lot.x0 + lot.x1) / 2, 0, (lot.z0 + lot.z1) / 2 - alley / 2);
       if (alley) {
         const ground = M.box(lot.x1 - lot.x0, 0.03, alley + 0.8, 0x8f8a80, (lot.x0 + lot.x1) / 2, 0, lot.z1 - (alley + 0.8) / 2 + 0.3);
@@ -2521,7 +2594,7 @@ export class Game {
     this.regs.forEach((r, i) => {
       const want = Save.has(B.REGISTERS.pads[i]);
       if (want && !r.staff) {
-        r.staff = M.makePerson(0x7b2cbf, { pants: 0x2a2f3a, who: 'employee' });
+        r.staff = M.makePerson(0x7b2cbf, { pants: 0x2a2f3a, staff: true });
         r.staff.group.position.set(r.x, 0, B.REGISTERS.staffZ);
         r.staff.group.rotation.y = 0;
         this.dyn.add(r.staff.group);
@@ -3448,7 +3521,7 @@ export class Game {
     const h = window.innerHeight;
     this.renderer.setSize(w, h);
     const aspect = w / h;
-    const zoom = 1 + this.stage * B.CAMERA.stageZoom;
+    const zoom = (1 + this.stage * B.CAMERA.stageZoom) * (this.closeUp ? B.CAMERA.closeUp : 1);
     let tall = (aspect < 1 ? B.CAMERA.tallPortrait : B.CAMERA.tallLandscape) * zoom;
     tall = Math.max(tall, (B.CAMERA.minUnitsWide * zoom) / aspect);
     this.camera.top = tall / 2;
@@ -3460,7 +3533,7 @@ export class Game {
 
   private updateCamera(dt: number) {
     // seguir al jugador, un poco corrido hacia el mostrador para ver a los clientes
-    const want = this.player.pos.clone().lerp(new THREE.Vector3(1.5, 0, 2), 0.35);
+    const want = this.closeUp ? this.player.pos.clone().add(new THREE.Vector3(0.6, 0, 1.4)) : this.player.pos.clone().lerp(new THREE.Vector3(1.5, 0, 2), 0.35);
     this.camTarget.lerp(want, 1 - Math.exp(-dt * B.CAMERA.follow));
     this.camera.position.copy(this.camTarget).add(CAM_OFFSET);
     this.camera.lookAt(this.camTarget);

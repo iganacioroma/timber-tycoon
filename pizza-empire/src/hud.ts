@@ -42,6 +42,7 @@ export class HUD {
       <div class="panel" id="panel">
         <div class="panelBox">
           <h3>Settings</h3>
+          <button id="lookBtn" class="ok">Change chef</button>
           <button id="reset" class="danger">Restart game</button>
           <button id="close" class="ok">Back to game</button>
         </div>
@@ -61,6 +62,10 @@ export class HUD {
       this.refreshMute();
     };
     this.refreshMute();
+    this.root.querySelector<HTMLButtonElement>('#lookBtn')!.onclick = () => {
+      this.root.querySelector('#panel')!.classList.remove('show');
+      this.onLook();
+    };
     const resetBtn = this.root.querySelector<HTMLButtonElement>('#reset')!;
     let armed = false;
     resetBtn.onclick = () => {
@@ -240,6 +245,34 @@ export class HUD {
     });
     this.root.appendChild(el);
     setTimeout(close, seconds * 1000);
+  }
+
+  /** Botón de ajustes "cambiar personaje". */
+  onLook: () => void = () => {};
+  /** Elegir personaje: flechas para el personaje y el color; el cambio se ve en el juego. */
+  lookPicker(change: (dWho: number, dColor: number) => number, done: () => void) {
+    const el = document.createElement('div');
+    el.className = 'lookPick';
+    el.innerHTML = `<div class="lpBox"><h3>Choose your chef</h3>
+      <div class="lpRow"><button data-w="-1">◀</button><span>Character</span><button data-w="1">▶</button></div>
+      <div class="lpRow"><button data-c="-1">◀</button><span>Color <i class="lpSw"></i></span><button data-c="1">▶</button></div>
+      <button class="ok lpGo">Let's cook!</button></div>`;
+    const sw = el.querySelector<HTMLElement>('.lpSw')!;
+    const paint = (c: number) => (sw.style.background = '#' + c.toString(16).padStart(6, '0'));
+    paint(change(0, 0));
+    el.querySelectorAll<HTMLButtonElement>('button[data-w],button[data-c]').forEach((b) =>
+      b.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        paint(change(Number(b.dataset.w ?? 0), Number(b.dataset.c ?? 0)));
+      }),
+    );
+    el.querySelector<HTMLButtonElement>('.lpGo')!.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      el.remove();
+      done();
+    });
+    el.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.root.appendChild(el);
   }
 
   modal(title: string, body: string, button: string, onOk: () => void) {

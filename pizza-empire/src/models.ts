@@ -1,3 +1,4 @@
+import * as B from './balance';
 /**
  * Modelos 3D low-poly hechos con código (cajas, cilindros, esferas). Arte propio, carga instantánea.
  * Unidades: 1 = aprox. 1 metro. Piso = plano XZ.
@@ -216,7 +217,32 @@ export interface PersonModel {
 /** Altura del cuerpo sentado (sobre la silla). */
 const B_SIT_Y = 0.12;
 /** Persona low-poly. chef = gorro blanco de cocinero. */
-export function makePerson(shirt: number, opts: { chef?: boolean; hair?: number; pants?: number; who?: string } = {}): PersonModel {
+/** Uniforme actual de los empleados (lo cambia el juego al mudarse de ciudad). */
+export const UNIFORM: { apron: number; hat: B.HatKind; hatColor: number } = { ...B.UNIFORMS[0] };
+let staffSeq = 0;
+/** Gorro según el tipo (en el espacio del hueso de la cabeza). */
+function makeHat(kind: B.HatKind | 'chef', color: number) {
+  const hat = new THREE.Group();
+  if (kind === 'chef') hat.add(cyl(0.2, 0.22, C.white, 0, 0, 0, 10), cyl(0.25, 0.14, C.white, 0, 0.2, 0, 10));
+  else if (kind === 'cap') {
+    hat.add(cyl(0.24, 0.1, color, 0, 0, 0, 12));
+    hat.add(box(0.3, 0.03, 0.22, color, 0, 0, 0.24));
+  } else if (kind === 'paper') {
+    hat.add(box(0.46, 0.16, 0.3, color, 0, 0, 0));
+    hat.add(box(0.47, 0.04, 0.31, 0xc0392b, 0, 0.04, 0));
+  } else if (kind === 'band') hat.add(cyl(0.255, 0.07, color, 0, -0.04, 0, 12));
+  else if (kind === 'beret') {
+    const b = cyl(0.27, 0.07, color, 0.04, 0.02, 0, 12);
+    b.rotation.z = 0.2;
+    hat.add(b);
+  } else if (kind === 'visor') {
+    hat.add(cyl(0.255, 0.05, color, 0, -0.02, 0, 12));
+    hat.add(box(0.3, 0.02, 0.2, color, 0, -0.02, 0.25));
+  }
+  return hat;
+}
+export function makePerson(shirt: number, opts: { chef?: boolean; hair?: number; pants?: number; who?: string; staff?: boolean; apron?: number; hat?: B.HatKind | 'chef'; hatColor?: number } = {}): PersonModel {
+  if (opts.staff && !opts.who) opts.who = B.STAFF_WHO[staffSeq++ % B.STAFF_WHO.length];
   const id = opts.who ?? (opts.chef ? 'employee' : KM.CUSTOMERS[(shirt ^ (opts.hair ?? 0)) % KM.CUSTOMERS.length]);
   const rig = KM.ready() ? KM.make(id, PERSON_H) : null;
   if (rig) {
@@ -224,12 +250,19 @@ export function makePerson(shirt: number, opts: { chef?: boolean; hair?: number;
     const body = new THREE.Group();
     body.add(rig.root);
     // gorro de cocinero sobre la cabeza
-    if (opts.chef && rig.head) {
-      const hat = new THREE.Group();
-      hat.add(cyl(0.2, 0.22, C.white, 0, 0, 0, 10), cyl(0.25, 0.14, C.white, 0, 0.2, 0, 10));
+    const hatKind = opts.hat ?? (opts.chef ? 'chef' : opts.staff ? UNIFORM.hat : null);
+    if (hatKind && rig.head) {
+      const hat = makeHat(hatKind, opts.hatColor ?? UNIFORM.hatColor);
       hat.scale.setScalar(0.67 / PERSON_H);
       hat.position.y = 0.36;
       rig.head.add(hat);
+    }
+    // delantal del uniforme
+    const apron = opts.apron ?? (opts.chef ? C.white : opts.staff ? UNIFORM.apron : null);
+    if (apron !== null && apron !== undefined) {
+      const a = box(0.42, 0.42, 0.03, apron, 0, 0.18, 0.25);
+      a.castShadow = false;
+      body.add(a);
     }
     const legL = new THREE.Mesh();
     const legR = new THREE.Mesh();
@@ -1387,6 +1420,92 @@ export function makePendant(y: number, color: number) {
   const shade = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.24, 12, 1, true), new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide, emissive: 0x332200 }));
   shade.position.y = y;
   g.add(shade);
+  g.userData.static = true;
+  return g;
+}
+
+/** Baño chiquito con puerta y cartel WC. */
+export function makeWC(trim: number) {
+  const g = new THREE.Group();
+  g.add(box(0.9, 2.1, 0.9, 0xf4f1ea, 0, 0, 0));
+  g.add(box(0.96, 0.08, 0.96, trim, 0, 2.1, 0));
+  g.add(box(0.55, 1.6, 0.04, 0x8a5a3b, 0, 0, 0.47));
+  g.add(cyl(0.03, 0.04, 0xf2c230, 0.18, 0.8, 0.5, 6));
+  const s = makeSign('WC', 0.5, 0.22, '#2f7dd1');
+  s.position.set(0, 1.75, 0.5);
+  g.add(s);
+  shadowAll(g);
+  g.userData.static = true;
+  return g;
+}
+/** Perchero con un par de abrigos. */
+export function makeCoatRack() {
+  const g = new THREE.Group();
+  g.add(cyl(0.04, 1.7, 0x5a3a24, 0, 0, 0, 6));
+  g.add(cyl(0.22, 0.04, 0x5a3a24, 0, 0, 0, 10));
+  g.add(box(0.28, 0.55, 0.14, 0x2f7dd1, 0.12, 1.05, 0));
+  g.add(box(0.26, 0.5, 0.14, 0xd9443a, -0.12, 1.1, 0.05));
+  shadowAll(g);
+  g.userData.static = true;
+  return g;
+}
+/** Pizarrón del menú (colgado en dos postes). */
+export function makeMenuBoard(w = 2.2) {
+  const g = new THREE.Group();
+  const cv = document.createElement('canvas');
+  cv.width = 256;
+  cv.height = 128;
+  const c = cv.getContext('2d')!;
+  c.fillStyle = '#2b3530';
+  c.fillRect(0, 0, 256, 128);
+  c.strokeStyle = '#a0784a';
+  c.lineWidth = 10;
+  c.strokeRect(5, 5, 246, 118);
+  c.fillStyle = '#ffffff';
+  c.font = 'bold 26px sans-serif';
+  c.textAlign = 'center';
+  c.fillText('MENU', 128, 36);
+  c.font = '16px sans-serif';
+  c.textAlign = 'left';
+  ['🍕 Margherita', '🍕 Pepperoni', '🥤 Drinks'].forEach((t, i) => c.fillText(t, 28, 62 + i * 22));
+  c.textAlign = 'right';
+  ['$8', '$9', '$3'].forEach((t, i) => c.fillText(t, 228, 62 + i * 22));
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const p = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 2), new THREE.MeshBasicMaterial({ map: tex }));
+  p.position.y = 2.1;
+  g.add(p);
+  for (const s of [-1, 1]) g.add(cyl(0.035, 2.1 - w / 4, 0x3a3f47, s * (w / 2 - 0.1), 0, -0.03, 6));
+  g.userData.static = true;
+  return g;
+}
+/** Pizarrón de vereda (caballete). */
+export function makeSidewalkBoard() {
+  const g = new THREE.Group();
+  const a = box(0.6, 0.9, 0.05, 0x2b3530, 0, 0, 0.12);
+  a.rotation.x = -0.25;
+  const b = box(0.6, 0.9, 0.05, 0x2b3530, 0, 0, -0.12);
+  b.rotation.x = 0.25;
+  g.add(a, b);
+  const t = makeSign('PIZZA!', 0.5, 0.18, '#2b3530');
+  t.position.set(0, 0.6, 0.27);
+  t.rotation.x = -0.25;
+  g.add(t);
+  shadowAll(g);
+  g.userData.static = true;
+  return g;
+}
+/** Pila de platos sucios en una mesita al lado de la bacha. */
+export function makeDirtyPlates() {
+  const g = new THREE.Group();
+  g.add(box(0.8, 0.8, 0.6, 0x9aa3ad, 0, 0, 0));
+  for (let k = 0; k < 2; k++) {
+    for (let i = 0; i < 5; i++) {
+      g.add(cyl(0.17, 0.03, 0xffffff, -0.18 + k * 0.36, 0.8 + i * 0.04, 0, 12));
+      if (i % 2 === 0) g.add(cyl(0.07, 0.01, 0xc0392b, -0.15 + k * 0.36, 0.83 + i * 0.04, 0.05, 6));
+    }
+  }
+  shadowAll(g);
   g.userData.static = true;
   return g;
 }

@@ -176,6 +176,8 @@ export const DECOR = {
     ['crate_onions', 0.4, -9.2, -7.9, 0, 0.37],
     ['kitchencounter_sink_backsplash', 0.6, -9.3, -5.2, Math.PI / 2],
     ['dishrack_plates', 0.6, -9.3, -5.2, Math.PI / 2, 0.92],
+    ['fridge_B', 0.6, -8.7, -2.55, 0],
+    ['cactus_medium_A', 0.9, -9.4, 9.9],
   ] as Deco[],
   mini: [
     ['crate_tomatoes', 0.38, -3.1, -1.7],
@@ -184,9 +186,10 @@ export const DECOR = {
     ['pictureframe_medium', 0.8, -3.45, 4.5, Math.PI / 2, 1.5],
   ] as Deco[],
   dining: [
-    ['cactus_medium_A', 0.9, 9.45, 9.95],
-    ['lamp_standing', 0.6, 9.5, -2.4],
+    ['cactus_medium_A', 0.9, 9.5, 9.0],
     ['cactus_small_A', 0.9, 4.9, -2.5],
+    ['pictureframe_large_A', 0.7, 5.6, -2.82, 0, 0.35],
+    ['pictureframe_large_B', 0.7, 7.3, -2.82, 0, 0.35],
   ] as Deco[],
   street: [
     ['firehydrant', 3.5, 6.6, 12.9],
@@ -559,6 +562,8 @@ export const SAVE_EVERY = 3;
 
 /** Cámara: cuántos metros entran a lo alto de la pantalla. Se aleja al crecer el local. */
 export const CAMERA = {
+  /** Zoom al elegir personaje. */
+  closeUp: 0.4,
   tallPortrait: 19,
   tallLandscape: 14,
   /** +% de alejamiento por etapa del local. */
@@ -624,3 +629,38 @@ export const STORAGE = {
 
 /** Caminos dentro del salón: grilla que esquiva mesas, barras y boxes (para clientes, mozos y recepcionista). */
 export const NAV = { x0: -3.0, x1: 10.0, z0: -3.0, z1: 10.5, cell: 0.25, pad: 0.22, blockedCost: 30, inX: -2.95 };
+
+/** Más detalles del local: baño, perchero, pizarrón del menú, platos sucios. */
+export const EXTRAS = {
+  wc: [9.4, -2.45] as [number, number],
+  coatRack: [8.6, 10.0] as [number, number],
+  menuBoard: [-3.4, -2.9] as [number, number],
+  sidewalkBoard: [-3.3, 11.1] as [number, number],
+  dirtyPlates: [-9.3, -4.2] as [number, number],
+};
+
+/** Uniforme de los empleados en cada ciudad (delantal y gorro). Mismo orden que CITIES. */
+export type HatKind = 'cap' | 'paper' | 'band' | 'beret' | 'visor';
+export const UNIFORMS: { apron: number; hat: HatKind; hatColor: number }[] = [
+  { apron: 0x2c6f4f, hat: 'cap', hatColor: 0xc8362e },
+  { apron: 0xffffff, hat: 'paper', hatColor: 0xffffff },
+  { apron: 0x2b2b2b, hat: 'band', hatColor: 0xffffff },
+  { apron: 0x1f3a5f, hat: 'beret', hatColor: 0x1b1b1b },
+  { apron: 0x0f9d8a, hat: 'visor', hatColor: 0xf2c230 },
+];
+/** Empleados: se alternan hombres y mujeres. */
+export const STAFF_WHO = ['maleB', 'femA', 'maleD', 'femC', 'maleF', 'femE', 'maleG', 'femD', 'maleC', 'femF'];
+/** Personajes y colores para elegir al empezar. */
+export const LOOKS = {
+  who: ['maleA', 'femA', 'maleE', 'femB', 'maleC', 'femF'],
+  colors: [0xd9443a, 0x2f7dd1, 0x37b37e, 0xf2c230, 0x9b5de5, 0x222222],
+};
+
+/** Negocios vecinos de cada ciudad (los que vas comprando): [nombre, color]. Mismo orden que CITIES. */
+export const CITY_LOTS: Record<'back' | 'left' | 'right', [string, number]>[] = [
+  { back: ['📦 WAREHOUSE', 0x9aa5b1], left: ['🧺 LAUNDRY', 0x8ecae6], right: ['👟 SHOES', 0xf4a3b5] },
+  { back: ['🚚 DEPOT', 0x8a7f72], left: ['💈 BARBER', 0xe9c46a], right: ['🥯 DELI', 0x90be6d] },
+  { back: ['🏭 STORAGE', 0xa3a3b5], left: ['🎤 KARAOKE', 0xcdb4db], right: ['🕹️ ARCADE', 0x8ecae6] },
+  { back: ['🍷 CELLAR', 0x9c8b7a], left: ['🌷 FLOWERS', 0xf7b2bd], right: ['🥐 BAKERY', 0xf4d58d] },
+  { back: ['🛶 BOATHOUSE', 0x7fb7be], left: ['🏄 SURF SHOP', 0x48cae4], right: ['🥥 JUICE BAR', 0xf4a261] },
+];
