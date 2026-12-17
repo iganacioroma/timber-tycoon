@@ -120,6 +120,19 @@ export class HUD {
     this.statsEl.innerHTML = `<span>⭐ ${rating.toFixed(1)}</span><span>😊 ${fmt(served)}</span><span>🏆 ${awards}</span><span>🌟 ${fame}</span>`;
   }
 
+  /** Cartelito de hora pico con los segundos que quedan (null = no hay). */
+  setRush(secs: number | null) {
+    let el = this.root.querySelector<HTMLElement>('#rush');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'rush';
+      el.className = 'rush';
+      this.root.appendChild(el);
+    }
+    el.classList.toggle('show', secs !== null);
+    if (secs !== null) el.textContent = `🔥 RUSH HOUR · ${secs}s · prices x1.5`;
+  }
+
   setGoal(label: string, frac: number) {
     this.goalFill.style.width = `${Math.max(0, Math.min(1, frac)) * 100}%`;
     if (this.goalText.textContent !== label) this.goalText.textContent = label;

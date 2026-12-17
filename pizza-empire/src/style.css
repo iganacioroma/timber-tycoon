@@ -143,3 +143,11 @@ html, body {
 @media (max-width: 520px) {
   .goal { position: fixed; top: calc(max(8px, env(safe-area-inset-top)) + 50px); left: 8px; right: 8px; width: auto; }
 }
+
+.rush {
+  position: absolute; top: calc(max(8px, env(safe-area-inset-top)) + 84px); left: 50%; transform: translateX(-50%);
+  background: linear-gradient(90deg, #ff5a1f, #ffb703); color: #fff; font-weight: 900; font-size: 14px;
+  padding: 5px 14px; border-radius: 14px; border: 2px solid #fff; text-shadow: 0 1px 2px #000; white-space: nowrap;
+  display: none; animation: bob 1s ease-in-out infinite;
+}
+.rush.show { display: block; }

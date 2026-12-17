@@ -195,7 +195,7 @@ export class Game {
   preps: Prep[] = [];
   counter = { pos: new THREE.Vector3(...[B.COUNTER_AT[0], 0, B.COUNTER_AT[1]]), pile: 0, pileGroup: new THREE.Group(), hot: [] as boolean[], extras: [] as number[], extrasGroups: [] as THREE.Group[] };
   /** Estadísticas para el bot: clientes que se fueron enojados y propinas cobradas. */
-  stats = { angry: 0, tips: 0, waiterServed: 0, dinerAngry: 0 };
+  stats = { angry: 0, tips: 0, waiterServed: 0, dinerAngry: 0, rushes: 0, rushWon: 0 };
   customers: Customer[] = [];
   helpers: Helper[] = [];
   /** Ventanillas de delivery y auto-pizza. */
@@ -405,7 +405,7 @@ export class Game {
   }
   price() {
     const st = B.STAGES[this.stage];
-    return Math.round(B.CUSTOMER.price * st.priceMult * B.cityIncomeMult(Save.data.city) * this.perkMult('quality'));
+    return Math.round(B.CUSTOMER.price * st.priceMult * B.cityIncomeMult(Save.data.city) * this.perkMult('quality') * (this.rushLeft > 0 ? B.RUSH.priceMult : 1));
   }
   cost(def: { cost: number }) {
     return Math.round(def.cost * B.cityCostMult(Save.data.city));
@@ -476,11 +476,12 @@ export class Game {
       const D = B.DINING;
       // alfombra: un rectángulo grande con todas las mesas
       const rz0 = rest ? D.rug.z0Restaurant : D.rug.z0;
-      const rug = M.box(D.rug.x1 - D.rug.x0, 0.02, D.rug.z1 - rz0, rest ? 0xb5303a : 0xc94f4f, (D.rug.x0 + D.rug.x1) / 2, 0.01, (rz0 + D.rug.z1) / 2);
+      const rugC = Save.data.city % B.CITY_LOOK.length === 0 ? (rest ? 0xb5303a : 0xc94f4f) : this.look.rug;
+      const rug = M.box(D.rug.x1 - D.rug.x0, 0.02, D.rug.z1 - rz0, rugC, (D.rug.x0 + D.rug.x1) / 2, 0.01, (rz0 + D.rug.z1) / 2);
       rug.castShadow = false;
       this.world.add(rug);
       const rf = D.rugFront;
-      const rug2 = M.box(D.rug.x0 - rf.x0 + 0.01, 0.02, D.rug.z1 - rf.z0, rest ? 0xb5303a : 0xc94f4f, (rf.x0 + D.rug.x0) / 2, 0.01, (rf.z0 + D.rug.z1) / 2);
+      const rug2 = M.box(D.rug.x0 - rf.x0 + 0.01, 0.02, D.rug.z1 - rf.z0, rugC, (rf.x0 + D.rug.x0) / 2, 0.01, (rf.z0 + D.rug.z1) / 2);
       rug2.castShadow = false;
       this.world.add(rug2);
       const addSeats = (x: number, z: number, spots: [number, number][]) => {
@@ -490,14 +491,52 @@ export class Game {
         }
       };
       // mesas de 2, de costado
-      for (const [x, z] of rest ? [...D.tables, ...D.restaurantTables] : D.tables) {
-        const t = M.makeTable(2);
-        t.rotation.y = Math.PI / 2;
-        t.position.set(x, 0, z);
-        this.world.add(t);
-        this.obstacles.push({ x0: x - 0.4, x1: x + 0.4, z0: z - 0.4, z1: z + 0.4 });
-        addSeats(x, z, [[0, -0.85], [0, 0.85]]);
-      }
+      const addTables = (list: [number, number][], gap = 0.85) => {
+        for (const [x, z] of list) {
+          const t = M.makeTable(2);
+          t.rotation.y = Math.PI / 2;
+          t.position.set(x, 0, z);
+          this.world.add(t);
+          this.obstacles.push({ x0: x - 0.4, x1: x + 0.4, z0: z - 0.4, z1: z + 0.4 });
+          addSeats(x, z, [[0, -gap], [0, gap]]);
+        }
+      };
+      /** Barra a lo largo de z con banquetas (cada banqueta es un lugar con su plato enfrente). */
+      const addBar = (x: number, w: number, z0: number, z1: number, body: number, top: number, sides: [number, number[]][]) => {
+        const bar = M.makeBar(z1 - z0, w, body, top);
+        bar.position.set(x, 0, (z0 + z1) / 2);
+        this.world.add(bar);
+        this.obstacles.push({ x0: x - w / 2, x1: x + w / 2, z0, z1 });
+        for (const [sx, zs] of sides) {
+          for (const z of zs) {
+            const st = M.makeStool(this.look.trim);
+            st.position.set(sx, 0, z);
+            this.world.add(st);
+            const tx = x + Math.sign(sx - x) * (w / 2 - 0.12);
+            addSeats(tx, z, [[sx - tx, 0]]);
+          }
+        }
+        return bar;
+      };
+      const plan = this.look.dining;
+      const P2 = B.DINING_PLANS;
+      if (plan === 'bar') {
+        const b = P2.bar;
+        addBar(b.x, b.w, b.z0, b.z1, 0xc0392b, 0xd9dde2, [[b.stoolX, b.stools]]);
+      } else if (plan === 'belt') {
+        const b = P2.belt;
+        const bar = addBar(b.x, b.w, b.z0, b.z1, 0x8a5a33, 0xe8d6a8, [[b.left, b.stools], [b.right, b.stools]]);
+        const belt = M.makeSushiBelt(b.z1 - b.z0, b.w);
+        belt.position.copy(bar.position);
+        this.world.add(belt);
+      } else if (plan === 'bistro') {
+        addTables(P2.bistro.tables, 0.75);
+      } else if (plan === 'tiki') {
+        const b = P2.tiki;
+        addBar(b.x, b.w, b.z0, b.z1, 0xb08850, 0x7a5a32, [[b.stoolX, b.stools]]);
+        addTables(b.tables);
+      } else addTables(D.tables);
+      if (rest) addTables(D.restaurantTables);
       // boxes familiares contra la pared
       if (Save.has('hall')) {
         for (const [x, z] of rest ? [...D.booths, ...D.restaurantBooths] : D.booths) {
@@ -522,12 +561,14 @@ export class Game {
       const h = 3.5 + ((k * 5) % 3) * 1.2;
       const hs = K.get(K.BUILDINGS[k % K.BUILDINGS.length], w) ?? M.makeTownHouse(w, h, palette[k % palette.length], k);
       hs.position.set(bx + w / 2, 0, -14.5);
+      if (this.look.tall !== 1) hs.scale.y *= this.look.tall * (k % 2 ? 1.25 : 0.85);
       hs.userData.static = true;
       if (K.ready('bA')) hs.rotation.y = Math.PI; // la fachada de Kenney mira hacia el local
       this.world.add(hs);
       bx += w + 0.4;
       k++;
     }
+    this.buildCityExtra();
     // vereda de atrás
     this.world.add(M.box(80, 0.04, 2.2, 0xd8d2c4, 0, 0, -11.2));
     // plaza a la derecha
@@ -567,7 +608,7 @@ export class Game {
     // árboles de decoración
     for (const [x, z, s] of [[-13, -7, 1.2], [-15, 2, 1], [15, -6, 1.3], [22, -6, 1], [-12, 9, 0.9], [14.5, 9.5, 1], [-18, -3, 1.4], [22.5, 9.5, 1.2]]) {
       if (x < -11 && Save.has('delivery')) continue; // ahí va el playón
-      const t = M.makeTree(s);
+      const t = this.look.tree === 'palm' ? M.makePalm(s) : this.look.tree === 'cherry' ? M.makeCherry(s) : M.makeTree(s);
       t.position.set(x, 0, z);
       this.world.add(t);
     }
@@ -842,6 +883,41 @@ export class Game {
     if (Save.has('dining')) for (const d of B.DECOR.dining) put(d[0], d[1], d[2], d[3], d[4] ?? 0, d[5] ?? 0);
   }
 
+  /** Look de la ciudad actual. */
+  get look() {
+    return B.CITY_LOOK[Save.data.city % B.CITY_LOOK.length];
+  }
+  /** Lo que hace única a cada ciudad afuera: rascacielos, farolitos, la torre, el mar. */
+  private buildCityExtra() {
+    const ex = this.look.extra;
+    const g = B.LAYOUT.big;
+    if (ex === 'lanterns') {
+      for (let x = -9; x <= 9; x += 1.8) {
+        const l = M.makeLantern();
+        l.position.set(x, 3.0, (this.bigShop ? g.front : B.LAYOUT.mini.front) + 0.5);
+        this.world.add(l);
+      }
+    } else if (ex === 'eiffel') {
+      const t = M.makeEiffel(18);
+      t.position.set(-6, 0, -30);
+      this.world.add(t);
+    } else if (ex === 'sea') {
+      const sea = M.box(200, 0.04, 40, 0x3fb6d9, 0, 0.02, -40);
+      sea.castShadow = false;
+      this.world.add(sea);
+      const sand = M.box(200, 0.03, 6, 0xf3dc9e, 0, 0.01, -18.5);
+      sand.castShadow = false;
+      this.world.add(sand);
+    } else if (ex === 'skyline') {
+      for (let i = 0; i < 8; i++) {
+        const h = 14 + ((i * 7) % 5) * 3;
+        const t = M.box(5, h, 5, [0x8a94a6, 0x6f7b8f, 0xa8b0bd][i % 3], -30 + i * 8.5, 0, -24 - (i % 2) * 4);
+        this.world.add(t);
+        for (let y = 2; y < h - 1; y += 2.2) this.world.add(M.box(5.05, 0.5, 5.05, 0xcfe6f5, -30 + i * 8.5, y, -24 - (i % 2) * 4));
+      }
+    }
+  }
+
   private mergeStatic() {
     this.world.updateMatrixWorld(true);
     const inv = new THREE.Matrix4().copy(this.world.matrixWorld).invert();
@@ -1007,8 +1083,12 @@ export class Game {
   /** Paredes, pisos y muebles fijos del local según la etapa. */
   private buildShop(stage: number) {
     const L = B.LAYOUT;
-    const wallC = stage >= 2 ? 0xf7f1e8 : M.C.wall;
-    const trim = stage >= 2 ? 0x2c6f4f : M.C.roof;
+    const look = this.look;
+    const napoli = Save.data.city % B.CITY_LOOK.length === 0;
+    const wallC = stage >= 2 || !napoli ? look.wall : M.C.wall;
+    const trim = stage >= 2 || !napoli ? look.trim : M.C.roof;
+    const signBg = stage >= 2 || !napoli ? look.signBg : '#c8362e';
+    const floorC: [string, string] = napoli ? ['#f6c843', '#fff6dc'] : look.floor;
     /** Pared de (x0,z0) a (x1,z1) (sólo horizontales o verticales). También frena al jugador. */
     const wall = (x0: number, z0: number, x1: number, z1: number, h: number, color = wallC) => {
       const w = Math.max(0.3, Math.abs(x1 - x0));
@@ -1020,14 +1100,14 @@ export class Game {
       this.obstacles.push({ x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2 });
     };
     const sign = (text: string, w: number, x: number, z: number, h: number) => {
-      const sg = M.makeSign(text, w, w * 0.18, stage >= 2 ? '#2c6f4f' : '#c8362e');
+      const sg = M.makeSign(text, w, w * 0.18, signBg);
       sg.position.set(x, h + w * 0.12, z + 0.18);
       this.world.add(sg);
     };
     if (stage === 0) {
       // local chico: horno a la vista, mostrador al frente
       const m = L.mini;
-      this.world.add(checkerFloor(m.x * 2, m.front - m.back, 0, (m.front + m.back) / 2));
+      this.world.add(checkerFloor(m.x * 2, m.front - m.back, 0, (m.front + m.back) / 2, floorC));
       wall(-m.x, m.back, m.x, m.back, 2.6);
       wall(-m.x, m.back, -m.x, -0.3, 2.6);
       wall(m.x, m.back, m.x, -0.3, 2.6);
@@ -1036,7 +1116,7 @@ export class Game {
       wall(m.x, -0.3, m.x, m.front, 1.1);
       wall(-m.x, m.front, L.frontDoor[0], m.front, 1.1);
       wall(L.frontDoor[1], m.front, m.x, m.front, 1.1);
-      const portal = M.makeEntrance(L.frontDoor[1] - L.frontDoor[0], trim, wallC, 'PIZZA EMPIRE', '#c8362e');
+      const portal = M.makeEntrance(L.frontDoor[1] - L.frontDoor[0], trim, wallC, 'PIZZA EMPIRE', signBg);
       portal.position.set((L.frontDoor[0] + L.frontDoor[1]) / 2, 0, m.front);
       this.world.add(portal);
       sign('PIZZA', 4.2, 0, m.back, 2.6);
@@ -1049,13 +1129,13 @@ export class Game {
     const xL = own.left ? -g.x : B.LOTS.left.x1;
     const xR = own.right ? g.x : B.LOTS.right.x0;
     // piso del salón (a cuadros, sólo lo que es tuyo) y de la cocina (gris)
-    this.world.add(checkerFloor(xR - xL, g.front - g.kitchenWall, (xL + xR) / 2, (g.front + g.kitchenWall) / 2));
+    this.world.add(checkerFloor(xR - xL, g.front - g.kitchenWall, (xL + xR) / 2, (g.front + g.kitchenWall) / 2, floorC));
     const kf = M.box(g.x * 2, 0.02, g.kitchenWall - g.back, 0xcfd6dc, 0, 0, (g.kitchenWall + g.back) / 2);
     kf.castShadow = false;
     this.world.add(kf);
     // pared del fondo con el cartel
     wall(-g.x, g.back, g.x, g.back, 3.4);
-    sign(stage >= 2 ? 'RISTORANTE' : 'PIZZERIA', 8, 0, g.back, 3.4);
+    sign(stage >= 2 ? look.sign : 'PIZZERIA', 8, 0, g.back, 3.4);
     // pared de la cocina: ventana con la mesada en el medio y puerta a la derecha
     const pl = L.pass.len / 2;
     // pared de la cocina bajita para ver todo lo que pasa adentro
@@ -1079,7 +1159,7 @@ export class Game {
     // portal de entrada: columnas, dintel con cartel grande, toldo y puertas de vidrio abiertas
     const dw = L.frontDoor[1] - L.frontDoor[0];
     const dc = (L.frontDoor[0] + L.frontDoor[1]) / 2;
-    const portal = M.makeEntrance(dw, trim, wallC, stage >= 2 ? 'RISTORANTE' : 'PIZZA EMPIRE', stage >= 2 ? '#2c6f4f' : '#c8362e');
+    const portal = M.makeEntrance(dw, trim, wallC, stage >= 2 ? look.sign : 'PIZZA EMPIRE', signBg);
     portal.position.set(dc, 0, g.front);
     this.world.add(portal);
     // esquinas del frente con columna alta para que el local tenga volumen
@@ -1306,6 +1386,7 @@ export class Game {
     Save.data.playTime += dt;
     this.updatePlayer(dt);
     this.updateStreet(dt);
+    this.updateRush(dt);
     this.rateT += dt;
     if (this.rateT >= 10) {
       const r = this.earnAcc / this.rateT;
@@ -1334,6 +1415,47 @@ export class Game {
     if (this.saveT > B.SAVE_EVERY) {
       this.saveT = 0;
       this.persist();
+    }
+  }
+
+  /** Hora pico: tiempo hasta la próxima, segundos que quedan, enojados al empezar y plata ganada. */
+  rushT: number = B.RUSH.firstAt;
+  rushLeft = 0;
+  get rushPatience() {
+    return this.rushLeft > 0 ? B.RUSH.patienceMult : 1;
+  }
+  private rushAngry0 = 0;
+  private rushEarn = 0;
+  private updateRush(dt: number) {
+    const R = B.RUSH;
+    if (!Save.has(R.needs)) return;
+    if (this.rushLeft > 0) {
+      this.rushLeft -= dt;
+      this.hud.setRush(Math.ceil(Math.max(0, this.rushLeft)));
+      if (this.rushLeft <= 0) {
+        this.rushLeft = 0;
+        this.hud.setRush(null);
+        const angry = this.stats.angry - this.rushAngry0;
+        this.stats.rushes = (this.stats.rushes || 0) + 1;
+        if (angry <= R.maxAngry) {
+          const bonus = Math.round(this.rushEarn * R.bonusShare);
+          Save.data.money += bonus;
+          this.stats.rushWon = (this.stats.rushWon || 0) + 1;
+          this.hud.banner(`RUSH SURVIVED! +$${fmt(bonus)}`, true);
+          Sound.fanfare();
+        } else this.hud.banner(`Rush over · ${angry} left angry`);
+      }
+      return;
+    }
+    this.rushT -= dt;
+    if (this.rushT <= 0) {
+      this.rushT = R.every;
+      this.rushLeft = R.duration;
+      this.rushAngry0 = this.stats.angry;
+      this.rushEarn = 0;
+      this.hud.banner('🔥 RUSH HOUR! 🔥', true);
+      this.hud.setRush(R.duration);
+      Sound.fanfare();
     }
   }
 
@@ -1856,7 +1978,7 @@ export class Game {
           d.bubble.visible = true;
         }
       } else if (d.state === 'wait') {
-        d.patience -= dt;
+        d.patience -= dt * this.rushPatience;
         d.bubble.position.y = 2.5 + Math.sin(this.time * 4 + i) * 0.08;
         const frac = d.patience / B.DINING.patience;
         d.bar.visible = frac < B.CUSTOMER.patienceShowBelow;
@@ -2055,7 +2177,7 @@ export class Game {
   spawnRate() {
     const base = Math.max(B.CUSTOMER.minRate, B.CUSTOMER.demandFactor * Math.min(this.production, this.prepRate));
     // buena fama = viene más gente
-    return base * (B.RATING.demandBase + B.RATING.demandPerStar * this.rating) * this.perkMult('ads');
+    return base * (B.RATING.demandBase + B.RATING.demandPerStar * this.rating) * this.perkMult('ads') * (this.rushLeft > 0 ? B.RUSH.spawnMult : 1);
   }
 
   private updateCustomers(dt: number) {
@@ -2304,7 +2426,7 @@ export class Game {
       return moving;
     };
     const patience = (c: Customer, rate: number, max: number) => {
-      c.patience -= dt * rate;
+      c.patience -= dt * rate * this.rushPatience;
       const frac = c.patience / max;
       c.bar.visible = frac < B.CUSTOMER.patienceShowBelow;
       if (c.bar.visible) {
@@ -2486,7 +2608,7 @@ export class Game {
       v.bubble.visible = i === 0 && !moving;
       if (i === 0 && !moving) {
         v.bubble.position.y = 2.9 + Math.sin(this.time * 4) * 0.08;
-        v.patience -= dt;
+        v.patience -= dt * this.rushPatience;
       } else if (!moving) v.patience -= dt * 0.5;
       const frac = v.patience / cfg.patience;
       v.bar.visible = frac < B.CUSTOMER.patienceShowBelow;
@@ -2791,6 +2913,7 @@ export class Game {
     amount = Math.round(amount);
     Save.data.money += amount;
     this.earnAcc += amount;
+    if (this.rushLeft > 0) this.rushEarn += amount;
     if (tip) Sound.tip();
     else Sound.coin();
     const sp = this.toScreen(at.clone().add(new THREE.Vector3(0, 2, 0)));
@@ -3260,7 +3383,7 @@ function fmtTime(s: number) {
   const m = Math.floor((s % 3600) / 60);
   return h ? `${h}h ${m}m` : `${Math.max(1, m)} min`;
 }
-function checkerFloor(w: number, d: number, cx: number, cz: number) {
+function checkerFloor(w: number, d: number, cx: number, cz: number, colors: [string, string] = ['#f6c843', '#fff6dc']) {
   const cv = document.createElement('canvas');
   // baldosas con junta y un poco de brillo (2x2 por repetición)
   const S = 256;
@@ -3269,8 +3392,8 @@ function checkerFloor(w: number, d: number, cx: number, cz: number) {
   const tile = (x: number, y: number, light: boolean) => {
     const h = S / 2;
     const grad = c.createLinearGradient(x, y, x + h, y + h);
-    grad.addColorStop(0, light ? '#fff6dc' : '#f6c843');
-    grad.addColorStop(1, light ? '#f7e6bd' : '#eab42e');
+    grad.addColorStop(0, light ? colors[1] : colors[0]);
+    grad.addColorStop(1, light ? colors[1] : colors[0]);
     c.fillStyle = grad;
     c.fillRect(x, y, h, h);
     c.fillStyle = 'rgba(255,255,255,0.35)';

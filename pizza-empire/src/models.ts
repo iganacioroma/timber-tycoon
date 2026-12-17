@@ -1226,3 +1226,100 @@ export function makeRamp(a: THREE.Vector3, b: THREE.Vector3) {
   shadowAll(g);
   return g;
 }
+
+
+// ---------- Ciudades ----------
+/** Barra larga (a lo largo de z) con tapa de otro color. Alto 0.72 (ahí apoyan los platos). */
+export function makeBar(len: number, w: number, body: number, top: number) {
+  const g = new THREE.Group();
+  g.add(box(w - 0.1, 0.66, len - 0.1, body, 0, 0, 0));
+  g.add(box(w, 0.06, len, top, 0, 0.66, 0));
+  shadowAll(g);
+  g.userData.static = true;
+  return g;
+}
+/** Banqueta alta de barra. */
+export function makeStool(color: number) {
+  const k = kay('chair_stool', 0.62);
+  if (k) return k;
+  const g = new THREE.Group();
+  g.add(cyl(0.05, 0.45, 0x9aa3ad, 0, 0, 0, 6));
+  g.add(cyl(0.24, 0.08, color, 0, 0.45, 0, 12));
+  shadowAll(g);
+  g.userData.static = true;
+  return g;
+}
+/** Cinta de platitos de colores arriba de una barra (Tokio). */
+export function makeSushiBelt(len: number, w: number) {
+  const g = new THREE.Group();
+  g.add(box(w * 0.7, 0.03, len - 0.3, 0x444a52, 0, 0.72, 0));
+  const cols = [0xd9443a, 0x2f7dd1, 0xf2c230, 0x37b37e];
+  for (let z = -len / 2 + 0.5, i = 0; z < len / 2 - 0.3; z += 0.55, i++) {
+    g.add(cyl(0.14, 0.03, cols[i % cols.length], (i % 2 ? 0.12 : -0.12) * w, 0.75, z, 10));
+  }
+  shadowAll(g);
+  g.userData.static = true;
+  return g;
+}
+/** Cerezo (copa rosa). */
+export function makeCherry(s = 1) {
+  const g = new THREE.Group();
+  g.add(cyl(0.16 * s, 1.1 * s, 0x6b4a3a));
+  for (const [x, y, z, r] of [[0, 1.7, 0, 0.85], [0.5, 1.5, 0.2, 0.55], [-0.45, 1.55, -0.2, 0.6]]) {
+    const c = new THREE.Mesh(new THREE.IcosahedronGeometry(r * s, 0), mat(0xf5a3c7));
+    c.position.set(x * s, y * s, z * s);
+    g.add(c);
+  }
+  shadowAll(g);
+  g.userData.static = true;
+  return g;
+}
+/** Palmera. */
+export function makePalm(s = 1) {
+  const g = new THREE.Group();
+  for (let i = 0; i < 5; i++) {
+    const t = cyl((0.16 - i * 0.015) * s, 0.62 * s, 0xa07a4f, 0.06 * i * s, 0.6 * i * s, 0, 7);
+    g.add(t);
+  }
+  const top = new THREE.Vector3(0.3 * s, 3.0 * s, 0);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const leaf = box(1.5 * s, 0.06, 0.4 * s, 0x3f9a3a);
+    leaf.position.set(top.x + Math.cos(a) * 0.65 * s, top.y - 0.15 * s, Math.sin(a) * 0.65 * s);
+    leaf.rotation.y = -a;
+    leaf.rotation.z = -0.35;
+    g.add(leaf);
+  }
+  shadowAll(g);
+  g.userData.static = true;
+  return g;
+}
+/** Farolito de papel rojo (Tokio). */
+export function makeLantern() {
+  const g = new THREE.Group();
+  const l = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshLambertMaterial({ color: 0xe23b3b, emissive: 0x5a0d0d }));
+  l.scale.y = 1.3;
+  g.add(l);
+  g.add(box(0.2, 0.05, 0.2, 0x2b2b2b, 0, 0.27, 0), box(0.2, 0.05, 0.2, 0x2b2b2b, 0, -0.32, 0));
+  g.userData.static = true;
+  return g;
+}
+/** Torre de hierro a lo lejos (París). */
+export function makeEiffel(h = 16) {
+  const g = new THREE.Group();
+  const c = 0x6d5a4a;
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const leg = box(0.5, h * 0.35, 0.5, c);
+    leg.position.set(sx * h * 0.09, 0, sz * h * 0.09);
+    leg.rotation.z = -sx * 0.22;
+    leg.rotation.x = sz * 0.22;
+    g.add(leg);
+  }
+  g.add(box(h * 0.3, 0.4, h * 0.3, c, 0, h * 0.32, 0));
+  g.add(cyl(h * 0.07, h * 0.35, c, 0, h * 0.34, 0, 4));
+  g.add(box(h * 0.12, 0.3, h * 0.12, c, 0, h * 0.68, 0));
+  g.add(cyl(h * 0.025, h * 0.3, c, 0, h * 0.69, 0, 4));
+  shadowAll(g);
+  g.userData.static = true;
+  return g;
+}

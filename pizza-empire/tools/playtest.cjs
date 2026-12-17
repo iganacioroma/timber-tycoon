@@ -111,7 +111,7 @@ if (process.env.NOTABLES) console.log('sin servir mesas');
   console.log('primera venta: ' + res.firstSale + 's');
   console.log(res.buys.map((b) => `${b.id}@${b.t}s`).join('  '));
   console.log(res.log.join('\n'));
-  console.log(`vendidas ${res.sold}, con propina ${res.stats.tips}, se fueron enojados ${res.stats.angry} (mesas ${res.stats.dinerAngry}), mozos sirvieron ${res.stats.waiterServed}`);
+  console.log(`vendidas ${res.sold}, con propina ${res.stats.tips}, se fueron enojados ${res.stats.angry} (mesas ${res.stats.dinerAngry}), mozos sirvieron ${res.stats.waiterServed}, horas pico ${res.stats.rushWon}/${res.stats.rushes}`);
   if (process.env.SHOTAT) { const [x, z] = process.env.SHOTAT.split(',').map(Number); await page.evaluate(([x, z]) => { window.__pe.game.player.pos.set(x, 0, z); }, [x, z]); await page.waitForTimeout(1500); }
   if (shot) { if (process.env.HIDEPAPER) await page.evaluate(() => document.querySelectorAll('.paperWrap').forEach((e) => e.remove())); await page.waitForTimeout(800); await page.screenshot({ path: shot }); }
   if (process.env.SHOTS && shot) { let k = 0; for (const xz of process.env.SHOTS.split(';')) { const [x, z] = xz.split(',').map(Number); await page.evaluate(([x, z]) => { window.__pe.game.player.pos.set(x, 0, z); }, [x, z]); await page.waitForTimeout(1200); await page.screenshot({ path: shot.replace('.png', `-${++k}.png`) }); } }

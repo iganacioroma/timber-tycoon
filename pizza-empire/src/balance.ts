@@ -579,3 +579,33 @@ export const ALLEY = 1.6;
 export const OFFLINE = { share: 0.35, maxHours: 2, minSeconds: 120, minMoney: 20, giftMin: 60, giftSeconds: 90, streakMax: 7 };
 /** Cocina: alto de las paredes que dan a la cámara y mesita de prepizzas junto a cada mesada (sólo con máquina). */
 export const KITCHEN = { frontWallH: 1.15, rawTableDx: 1.75 };
+
+/**
+ * Hora pico: cada tanto llega mucha gente de golpe y pagan más.
+ * Si se van pocos enojados, al final te dan un premio (parte de lo que ganaste en la hora pico).
+ */
+export const RUSH = { firstAt: 150, every: 100, duration: 22, spawnMult: 2.6, priceMult: 1.5, patienceMult: 2, maxAngry: 3, bonusShare: 0.6, needs: 'pizzeria' as PadId };
+
+/**
+ * Cada ciudad tiene su propio local: colores, piso, cartel, barrio y un salón con otro plano.
+ * dining: classic (mesas y boxes), bar (barra de diner con banquetas), belt (barra con cinta de platos),
+ * bistro (muchas mesitas), tiki (barra de playa + mesas).
+ */
+export type DiningPlan = 'classic' | 'bar' | 'belt' | 'bistro' | 'tiki';
+export const CITY_LOOK: {
+  sign: string; wall: number; trim: number; signBg: string; floor: [string, string]; rug: number;
+  tree: 'tree' | 'cherry' | 'palm'; tall: number; dining: DiningPlan; extra: 'none' | 'skyline' | 'lanterns' | 'eiffel' | 'sea';
+}[] = [
+  { sign: 'RISTORANTE', wall: 0xf7f1e8, trim: 0x2c6f4f, signBg: '#2c6f4f', floor: ['#f6c843', '#fff6dc'], rug: 0xb5303a, tree: 'tree', tall: 1, dining: 'classic', extra: 'none' },
+  { sign: 'DINER', wall: 0xe9eef2, trim: 0xc0392b, signBg: '#c0392b', floor: ['#2d2d33', '#f4f4f4'], rug: 0x2f5d8a, tree: 'tree', tall: 2.4, dining: 'bar', extra: 'skyline' },
+  { sign: 'PIZZA-YA', wall: 0xf3e7cf, trim: 0x2b2b2b, signBg: '#b8262e', floor: ['#c9b47a', '#e6d9ae'], rug: 0x5d7f45, tree: 'cherry', tall: 1.4, dining: 'belt', extra: 'lanterns' },
+  { sign: 'BISTRO', wall: 0xf1e4c8, trim: 0x1f3a5f, signBg: '#1f3a5f', floor: ['#3a5a7a', '#f2f2ee'], rug: 0x7a2e3a, tree: 'tree', tall: 1.2, dining: 'bistro', extra: 'eiffel' },
+  { sign: 'PIZZARIA', wall: 0xfff1d0, trim: 0x0f9d8a, signBg: '#0f9d8a', floor: ['#f4a261', '#fde9b8'], rug: 0x2a9d8f, tree: 'palm', tall: 0.9, dining: 'tiki', extra: 'sea' },
+];
+/** Medidas de las barras del salón (x de la barra, z de las banquetas). */
+export const DINING_PLANS = {
+  bar: { x: 6.5, w: 0.8, z0: 1.6, z1: 8.6, stoolX: 5.55, stools: [2.1, 3.1, 4.1, 5.1, 6.1, 7.1, 8.1] },
+  belt: { x: 6.1, w: 1.0, z0: 1.8, z1: 8.4, left: 5.0, right: 7.2, stools: [2.4, 3.7, 5.0, 6.3, 7.6] },
+  bistro: { tables: [[5.3, 8.4], [6.9, 8.4], [5.3, 6.4], [6.9, 6.4], [5.3, 4.4], [6.9, 4.4], [5.3, 2.4], [6.9, 2.4]] as [number, number][] },
+  tiki: { x: 5.0, w: 0.8, z0: 1.8, z1: 8.4, stoolX: 5.85, stools: [2.4, 3.7, 5.0, 6.3, 7.6], tables: [[7.1, 7.7], [7.1, 5.2], [7.1, 2.6]] as [number, number][] },
+};
