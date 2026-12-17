@@ -176,7 +176,7 @@ export class Game {
   paused = false;
   time = 0;
 
-  player = { m: M.makePerson(0xd9443a, { chef: true, pants: 0x2a2f3a }), pos: new THREE.Vector3(-1.4, 0, -0.6), carry: 0, raw: 0, extra: 0, extras: [] as number[], prepT: 0, cd: 0, moving: false };
+  player = { m: M.makePerson(0xd9443a, { chef: true, pants: 0x2a2f3a, who: 'maleA' }), pos: new THREE.Vector3(-1.4, 0, -0.6), carry: 0, raw: 0, extra: 0, extras: [] as number[], prepT: 0, cd: 0, moving: false };
   ovens: Oven[] = [];
   preps: Prep[] = [];
   counter = { pos: new THREE.Vector3(...[B.COUNTER_AT[0], 0, B.COUNTER_AT[1]]), pile: 0, pileGroup: new THREE.Group(), hot: [] as boolean[], extras: [] as number[], extrasGroups: [] as THREE.Group[] };
@@ -708,7 +708,7 @@ export class Game {
 
     // empleado de mostrador (lleva de la mesada al mostrador)
     if (Save.has('runner') && !this.cashier) {
-      const m = M.makePerson(0xffb703, { pants: 0x2a2f3a });
+      const m = M.makePerson(0xffb703, { pants: 0x2a2f3a, who: 'employee' });
       const pos = new THREE.Vector3(0, 0, B.LAYOUT.big.kitchenWall + 1.2);
       m.group.position.copy(pos);
       this.dyn.add(m.group);
@@ -722,7 +722,7 @@ export class Game {
     // el salón viene con un mozo incluido (sin mozo las mesas se enojan enseguida)
     const wantWaiters = (['dining', 'waiter1', 'waiter2'] as B.PadId[]).filter((h) => Save.has(h)).length;
     while (this.waiters.length < wantWaiters) {
-      const m = M.makePerson(0x1f2d3d, { pants: 0x111111 });
+      const m = M.makePerson(0x1f2d3d, { pants: 0x111111, who: 'employee' });
       m.body.add(M.box(0.2, 0.08, 0.04, 0xd9443a, 0, 1.0, 0.21)); // moñito
       const pos = new THREE.Vector3(3 + this.waiters.length, 0, 3.5);
       m.group.position.copy(pos);
@@ -741,7 +741,7 @@ export class Game {
       this.world.add(M.box(0.5, 1.1, 0.8, 0x5a3a1b, px - 0.7, 0, pz));
       this.world.add(M.box(0.6, 0.06, 0.9, M.C.yellow, px - 0.7, 1.1, pz));
       this.obstacles.push({ x0: px - 0.95, x1: px - 0.45, z0: pz - 0.4, z1: pz + 0.4 });
-      const r = M.makePerson(0xd94f8a, { hair: 0x1b1b1b, pants: 0x2a2f3a });
+      const r = M.makePerson(0xd94f8a, { hair: 0x1b1b1b, pants: 0x2a2f3a, who: 'femB' });
       r.group.position.set(px, 0, pz);
       r.group.rotation.y = -Math.PI / 2;
       this.dyn.add(r.group);
@@ -783,7 +783,7 @@ export class Game {
       this.world.add(sg);
       const staffPad = kind === 'delivery' ? 'deliveryStaff' : 'driveStaff';
       if (Save.has(staffPad) && !w.staff) {
-        const m = M.makePerson(kind === 'drive' ? 0x2f7dd1 : 0xd9443a, { pants: 0x2a2f3a });
+        const m = M.makePerson(kind === 'drive' ? 0x2f7dd1 : 0xd9443a, { pants: 0x2a2f3a, who: 'employee' });
         const pos = new THREE.Vector3(cfg.spot[0], 0, cfg.spot[1]);
         m.group.position.copy(pos);
         this.dyn.add(m.group);
@@ -2185,7 +2185,7 @@ export class Game {
     this.regs.forEach((r, i) => {
       const want = Save.has(B.REGISTERS.pads[i]);
       if (want && !r.staff) {
-        r.staff = M.makePerson(0x7b2cbf, { pants: 0x2a2f3a });
+        r.staff = M.makePerson(0x7b2cbf, { pants: 0x2a2f3a, who: 'employee' });
         r.staff.group.position.set(r.x, 0, B.REGISTERS.staffZ);
         r.staff.group.rotation.y = 0;
         this.dyn.add(r.staff.group);

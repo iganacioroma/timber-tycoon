@@ -1,5 +1,5 @@
 {
-  "0": ".constructor",
+  "0": "kenmini.ts",
   "1": "three/models.ts",
   "2": "Game",
   "3": "package.json",
@@ -16,8 +16,10 @@
   "14": "deploy.yml",
   "15": "vite-env.d.ts",
   "16": "playtest.cjs",
-  "17": "config/balance.ts",
+  "17": ".updateChain",
   "18": "kenney.ts",
+  "19": ".applyUpgrades",
+  "20": ".build",
   "21": "src/Game.ts",
   "22": "src/models.ts",
   "23": "src/balance.ts",
@@ -30,10 +32,16 @@
   "30": "CrazySDK.ts",
   "31": "tr",
   "32": "pizza-empire/README.md",
+  "33": "HUD",
   "34": "LICENSE-kenney.md",
   "35": "HUD",
   "36": "pizza-empire/src/vite-env.d.ts",
+  "37": "kaykit.ts",
   "38": "Joystick",
+  "39": ".updateLabels",
   "40": "crazy.ts",
-  "41": "CrazyImpl"
+  "41": "CrazyImpl",
+  "42": "pizza-empire/src/main.ts",
+  "43": ".welcomeBack",
+  "44": ".viaPartition"
 }

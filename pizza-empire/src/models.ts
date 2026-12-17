@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import * as K from './kaykit';
+import * as KM from './kenmini';
 
 /** Modelo de KayKit con escala fija y giro (null si no cargó). */
 function kay(name: string, scale: number, rotY = 0) {
@@ -206,9 +207,38 @@ export interface PersonModel {
   legR: THREE.Mesh;
   /** Pila de cajas en las manos/espalda. */
   stack: THREE.Group;
+  /** Personaje Kenney animado (si cargó). */
+  rig?: KM.Rig;
+  anim?: string;
+  lastT?: number;
+  seated?: boolean;
 }
+/** Altura del cuerpo sentado (sobre la silla). */
+const B_SIT_Y = 0.12;
 /** Persona low-poly. chef = gorro blanco de cocinero. */
-export function makePerson(shirt: number, opts: { chef?: boolean; hair?: number; pants?: number } = {}): PersonModel {
+export function makePerson(shirt: number, opts: { chef?: boolean; hair?: number; pants?: number; who?: string } = {}): PersonModel {
+  const id = opts.who ?? (opts.chef ? 'employee' : KM.CUSTOMERS[(shirt ^ (opts.hair ?? 0)) % KM.CUSTOMERS.length]);
+  const rig = KM.ready() ? KM.make(id, PERSON_H) : null;
+  if (rig) {
+    const group = new THREE.Group();
+    const body = new THREE.Group();
+    body.add(rig.root);
+    // gorro de cocinero sobre la cabeza
+    if (opts.chef && rig.head) {
+      const hat = new THREE.Group();
+      hat.add(cyl(0.2, 0.22, C.white, 0, 0, 0, 10), cyl(0.25, 0.14, C.white, 0, 0.2, 0, 10));
+      hat.scale.setScalar(0.67 / PERSON_H);
+      hat.position.y = 0.36;
+      rig.head.add(hat);
+    }
+    const legL = new THREE.Mesh();
+    const legR = new THREE.Mesh();
+    const stack = new THREE.Group();
+    stack.position.set(0, 0.62, 0.38);
+    body.add(stack);
+    group.add(body);
+    return { group, body, legL, legR, stack, rig, anim: 'idle' };
+  }
   const group = new THREE.Group();
   const body = new THREE.Group();
   const pants = opts.pants ?? C.dark;
@@ -238,7 +268,22 @@ export function makePerson(shirt: number, opts: { chef?: boolean; hair?: number;
 }
 
 /** Anima caminata simple. t = tiempo, moving = si se mueve. */
+/** Alto de las personas Kenney (metros). */
+export const PERSON_H = 1.45;
 export function animatePerson(p: PersonModel, t: number, moving: boolean) {
+  if (p.rig) {
+    const dt = p.lastT === undefined ? 0 : Math.min(0.1, Math.max(0, t - p.lastT));
+    p.lastT = t;
+    const want = p.seated ? 'sit' : moving ? 'walk' : p.stack.children.length ? 'holding-both' : 'idle';
+    if (want !== p.anim && p.rig.actions[want]) {
+      const from = p.rig.actions[p.anim ?? 'idle'];
+      const to = p.rig.actions[want].reset().play();
+      if (from) to.crossFadeFrom(from, 0.15, false);
+      p.anim = want;
+    }
+    p.rig.mixer.update(dt * (moving ? 1.6 : 1));
+    return;
+  }
   const s = moving ? Math.sin(t * 12) * 0.5 : 0;
   p.legL.rotation.x = s;
   p.legR.rotation.x = -s;
@@ -509,6 +554,11 @@ export function makeBubble(emoji: string) {
 
 /** Postura sentada (piernas hacia adelante). */
 export function sitPerson(p: PersonModel, seated: boolean) {
+  if (p.rig) {
+    p.seated = seated;
+    p.body.position.y = seated ? B_SIT_Y : 0;
+    return;
+  }
   p.legL.rotation.x = p.legR.rotation.x = seated ? -1.4 : 0;
   p.legL.position.y = p.legR.position.y = seated ? 0.35 : 0.21;
   p.body.position.y = seated ? 0.05 : 0;
