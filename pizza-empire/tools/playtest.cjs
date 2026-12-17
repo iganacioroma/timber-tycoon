@@ -16,9 +16,10 @@ if (process.env.NOTABLES) console.log('sin servir mesas');
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.waitForFunction(() => window.__pe);
-  const res = await page.evaluate(async ([minutes, lazy, notables, city]) => {
+  const res = await page.evaluate(async ([minutes, lazy, notables, city, savein]) => {
     const { game: g, Save } = window.__pe; window.DBGT = true;
     g.paused = true;
+    if (savein) { Object.assign(Save.data, JSON.parse(JSON.parse(savein)['pizza-empire-save-v1'])); g.clearOvens(); g.build(true); }
     if (city) { Save.data.city = city; g.clearOvens(); g.build(true); }
     const dt = 0.05;
     const log = [];
@@ -106,13 +107,15 @@ if (process.env.NOTABLES) console.log('sin servir mesas');
     g.steer = null;
     g.paused = false;
     return { firstSale, buys: g.buyLog, log, city: Save.data.city, stats: g.stats, sold: Save.data.sold };
-  }, [minutes, lazy, !!process.env.NOTABLES, Number(process.env.CITY || 0)]);
+  }, [minutes, lazy, !!process.env.NOTABLES, Number(process.env.CITY || 0), process.env.SAVEIN ? require('fs').readFileSync(process.env.SAVEIN, 'utf8') : '']);
   console.log('primera venta: ' + res.firstSale + 's');
   console.log(res.buys.map((b) => `${b.id}@${b.t}s`).join('  '));
   console.log(res.log.join('\n'));
   console.log(`vendidas ${res.sold}, con propina ${res.stats.tips}, se fueron enojados ${res.stats.angry} (mesas ${res.stats.dinerAngry}), mozos sirvieron ${res.stats.waiterServed}`);
   if (process.env.SHOTAT) { const [x, z] = process.env.SHOTAT.split(',').map(Number); await page.evaluate(([x, z]) => { window.__pe.game.player.pos.set(x, 0, z); }, [x, z]); await page.waitForTimeout(1500); }
   if (shot) { if (process.env.HIDEPAPER) await page.evaluate(() => document.querySelectorAll('.paperWrap').forEach((e) => e.remove())); await page.waitForTimeout(800); await page.screenshot({ path: shot }); }
+  if (process.env.SHOTS && shot) { let k = 0; for (const xz of process.env.SHOTS.split(';')) { const [x, z] = xz.split(',').map(Number); await page.evaluate(([x, z]) => { window.__pe.game.player.pos.set(x, 0, z); }, [x, z]); await page.waitForTimeout(1200); await page.screenshot({ path: shot.replace('.png', `-${++k}.png`) }); } }
+  if (process.env.SAVEOUT) require('fs').writeFileSync(process.env.SAVEOUT, await page.evaluate(() => JSON.stringify(localStorage)));
   if (process.env.WDBG) console.log('WDBG', JSON.stringify(await page.evaluate(() => { const g = window.__pe.game; return { pass: g.pass.pile, counter: g.counter.pile, w: g.waiters.map((w) => [w.pos.x.toFixed(1), w.pos.z.toFixed(1), w.carry, w.targets.length]), ov: g.ovens.map((o) => [o.baking.length, o.pile]), preps: g.preps.map((t) => t.raw), h: g.helpers.map((h) => [h.pos.x.toFixed(1), h.pos.z.toFixed(1), h.carry, h.raw, !!h.prep, !!h.oven]), belt: g.beltItems.length, slots: g.ovenSpec.slots, waiting: g.diners.filter((d) => d.state === 'wait').length }; })));
   if (process.env.PERF) console.log('PERF', JSON.stringify(await page.evaluate(() => { const g = window.__pe.game; let n = 0; g.scene.traverse((o) => o.isMesh && n++); const per = {}; for (const c of g.scene.children) { let k = 0; c.traverse((o) => o.isMesh && k++); per[c.type + (c === g.world ? ':world' : '') + (c === g.dyn ? ':dyn' : '')] = (per[c.type + (c === g.world ? ':world' : '') + (c === g.dyn ? ':dyn' : '')] || 0) + k; } const wm = {}; g.world.traverse((o) => { if (o.isMesh) { const key = o.material.type + (o.material.userData.shared ? 'S' : '') ; wm[key] = (wm[key] || 0) + 1; } }); return { calls: g.renderer.info.render.calls, tris: g.renderer.info.render.triangles, meshes: n, per, wm, shadow: g.renderer.shadowMap.enabled }; })));
   if (errors.length) console.log('ERRORES:', errors);

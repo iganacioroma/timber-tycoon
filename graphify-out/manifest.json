@@ -150,15 +150,15 @@
     "semantic_hash": ""
   },
   "pizza-empire/src/Game.ts": {
-    "mtime": 1797517706.356726,
-    "seen": 1797517796.2598493,
-    "ast_hash": "b82a87b3f9d7254e27a6f02034f05bae",
+    "mtime": 1797518531.609495,
+    "seen": 1797518680.7285964,
+    "ast_hash": "41fabf96d17e64c34c921bb1bb89bd80",
     "semantic_hash": ""
   },
   "pizza-empire/src/balance.ts": {
-    "mtime": 1797455200.297898,
-    "seen": 1797455250.3638344,
-    "ast_hash": "71f5cb127b674e7d400a0a151e6816f0",
+    "mtime": 1797518506.2633288,
+    "seen": 1797518680.7285993,
+    "ast_hash": "72daebcc4693f877f9eb6c0856cfb80d",
     "semantic_hash": ""
   },
   "pizza-empire/src/hud.ts": {
@@ -180,9 +180,9 @@
     "semantic_hash": ""
   },
   "pizza-empire/src/models.ts": {
-    "mtime": 1797517419.0320373,
-    "seen": 1797517796.2598612,
-    "ast_hash": "81f0a2e5a0e368f78369ee151bfc5277",
+    "mtime": 1797518415.3291163,
+    "seen": 1797518680.7287247,
+    "ast_hash": "465213ac5de5c579a374ce9400dc0a35",
     "semantic_hash": ""
   },
   "pizza-empire/src/save.ts": {
@@ -198,15 +198,15 @@
     "semantic_hash": ""
   },
   "pizza-empire/src/style.css": {
-    "mtime": 1797431471.3154662,
-    "seen": 1797431591.753766,
-    "ast_hash": "703de547110c738f58f90cb5d1f6b5ec",
+    "mtime": 1797518531.603321,
+    "seen": 1797518680.7287302,
+    "ast_hash": "a359826c2c23a5f5494ea1b4d56562bc",
     "semantic_hash": ""
   },
   "pizza-empire/tools/playtest.cjs": {
-    "mtime": 1797454253.0807166,
-    "seen": 1797454309.8643441,
-    "ast_hash": "99a1999c82b03b22964a8d9b803da6a6",
+    "mtime": 1797518457.5844283,
+    "seen": 1797518680.7287333,
+    "ast_hash": "d9f08fe4adf11a112242b21c1dec9675",
     "semantic_hash": ""
   },
   "pizza-empire/tsconfig.json": {
@@ -315,6 +315,12 @@
     "mtime": 1797517469.0043173,
     "seen": 1797517796.2599013,
     "ast_hash": "56707a94e7e244498653065d2ee1a365",
+    "semantic_hash": ""
+  },
+  "pizza-empire/tools/uitest.cjs": {
+    "mtime": 1797518559.369401,
+    "seen": 1797518680.7287354,
+    "ast_hash": "3ca30c18d7b09c7a3bd1ff1529f050b4",
     "semantic_hash": ""
   },
   "package-lock.json": {

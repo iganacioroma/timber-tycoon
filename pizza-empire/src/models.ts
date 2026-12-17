@@ -336,6 +336,16 @@ export function makeCounter(len: number) {
 }
 
 /** Mesa con 2 sillas. */
+/** Ketchup y mostaza (KayKit) sobre una mesa a la altura y. */
+function addCondiments(g: THREE.Object3D, y: number, x: number, z: number) {
+  const k = kay('ketchup', 0.5);
+  const m = kay('mustard', 0.5);
+  if (!k || !m) return;
+  k.position.set(x, y, z);
+  m.position.set(x + 0.14, y, z + 0.05);
+  g.add(k, m);
+}
+
 export function makeTable(seats = 2) {
   const t = kay('table_round_A_small', seats > 2 ? 0.95 : 0.73);
   if (t && K.has('chair_A')) {
@@ -346,6 +356,7 @@ export function makeTable(seats = 2) {
       c.position.set(x, 0, z);
       t.add(c);
     }
+    addCondiments(t, new THREE.Box3().setFromObject(t.children[0]).max.y, 0.18, -0.12);
     return t;
   }
   const g = new THREE.Group();
@@ -1186,6 +1197,7 @@ export function makeBooth() {
     g.add(box(1.8, 0.75, 0.16, 0x8f2530, 0, 0.45, s * 1.08)); // respaldo
     g.add(box(1.8, 0.08, 0.2, 0x5a3a24, 0, 1.2, s * 1.08));
   }
+  addCondiments(g, 0.76, -0.05, -0.25);
   shadowAll(g);
   g.userData.static = true;
   return g;

@@ -3100,7 +3100,7 @@ export class Game {
     if (firstPad) {
       const cost = this.cost(firstPad.def);
       const have = Save.data.money + (this.padPaid[firstPad.def.id] ?? 0);
-      this.hud.setGoal(`Next: ${firstPad.def.title}  $${fmt(Math.min(have, cost))} / $${fmt(cost)}`, have / cost);
+      this.hud.setGoal(`Next: ${firstPad.def.title} · $${fmt(Math.min(have, cost))} / $${fmt(cost)}`, have / cost);
     }
     const city = B.CITIES[Save.data.city % B.CITIES.length];
     const mult = B.cityIncomeMult(Save.data.city);

@@ -127,7 +127,7 @@ export const WINDOWS = {
   drive: {
     spot: [-9.0, -1.6] as [number, number],
     head: [-12.2, -1.6] as [number, number],
-    step: [0, 2.7] as [number, number],
+    step: [0, 3.8] as [number, number],
     spawn: [-12.2, 18] as [number, number],
     leave: [-12.2, -16] as [number, number],
     every: 7,
@@ -175,11 +175,20 @@ export const DECOR = {
     ['crate_cheese', 0.4, -9.2, -7.0],
     ['crate_onions', 0.4, -9.2, -7.9, 0, 0.37],
     ['shelf_papertowel_decorated', 0.7, 9.85, -5.9, -Math.PI / 2, 2.0],
+    ['kitchencounter_sink_backsplash', 0.6, -9.3, -5.2, Math.PI / 2],
+    ['dishrack_plates', 0.6, -9.3, -5.2, Math.PI / 2, 0.92],
+    ['pot_A', 0.6, 9.3, -4.0, 0, 0],
   ] as Deco[],
-  mini: [['crate_tomatoes', 0.38, -3.1, -1.7], ['crate_cheese', 0.38, -3.1, -1.0]] as Deco[],
+  mini: [
+    ['crate_tomatoes', 0.38, -3.1, -1.7],
+    ['crate_cheese', 0.38, -3.1, -1.0],
+    ['cactus_small_A', 0.9, -3.0, 9.6],
+    ['pictureframe_medium', 0.8, -3.45, 4.5, Math.PI / 2, 1.5],
+  ] as Deco[],
   dining: [
     ['cactus_medium_A', 0.9, 9.45, 9.95],
     ['lamp_standing', 0.6, 9.5, -2.4],
+    ['cactus_small_A', 0.9, 4.9, -2.5],
   ] as Deco[],
   street: [
     ['firehydrant', 3.5, 6.6, 12.9],
@@ -188,6 +197,8 @@ export const DECOR = {
     ['bush', 3, 11.2, 12.6],
     ['bush', 3, 13.2, 12.6],
     ['dumpster', 3, -9.6, -10.2, Math.PI],
+    ['trash_A', 3, -9.4, 11.3],
+    ['bench', 3, -6.5, 11.9],
   ] as Deco[],
 };
 
@@ -334,7 +345,7 @@ export const PARKING = {
   carChance: 0.6,
   driveSpeed: 6,
   /** Distancia mínima entre autos andando (no se enciman). */
-  carGap: 3.0,
+  carGap: 4.0,
 };
 /** Empleado de ventanilla: va a buscar las pizzas de a poco (no se queda con una pila). */
 export const WINDOW_STAFF = { carry: 2, speed: 3.2 };
@@ -450,9 +461,9 @@ export const REGISTERS = {
 export const SNAKE = {
   x0: -2.2,
   z0: 5.2,
-  perRow: 7,
-  gap: 0.95,
-  rowGap: 1.2,
+  perRow: 6,
+  gap: 1.1,
+  rowGap: 1.3,
   /** Filas según la etapa (pizzería, restaurante). */
   rows: [0, 2, 4],
   /** Fila simple (antes del local de la izquierda). */
