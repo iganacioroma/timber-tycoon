@@ -16,8 +16,9 @@ if (process.env.NOTABLES) console.log('sin servir mesas');
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.waitForFunction(() => window.__pe);
+  if (process.env.NOCITY) await page.evaluate(() => (window.__nocity = true));
   const res = await page.evaluate(async ([minutes, lazy, notables, city, savein]) => {
-    const { game: g, Save } = window.__pe; window.DBGT = true;
+    const { game: g, Save } = window.__pe; window.DBGT = true; window.NOCITY = window.__nocity;
     g.paused = true;
     if (savein) { Object.assign(Save.data, JSON.parse(JSON.parse(savein)['pizza-empire-save-v1'])); g.clearOvens(); g.build(true); }
     if (city) { Save.data.city = city; g.clearOvens(); g.build(true); }
@@ -34,6 +35,7 @@ if (process.env.NOTABLES) console.log('sin servir mesas');
       const p = g.player;
       let target = null;
       for (const pad of g.pads.values()) {
+        if (window.NOCITY && pad.def.id === 'newCity') continue;
         const cost = g.cost(pad.def);
         const paid = (g.padPaid && g.padPaid[pad.def.id]) || 0;
         if (Save.data.money + paid >= cost) { target = { x: pad.at[0], z: pad.at[1] }; break; }
@@ -59,7 +61,10 @@ if (process.env.NOTABLES) console.log('sin servir mesas');
         const lowK = g.counter.extras.length ? g.counter.extras.indexOf(Math.min(...g.counter.extras)) : -1;
         const sta = lowK >= 0 ? g.stations[lowK] : null;
         const cex = lowK >= 0 ? g.counter.extras[lowK] : 9;
-        if (charge && p.raw === 0) target = { x: r0.x, z: 2.15 };
+        const wash = g.dishesOn && !g.washer && g.cleanPlates < 3 && g.dirtyPile >= (g.washing ? 1 : 3) && p.raw === 0;
+        g.washing = wash;
+        if (wash) target = { x: 6.6, z: -3.85 };
+        else if (charge && p.raw === 0) target = { x: r0.x, z: 2.15 };
         else if (sta && !g.cashier && p.raw === 0 && p.extras.length < 2 && sta.pile > 0 && cex < 3) target = { x: sta.pos.x, z: sta.pos.z };
         else if (p.extras.some((k) => g.counter.extras[k] < 8) && p.raw === 0) target = { x: g.counter.pos.x, z: g.counter.pos.z - 1.1 };
         else if (p.raw > 0 && freeOv && !(atPrep && p.carry + p.raw < cap && g.freeOvenSlots() > 0)) target = { x: freeOv.pilePos.x, z: freeOv.pilePos.z + 0.7 };
@@ -72,7 +77,7 @@ if (process.env.NOTABLES) console.log('sin servir mesas');
       // local chico: rodear el mostrador por la izquierda
       if (!g.bigShop && (p.pos.z < 3) !== (target.z < 3) && Math.abs(p.pos.z - 3) < 1.6) target = Math.abs(p.pos.x + 2.4) < 0.3 ? { x: -2.4, z: target.z < 3 ? 1.3 : 4.7 } : { x: -2.4, z: p.pos.z };
       // mostrador cerrado: salir/entrar por la puertita
-      const inBox = (v) => v.z < 3 && v.x < 4.5;
+      const inBox = (v) => v.z < 3 && (v.x < 4.5 || v.z < -3);
       if (g.bigShop && inBox(p.pos) !== inBox(target)) {
         const gx = 3.8;
         const inSide = inBox(p.pos);
@@ -80,11 +85,27 @@ if (process.env.NOTABLES) console.log('sin servir mesas');
         target = Math.abs(p.pos.x - gx) < 0.35 ? far : near;
       }
       // cuadros al fondo del salón: salir por la puertita y bajar por el pasillo entre columnas de mesas (x 6.2)
-      if (g.bigShop && target.x > 4.6 && target.z < 3 ) {
+      const AX = ({ bar: 7.45, belt: 7.75, tiki: 6.45 })[g.look.dining] ?? 6.2;
+      const AZ = ({ bar: 9.3, belt: 9.3, tiki: 9.3 })[g.look.dining] ?? 3.9;
+      if (g.bigShop && target.x > 4.6 && target.z < 3 && target.z > -3) {
         if (inBox(p.pos)) target = Math.abs(p.pos.x - 3.8) < 0.35 ? { x: 3.8, z: 4.0 } : { x: 3.8, z: 2.0 };
-        else if (p.pos.z > 2.9 && p.pos.x < 5.9) target = { x: 6.2, z: 3.9 };
+        else if (p.pos.z > 2.9 && Math.abs(p.pos.x - AX) > 0.3) {
+          if (AZ < 5) target = { x: AX, z: AZ };
+          else if (p.pos.x < 4.3) target = { x: 4.6, z: 4.3 };
+          else if (Math.abs(p.pos.z - AZ) > 0.3 && p.pos.x < 5) target = { x: 4.6, z: AZ };
+          else target = { x: AX, z: AZ };
+        } else if (p.pos.z > 0.9 && AZ > 5) target = { x: AX, z: 0.6 };
       }
-      if (g.bigShop && p.pos.x > 4.6 && p.pos.z < 3.4 && !(target.x > 4.6 && target.z < 3)) target = Math.abs(p.pos.x - 6.2) < 0.3 ? { x: 6.2, z: 3.9 } : { x: 6.2, z: p.pos.z };
+      const backT = target.x > 4.6 && target.z < 3 && target.z > -3;
+      if (g.bigShop && p.pos.z > -3 && !backT) {
+        if (AZ < 5) {
+          if (p.pos.x > 4.6 && p.pos.z < 3.4) target = Math.abs(p.pos.x - AX) < 0.3 ? { x: AX, z: AZ } : { x: AX, z: p.pos.z };
+        } else if (p.pos.x > 5.0 && p.pos.z < AZ - 0.3) target = Math.abs(p.pos.x - AX) < 0.3 ? { x: AX, z: AZ } : { x: AX, z: p.pos.z };
+        else if (p.pos.x > 5.0 && target.x < 5) target = { x: 4.6, z: AZ };
+        else if (p.pos.x > 4.3 && p.pos.x < 5.0 && p.pos.z > 4.4 && target.x < 4.3) target = { x: 4.6, z: 4.3 };
+      }
+      // pileta y lavaplatos: rodear la mesada de la derecha por arriba
+      if (g.bigShop && target.x > 7.4 && target.z < -3.3 && p.pos.z < -3 && p.pos.x < 7.5 && p.pos.z < -4.2) target = { x: p.pos.x, z: -3.85 };
       // con cocina aparte: pasar por la puerta de la cocina
       if (g.bigShop) {
         const kw = -3, door = 2.6;
@@ -113,6 +134,7 @@ if (process.env.NOTABLES) console.log('sin servir mesas');
   console.log(res.buys.map((b) => `${b.id}@${b.t}s`).join('  '));
   console.log(res.log.join('\n'));
   console.log(`vendidas ${res.sold}, con propina ${res.stats.tips}, se fueron enojados ${res.stats.angry} (mesas ${res.stats.dinerAngry}), mozos sirvieron ${res.stats.waiterServed}, horas pico ${res.stats.rushWon}/${res.stats.rushes}, trabados ${res.stuck}`);
+  console.log('platos', await page.evaluate(() => { const g = window.__pe.game; return g.dishesOn ? `limpios ${g.cleanPlates} pila ${g.dirtyPile} mesas ${g.seats.filter((s) => s.dirty).length} washer ${!!g.washer} dish ${!!g.dish} lavaplatos ${window.__pe.Save.has('dishwasher')}` : 'no'; }));
   if (process.env.SHOTAT) { const [x, z] = process.env.SHOTAT.split(',').map(Number); await page.evaluate(([x, z]) => { window.__pe.game.player.pos.set(x, 0, z); }, [x, z]); await page.waitForTimeout(1500); }
   if (shot) { if (process.env.HIDEPAPER) await page.evaluate(() => document.querySelectorAll('.paperWrap,.lookPick').forEach((e) => e.remove())); await page.waitForTimeout(800); await page.screenshot({ path: shot }); }
   if (process.env.SHOTS && shot) { let k = 0; for (const xz of process.env.SHOTS.split(';')) { const [x, z] = xz.split(',').map(Number); await page.evaluate(([x, z]) => { window.__pe.game.player.pos.set(x, 0, z); }, [x, z]); await page.waitForTimeout(1200); await page.screenshot({ path: shot.replace('.png', `-${++k}.png`) }); } }

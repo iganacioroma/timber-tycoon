@@ -162,3 +162,12 @@ html, body {
 .lpSw { display: inline-block; width: 18px; height: 18px; border-radius: 50%; vertical-align: middle; border: 2px solid #5a1a10; margin-left: 4px; }
 .lpGo { margin-top: 8px; width: 100%; height: 44px; border-radius: 14px; font-size: 18px; font-weight: 900; }
 .lpGo { background: #37b37e !important; color: #fff; }
+
+.plates {
+  position: absolute; top: calc(max(8px, env(safe-area-inset-top)) + 58px); left: 10px;
+  background: rgba(255,255,255,.92); color: #234; font-weight: 900; font-size: 13px;
+  padding: 4px 10px; border-radius: 12px; border: 2px solid #1f6fb2; display: none; white-space: nowrap;
+}
+.plates.show { display: block; }
+.plates.low { background: #ff5a5a; color: #fff; border-color: #fff; animation: platesPulse .8s ease-in-out infinite; }
+@keyframes platesPulse { 50% { transform: scale(1.08); } }

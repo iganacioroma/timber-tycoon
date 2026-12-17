@@ -1509,3 +1509,70 @@ export function makeDirtyPlates() {
   g.userData.static = true;
   return g;
 }
+
+// ---------- Platos (desde NY) ----------
+/** Plato sucio sobre la mesa (restos de pizza). */
+export function makeDirtyPlate() {
+  const g = new THREE.Group();
+  g.add(cyl(0.3, 0.03, 0xf4f1ea, 0, 0, 0, 14));
+  g.add(cyl(0.09, 0.015, 0xd9a050, 0.1, 0.03, 0.04, 6));
+  g.add(cyl(0.05, 0.012, 0xc0392b, -0.08, 0.03, -0.06, 6));
+  g.add(cyl(0.035, 0.012, 0xc0392b, 0.02, 0.03, 0.12, 6));
+  return g;
+}
+/** Pila de platos (limpios o sucios) de n platos, dibuja hasta 12. */
+export function setPlateStack(g: THREE.Group, n: number, dirty: boolean) {
+  const show = Math.min(12, n);
+  while (g.children.length > show) g.remove(g.children[g.children.length - 1]);
+  while (g.children.length < show) {
+    const i = g.children.length;
+    const p = new THREE.Group();
+    p.add(cyl(0.19, 0.035, dirty ? 0xe8e2d4 : 0xffffff, 0, 0, 0, 12));
+    if (dirty && i % 2 === 0) p.add(cyl(0.07, 0.01, i % 4 ? 0xd9a050 : 0xc0392b, 0.05, 0.035, 0.03, 6));
+    p.position.set(dirty ? (i % 3) * 0.01 : 0, i * 0.045, dirty ? ((i * 7) % 3) * 0.012 : 0);
+    p.rotation.y = i * 0.7;
+    g.add(p);
+  }
+}
+/**
+ * Ventanita de la pileta en la pared de la cocina (a lo largo de x). Del lado del salón los mozos dejan
+ * los platos sucios (pila izquierda); del lado de la cocina se lavan y quedan limpios (pila derecha).
+ */
+export function makeDishPit(len: number) {
+  const g = new THREE.Group();
+  const steel = 0xb9c2cc;
+  g.add(box(len, 0.92, 0.9, steel, 0, 0, 0));
+  g.add(box(len + 0.06, 0.05, 0.96, 0xdfe5ea, 0, 0.92, 0));
+  // bacha (del lado de la cocina) y canilla
+  g.add(box(0.62, 0.04, 0.42, 0x4f5d6b, 0, 0.955, -0.12));
+  g.add(box(0.5, 0.03, 0.3, 0x7fc8f8, 0, 0.965, -0.12));
+  g.add(cyl(0.03, 0.42, 0x8a949e, 0, 0.97, -0.38, 8));
+  const spout = box(0.05, 0.05, 0.22, 0x8a949e, 0, 1.36, -0.28);
+  g.add(spout);
+  // escurridor arriba con platos parados
+  g.add(box(len - 0.1, 0.05, 0.08, 0x8a949e, 0, 1.62, -0.38));
+  for (let i = 0; i < 6; i++) {
+    const p = cyl(0.14, 0.025, 0xffffff, -len / 2 + 0.25 + i * ((len - 0.5) / 5), 1.5, -0.38, 12);
+    p.rotation.x = Math.PI / 2;
+    g.add(p);
+  }
+  // cartelito
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 64;
+  const x = c.getContext('2d')!;
+  x.fillStyle = '#1f6fb2';
+  x.fillRect(0, 0, 256, 64);
+  x.fillStyle = '#fff';
+  x.font = 'bold 34px sans-serif';
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  x.fillText('🍽 DISHES', 128, 34);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.23), new THREE.MeshBasicMaterial({ map: tex }));
+  sign.position.set(0, 1.9, 0.0);
+  g.add(sign);
+  shadowAll(g);
+  return g;
+}

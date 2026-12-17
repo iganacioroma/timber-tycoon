@@ -187,9 +187,9 @@ export const DECOR = {
   ] as Deco[],
   dining: [
     ['cactus_medium_A', 0.9, 9.5, 9.0],
-    ['cactus_small_A', 0.9, 4.9, -2.5],
-    ['pictureframe_large_A', 0.7, 5.6, -2.82, 0, 0.35],
-    ['pictureframe_large_B', 0.7, 7.3, -2.82, 0, 0.35],
+    ['cactus_small_A', 0.9, 4.85, -2.45],
+    ['pictureframe_large_A', 0.7, 5.3, -2.82, 0, 0.35],
+    ['pictureframe_large_B', 0.7, 8.15, -2.82, 0, 0.35],
   ] as Deco[],
   street: [
     ['firehydrant', 3.5, 6.6, 12.9],
@@ -224,7 +224,7 @@ export const FIRST_MINUTE = {
 export type PadId =
   | 'ovenLv2' | 'bag1' | 'helper1' | 'pizzeria' | 'oven2' | 'cashier' | 'runner' | 'cashier2' | 'dining' | 'helper2' | 'waiter1' | 'reception'
   | 'fastPrep' | 'ovenLv3' | 'orderHall' | 'restaurant' | 'hall' | 'bag2' | 'delivery' | 'deliveryStaff' | 'waiter2' | 'oven3'
-  | 'drive' | 'helper3' | 'driveStaff' | 'ovenLv4' | 'newCity' | 'machine' | 'conveyor' | 'machine2';
+  | 'drive' | 'helper3' | 'driveStaff' | 'ovenLv4' | 'newCity' | 'machine' | 'conveyor' | 'machine2' | 'dishwasher';
 
 export interface PadDef {
   id: PadId;
@@ -239,6 +239,10 @@ export interface PadDef {
   needs?: PadId;
   /** Es un local vecino: al comprarlo sale el contrato para firmar. */
   lot?: string;
+  /** Sólo desde esta ciudad (0 = Nápoles): cada restaurante suma cosas nuevas. */
+  minCity?: number;
+  /** Tamaño del cuadro (si no, 2.2). */
+  size?: number;
 }
 
 /**
@@ -256,19 +260,20 @@ export const PADS: PadDef[] = [
   { id: 'dining', icon: '👟', title: 'BUY RIGHT LOT', cost: 500, at: [2.2, -0.3], msg: 'DINING ROOM OPEN!', needs: 'pizzeria', lot: 'the SHOE STORE next door' },
   { id: 'helper2', icon: '👨‍🍳', title: 'COOK #2', cost: 600, at: [2, -4.7], msg: 'COOK HIRED!', needs: 'pizzeria' },
   { id: 'waiter1', icon: '🤵', title: 'WAITER #2', cost: 700, at: [2.7, 0.4], msg: 'WAITER HIRED!', needs: 'dining' },
+  { id: 'dishwasher', icon: '🧽', title: 'DISHWASHER', cost: 900, at: [8.2, -4.85], size: 1.4, msg: 'DISHWASHER HIRED!', needs: 'dining', minCity: 1 },
   { id: 'reception', icon: '💁', title: 'RECEPTION', cost: 800, at: [6.2, -1.9], msg: 'RECEPTION OPEN!', needs: 'dining' },
   { id: 'orderHall', icon: '🧺', title: 'BUY LEFT LOT', cost: 1050, at: [-2.2, 0.0], msg: 'BIG ORDER HALL!', needs: 'pizzeria', lot: 'the LAUNDRY next door' },
   { id: 'cashier2', icon: '💵', title: 'CASHIER #2', cost: 1100, at: [-5.6, 1.0], msg: '2nd REGISTER OPEN!', needs: 'orderHall' },
   { id: 'restaurant', icon: '🏛️', title: 'RESTAURANT', cost: 1300, at: [-8.4, 1.2], msg: 'NOW A RESTAURANT!', needs: 'orderHall' },
-  { id: 'hall', icon: '👨‍👩‍👧', title: 'FAMILY BOOTHS', cost: 1500, at: [8.2, -1.9], msg: 'FAMILIES WELCOME!', needs: 'dining' },
+  { id: 'hall', icon: '👨‍👩‍👧', title: 'FAMILY BOOTHS', cost: 1500, at: [8.2, -1.9], msg: 'FAMILIES WELCOME!', needs: 'dining', minCity: 1 },
   { id: 'delivery', icon: '🛵', title: 'BUY PARKING LOT', cost: 1600, at: [-8.4, -1.4], msg: 'DELIVERY OPEN!', needs: 'orderHall', lot: 'the EMPTY LOT on the corner' },
   { id: 'deliveryStaff', icon: '🧑‍💼', title: 'DELIVERY STAFF', cost: 1800, at: [-6, -1.4], msg: 'STAFF HIRED!', needs: 'delivery' },
-  { id: 'waiter2', icon: '🤵', title: 'WAITER #3', cost: 1900, at: [2.7, -1.5], msg: 'WAITER HIRED!', needs: 'restaurant' },
-  { id: 'oven3', icon: '🔥', title: 'OVEN #3', cost: 2000, at: [0, 0], msg: '3rd OVEN!', needs: 'pizzeria' },
-  { id: 'drive', icon: '🚗', title: 'DRIVE-THRU', cost: 2200, at: [-8.4, -1.4], msg: 'DRIVE-THRU OPEN!', needs: 'delivery' },
-  { id: 'helper3', icon: '👨‍🍳', title: 'COOK #3', cost: 1400, at: [2, -4.7], msg: 'COOK HIRED!', needs: 'pizzeria' },
-  { id: 'driveStaff', icon: '🧑‍💼', title: 'DRIVE STAFF', cost: 2600, at: [-6, -1.4], msg: 'STAFF HIRED!', needs: 'drive' },
-  { id: 'newCity', icon: '✈️', title: 'NEW CITY', cost: 5500, at: [-8.4, 1.2], msg: '' },
+  { id: 'waiter2', icon: '🤵', title: 'WAITER #3', cost: 1900, at: [2.7, -1.5], msg: 'WAITER HIRED!', needs: 'restaurant', minCity: 1 },
+  { id: 'oven3', icon: '🔥', title: 'OVEN #3', cost: 2000, at: [0, 0], msg: '3rd OVEN!', needs: 'pizzeria', minCity: 1 },
+  { id: 'drive', icon: '🚗', title: 'DRIVE-THRU', cost: 2200, at: [-8.4, -1.4], msg: 'DRIVE-THRU OPEN!', needs: 'delivery', minCity: 2 },
+  { id: 'helper3', icon: '👨‍🍳', title: 'COOK #3', cost: 1400, at: [2, -4.7], msg: 'COOK HIRED!', needs: 'pizzeria', minCity: 1 },
+  { id: 'driveStaff', icon: '🧑‍💼', title: 'DRIVE STAFF', cost: 2600, at: [-6, -1.4], msg: 'STAFF HIRED!', needs: 'drive', minCity: 2 },
+  { id: 'newCity', icon: '✈️', title: 'NEW CITY', cost: 5500, at: [-8.4, 1.2], msg: '', needs: 'restaurant' },
 ];
 
 /**
@@ -363,14 +368,14 @@ export const LOTS = {
  * Mercado de mejoras (botón 🛒, se abre con la cocina de atrás). Se compran con plata, no pisando cuadros.
  * El orden es el de la lista.
  */
-export const MARKET: { id: PadId; icon: string; title: string; desc: string; cost: number; needs?: PadId }[] = [
+export const MARKET: { id: PadId; icon: string; title: string; desc: string; cost: number; needs?: PadId; minCity?: number }[] = [
   { id: 'machine', icon: '🤖', title: 'PREP MACHINE', desc: 'Makes raw pizzas by itself on the prep tables', cost: 650, needs: 'pizzeria' },
-  { id: 'conveyor', icon: '➰', title: 'CONVEYOR BELT', desc: 'Cooks load the belt by the oven: no walking', cost: 850, needs: 'pizzeria' },
+  { id: 'conveyor', icon: '➰', title: 'CONVEYOR BELT', desc: 'Cooks load the belt by the oven: no walking', cost: 850, needs: 'pizzeria', minCity: 2 },
   { id: 'fastPrep', icon: '⚡', title: 'FAST PREP', desc: 'You and the cooks prep 2x faster', cost: 900, needs: 'pizzeria' },
-  { id: 'ovenLv3', icon: '🔥', title: 'OVEN LV3', desc: 'Bigger, longer ovens: 7 pizzas at once', cost: 1000, needs: 'pizzeria' },
-  { id: 'machine2', icon: '🤖', title: 'MACHINE LV2', desc: 'Dough machines work 2x faster', cost: 1600, needs: 'machine' },
+  { id: 'ovenLv3', icon: '🔥', title: 'OVEN LV3', desc: 'Bigger, longer ovens: 7 pizzas at once', cost: 1000, needs: 'pizzeria', minCity: 1 },
+  { id: 'machine2', icon: '🤖', title: 'MACHINE LV2', desc: 'Dough machines work 2x faster', cost: 1600, needs: 'machine', minCity: 1 },
   { id: 'bag2', icon: '🎒', title: 'HUGE BAG', desc: 'Carry 2x more', cost: 1700, needs: 'dining' },
-  { id: 'ovenLv4', icon: '🔥', title: 'OVEN LV4', desc: 'Giant turbo ovens: 9 pizzas at once', cost: 2800, needs: 'ovenLv3' },
+  { id: 'ovenLv4', icon: '🔥', title: 'OVEN LV4', desc: 'Giant turbo ovens: 9 pizzas at once', cost: 2800, needs: 'ovenLv3', minCity: 2 },
 ];
 /** Máquina de masa (arriba de cada mesada): hace una prepizza cada `every` s y las apila (hasta `stock`); los cocineros las llevan al horno. */
 export const MACHINE = { every: 1.6, lv2Mult: 0.5, stock: 6 };
@@ -664,3 +669,25 @@ export const CITY_LOTS: Record<'back' | 'left' | 'right', [string, number]>[] = 
   { back: ['🍷 CELLAR', 0x9c8b7a], left: ['🌷 FLOWERS', 0xf7b2bd], right: ['🥐 BAKERY', 0xf4d58d] },
   { back: ['🛶 BOATHOUSE', 0x7fb7be], left: ['🏄 SURF SHOP', 0x48cae4], right: ['🥥 JUICE BAR', 0xf4a261] },
 ];
+
+/**
+ * Platos (desde Nueva York): los comensales dejan el plato sucio en la mesa y esa silla no se usa hasta
+ * que un mozo lo levanta y lo deja en la PILETA (ventanita en la pared de la cocina, a la derecha).
+ * El jugador lava parado del lado de la cocina; el LAVAPLATOS lo hace solo. Sin platos limpios no se sirve en las mesas.
+ */
+export const DISH = {
+  minCity: 1,
+  /** Ventanita con la pileta: centro en x, largo. Está en la pared de la cocina. */
+  x: 6.6,
+  len: 1.4,
+  /** Platos que hay en total (y cuántos suma el restaurante). */
+  start: 10,
+  restaurantExtra: 6,
+  /** Segundos por plato: vos y el lavaplatos (se suman si están los dos). */
+  washTime: 0.55,
+  staffTime: 0.9,
+  /** Platos sucios que junta un mozo antes de ir a la pileta. */
+  waiterCarry: 4,
+  /** Qué tan cerca de la pileta hay que estar para lavar. */
+  reach: 0.9,
+};

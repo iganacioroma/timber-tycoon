@@ -138,6 +138,22 @@ export class HUD {
     if (secs !== null) el.textContent = `🔥 RUSH HOUR · ${secs}s · prices x1.5`;
   }
 
+  /** Platos limpios/sucios (desde NY). null = no se muestra. */
+  setPlates(clean: number | null, dirty: number) {
+    let el = this.root.querySelector<HTMLElement>('#plates');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'plates';
+      el.className = 'plates';
+      this.root.appendChild(el);
+    }
+    el.classList.toggle('show', clean !== null);
+    if (clean === null) return;
+    el.classList.toggle('low', clean <= 1);
+    const t = `🍽 ${clean} clean · ${dirty} dirty`;
+    if (el.textContent !== t) el.textContent = t;
+  }
+
   setGoal(label: string, frac: number) {
     this.goalFill.style.width = `${Math.max(0, Math.min(1, frac)) * 100}%`;
     if (this.goalText.textContent !== label) this.goalText.textContent = label;

@@ -1,18 +1,18 @@
 # Graph Report - timber-tycoon  (2026-12-17)
 
 ## Corpus Check
-- 44 files · ~80,064 words
+- 44 files · ~82,180 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 41 file(s) not represented in the graph (top: .glb 26, .zip 14, (none) 1)
-- WARNING: 41 of 95 files seen (43%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
+- Unclassified: 42 file(s) not represented in the graph (top: .glb 26, .zip 15, (none) 1)
+- WARNING: 42 of 96 files seen (44%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
 
 ## Summary
-- 993 nodes · 2336 edges · 51 communities (33 shown, 18 thin omitted)
-- Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 33 edges (avg confidence: 0.85)
+- 1003 nodes · 2377 edges · 48 communities (31 shown, 17 thin omitted)
+- Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 34 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `8f17b35a`
+- Built from commit: `5ca593d6`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -34,10 +34,10 @@
 - deploy.yml
 - vite-env.d.ts
 - playtest.cjs
-- tr
+- fmt
 - kenney.ts
 - HUD
-- .build
+- .applyUpgrades
 - src/Game.ts
 - src/models.ts
 - src/balance.ts
@@ -45,7 +45,7 @@
 - save.ts
 - SoundImpl
 - compilerOptions
-- dist2
+- .update
 - .updateDiners
 - CrazySDK.ts
 - HUD.ts
@@ -54,29 +54,26 @@
 - HUD
 - kaykit.ts
 - .constructor
-- src/main.ts
+- config/balance.ts
 - crazy.ts
 - CrazyImpl
 - pizza-empire/src/main.ts
-- .updateTrucks
+- Game
+- three
 - .updatePlayer
-- .updatePlayer
-- makeTruck
 - Joystick
-- start
 - .navPath
-- .mergeStatic
 
 ## God Nodes (most connected - your core abstractions)
-1. `Game` - 127 edges
+1. `Game` - 132 edges
 2. `Game` - 93 edges
-3. `box()` - 59 edges
-4. `shadowAll()` - 46 edges
-5. `cyl()` - 38 edges
+3. `box()` - 60 edges
+4. `shadowAll()` - 47 edges
+5. `cyl()` - 41 edges
 6. `GameStateImpl` - 33 edges
 7. `box()` - 31 edges
 8. `tr()` - 29 edges
-9. `HUD` - 24 edges
+9. `HUD` - 25 edges
 10. `SoundImpl` - 20 edges
 
 ## Surprising Connections (you probably didn't know these)
@@ -86,10 +83,10 @@
   pizza-empire/src/models.ts → pizza-empire/src/kenmini.ts
 - `makeTable()` --calls--> `has()`  [EXTRACTED]
   pizza-empire/src/models.ts → pizza-empire/src/kaykit.ts
+- `Pad` --references--> `UpgradeId`  [EXTRACTED]
+  src/three/Game.ts → src/config/balance.ts
 - `Game` --references--> `HUD`  [EXTRACTED]
   pizza-empire/src/Game.ts → pizza-empire/src/hud.ts
-- `Game` --references--> `Joystick`  [EXTRACTED]
-  pizza-empire/src/Game.ts → pizza-empire/src/joystick.ts
 
 ## Import Cycles
 - 2-file cycle: `pizza-empire/src/kaykit.ts -> pizza-empire/src/models.ts -> pizza-empire/src/kaykit.ts`
@@ -98,27 +95,27 @@
 - 3-file cycle: `pizza-empire/src/kaykit.ts -> pizza-empire/src/kenmini.ts -> pizza-empire/src/models.ts -> pizza-empire/src/kaykit.ts`
 - 3-file cycle: `src/systems/CrazySDK.ts -> src/systems/Sound.ts -> src/systems/GameState.ts -> src/systems/CrazySDK.ts`
 
-## Communities (51 total, 18 thin omitted)
+## Communities (48 total, 17 thin omitted)
 
 ### Community 0 - "kenmini.ts"
 Cohesion: 0.07
 Nodes (8): clips, CUSTOMERS, FILES, make(), models, ready(), Rig, texCache
 
 ### Community 1 - "three/models.ts"
-Cohesion: 0.09
-Nodes (41): shirtColor(), chainTier(), mk(), box(), boxGeo, C, cyl(), logBodyGeo (+33 more)
+Cohesion: 0.07
+Nodes (47): shirtColor(), territoryInfo(), treeCount(), worldSize(), chainTier(), mk(), mergeStatic(), zoneLayout() (+39 more)
 
 ### Community 2 - "Game"
-Cohesion: 0.12
-Nodes (6): harvesterInterval(), harvesterSpeed(), sawProcessSeconds(), treeHp(), dist2D(), Game
+Cohesion: 0.13
+Nodes (7): axeDamage(), axeSwingSeconds(), harvesterInterval(), harvesterSpeed(), streakMult(), treeHp(), dist2D()
 
 ### Community 3 - "package.json"
 Cohesion: 0.09
 Nodes (22): description, devDependencies, @types/three@^0.170.0, typescript@^5.9.0, vite@^6.4.0, name, private, scripts (+14 more)
 
 ### Community 5 - "GameStateImpl"
-Cohesion: 0.08
-Nodes (19): LookNeed, MissionId, missionsFor(), perkCost(), PerkId, perkInfo(), todayKey(), upgradeCost() (+11 more)
+Cohesion: 0.13
+Nodes (8): PerkId, upgradeCost(), UpgradeId, zeroLevels(), zeroPerks(), freshSave(), GameStateImpl, SaveData
 
 ### Community 6 - "CrazySDKImpl"
 Cohesion: 0.16
@@ -144,111 +141,103 @@ Nodes (26): concurrency, cancel-in-progress, group, environment, runs-on, steps,
 Cohesion: 0.17
 Nodes (9): { chromium }, minutes, { chromium }, botStep(), { chromium }, fs, levelOf(), pickPurchase() (+1 more)
 
-### Community 17 - "tr"
-Cohesion: 0.15
-Nodes (8): harvesterLoad(), plankValue(), sawValueMult(), tr(), zoneName(), fmt(), ActiveOrder, OrderOffer
+### Community 17 - "fmt"
+Cohesion: 0.16
+Nodes (6): plankValue(), truckCapacity(), truckModel(), fmt(), ActiveOrder, OrderOffer
 
 ### Community 18 - "kenney.ts"
 Cohesion: 0.13
 Nodes (6): BUILDINGS, cache, FILES, get(), KenneyId, ready()
 
 ### Community 19 - "HUD"
-Cohesion: 0.20
-Nodes (5): HUD, open(), render(), open(), render()
+Cohesion: 0.13
+Nodes (8): start(), rewardGold(), updateAdButton(), HUD, open(), render(), open(), render()
 
-### Community 20 - ".build"
+### Community 20 - ".applyUpgrades"
 Cohesion: 0.16
-Nodes (7): territoryInfo(), treeCount(), worldSize(), disposeTree(), mergeStatic(), zoneLayout(), makeArrow()
+Nodes (9): beltLength(), storageTier(), toolTier(), truckTripSeconds(), toolName(), tr(), upgradeName(), zoneName() (+1 more)
 
 ### Community 21 - "src/Game.ts"
 Cohesion: 0.07
-Nodes (25): BOUNDS, Box2, CAM_OFFSET, Cashier, checkerFloor(), Customer, Diner, EXIT (+17 more)
+Nodes (26): BOUNDS, Box2, CAM_OFFSET, Cashier, checkerFloor(), Customer, Diner, EXIT (+18 more)
 
 ### Community 22 - "src/models.ts"
-Cohesion: 0.06
-Nodes (93): lowWall(), put(), add(), wall(), sign(), wall(), syncRaw(), get() (+85 more)
+Cohesion: 0.05
+Nodes (94): lowWall(), put(), add(), wall(), sign(), wall(), toFloatGeo(), get() (+86 more)
 
 ### Community 23 - "src/balance.ts"
 Cohesion: 0.03
-Nodes (62): ALLEY, AWARDS, BIG_COUNTER, CAMERA, CASHIER, CITIES, CITY_LOOK, CITY_LOTS (+54 more)
+Nodes (63): ALLEY, AWARDS, BIG_COUNTER, CAMERA, CASHIER, CITIES, CITY_LOOK, CITY_LOTS (+55 more)
 
 ### Community 24 - "three/Game.ts"
-Cohesion: 0.07
-Nodes (44): beltLength(), carryCapacity(), cartSpeed(), CHAIN_IDS, exportBonus(), furnitureCraftSeconds(), furnitureValueMult(), harvesterCount() (+36 more)
+Cohesion: 0.06
+Nodes (45): carryCapacity(), cartSpeed(), CHAIN_IDS, exportBonus(), furnitureCraftSeconds(), furnitureValueMult(), harvesterCount(), harvesterLoad() (+37 more)
 
 ### Community 25 - "save.ts"
-Cohesion: 0.32
-Nodes (5): MUSIC, PadId, SAVE_KEY, Save, SaveData
+Cohesion: 0.21
+Nodes (8): MUSIC, PadId, SAVE_KEY, Crazy, HudCallbacks, Save, SaveData, Sound
 
 ### Community 27 - "compilerOptions"
 Cohesion: 0.18
 Nodes (10): compilerOptions, lib, module, moduleResolution, noEmit, skipLibCheck, strict, target (+2 more)
 
+### Community 28 - ".update"
+Cohesion: 0.13
+Nodes (7): dist2(), idxSeed(), moveTo(), animatePerson(), setPlateStack(), setProgress(), smokeMaterial()
+
 ### Community 29 - ".updateDiners"
-Cohesion: 0.20
-Nodes (7): cityIncomeMult(), patience(), walk(), moveTo(), pick(), animatePerson(), setPatience()
+Cohesion: 0.16
+Nodes (3): patience(), walk(), setPatience()
 
 ### Community 30 - "CrazySDK.ts"
-Cohesion: 0.13
-Nodes (3): CGAdCallbacks, CGSdk, IS_CRAZYGAMES_BUILD
+Cohesion: 0.10
+Nodes (8): Bridge, CGAdCallbacks, CGSdk, CrazySDK, IS_CRAZYGAMES_BUILD, GameState, Sound, Joystick
 
 ### Community 31 - "HUD.ts"
-Cohesion: 0.16
-Nodes (14): COMPANY_STAGES, companyStage(), PERK_IDS, saleGoal(), Lang, lang, listeners, onLangChange() (+6 more)
-
-### Community 33 - "HUD"
-Cohesion: 0.10
-Nodes (5): fmtTime(), fmt(), HUD, HudCallbacks, Sound
+Cohesion: 0.22
+Nodes (10): companyStage(), saleGoal(), Lang, lang, listeners, onLangChange(), setLang(), stageName() (+2 more)
 
 ### Community 35 - "HUD"
-Cohesion: 0.16
-Nodes (3): cityCostMult(), render(), makeFrame()
+Cohesion: 0.18
+Nodes (4): cityCostMult(), cityIncomeMult(), render(), pick()
 
 ### Community 37 - "kaykit.ts"
-Cohesion: 0.15
-Nodes (7): dependencies, three@^0.170.0, cache, has(), mats, TEX, three
+Cohesion: 0.20
+Nodes (4): cache, has(), mats, TEX
 
-### Community 39 - "src/main.ts"
-Cohesion: 0.23
-Nodes (6): BALANCE, Bridge, CrazySDK, GameState, Sound, Joystick
+### Community 39 - "config/balance.ts"
+Cohesion: 0.14
+Nodes (15): BALANCE, COMPANY_STAGES, LookNeed, MissionId, missionsFor(), PERK_IDS, perkCost(), perkInfo() (+7 more)
 
 ### Community 42 - "pizza-empire/src/main.ts"
-Cohesion: 0.29
-Nodes (9): Crazy, tileFloor(), preload(), loadGLB(), paletteTex(), preload(), preload(), game (+1 more)
+Cohesion: 0.33
+Nodes (8): tileFloor(), preload(), loadGLB(), paletteTex(), preload(), preload(), game, ramp()
 
-### Community 43 - ".updateTrucks"
-Cohesion: 0.22
-Nodes (3): storageCapacity(), truckCapacity(), truckModel()
-
-### Community 44 - ".updatePlayer"
-Cohesion: 0.20
-Nodes (4): axeDamage(), axeSwingSeconds(), streakMult(), makeLog()
+### Community 44 - "three"
+Cohesion: 0.67
+Nodes (3): dependencies, three@^0.170.0, three
 
 ### Community 45 - ".updatePlayer"
-Cohesion: 0.09
-Nodes (6): lerpAngle(), syncCarry(), syncStack(), makePizzaBox(), setProgress(), smokeMaterial()
-
-### Community 48 - "start"
-Cohesion: 0.33
-Nodes (3): start(), rewardGold(), updateAdButton()
+Cohesion: 0.14
+Nodes (6): syncCarry(), syncRaw(), syncStack(), makePizzaBox(), makePlatePizza(), makeRawPizza()
 
 ## Knowledge Gaps
-- **18 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **17 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `three` connect `kaykit.ts` to `kenmini.ts`, `three/models.ts`, `package.json`, `kenney.ts`, `src/Game.ts`, `src/models.ts`, `three/Game.ts`?**
-  _High betweenness centrality (0.437) - this node is a cross-community bridge._
+- **Why does `three` connect `three` to `kenmini.ts`, `three/models.ts`, `package.json`, `kaykit.ts`, `kenney.ts`, `src/Game.ts`, `src/models.ts`, `three/Game.ts`?**
+  _High betweenness centrality (0.428) - this node is a cross-community bridge._
 - **Should `kenmini.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.07407407407407407 - nodes in this community are weakly interconnected._
-- **Why does `Game` connect `Game` to `HUD`, `HUD`, `pizza-empire/src/main.ts`, `.updatePlayer`, `Joystick`, `.navPath`, `.mergeStatic`, `src/Game.ts`, `src/models.ts`, `dist2`, `.updateDiners`?**
-  _High betweenness centrality (0.171) - this node is a cross-community bridge._
+- **Why does `Game` connect `Game` to `HUD`, `HUD`, `pizza-empire/src/main.ts`, `.updatePlayer`, `Joystick`, `.navPath`, `src/Game.ts`, `src/models.ts`, `.update`, `.updateDiners`?**
+  _High betweenness centrality (0.196) - this node is a cross-community bridge._
 - **Should `three/models.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.0899854862119013 - nodes in this community are weakly interconnected._
-- **Why does `Game` connect `Game` to `three/models.ts`, `src/main.ts`, `.updateTrucks`, `.updatePlayer`, `makeTruck`, `start`, `tr`, `.build`, `three/Game.ts`?**
-  _High betweenness centrality (0.100) - this node is a cross-community bridge._
+  _Cohesion score 0.07390873015873016 - nodes in this community are weakly interconnected._
+- **Why does `Game` connect `Game` to `three/models.ts`, `Game`, `fmt`, `HUD`, `.applyUpgrades`, `three/Game.ts`, `CrazySDK.ts`?**
+  _High betweenness centrality (0.090) - this node is a cross-community bridge._
 - **Should `Game` be split into smaller, more focused modules?**
-  _Cohesion score 0.11740890688259109 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.1265597147950089 - nodes in this community are weakly interconnected._
 - **Should `package.json` be split into smaller, more focused modules?**
   _Cohesion score 0.09 - nodes in this community are weakly interconnected._
