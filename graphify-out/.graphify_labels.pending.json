@@ -16,10 +16,10 @@
   "14": "deploy.yml",
   "15": "vite-env.d.ts",
   "16": "playtest.cjs",
-  "17": ".updateChain",
+  "17": "GameState.ts",
   "18": "kenney.ts",
-  "19": ".applyUpgrades",
-  "20": ".build",
+  "19": "HUD",
+  "20": "src/main.ts",
   "21": "src/Game.ts",
   "22": "src/models.ts",
   "23": "src/balance.ts",
@@ -37,11 +37,10 @@
   "35": "HUD",
   "36": "pizza-empire/src/vite-env.d.ts",
   "37": "kaykit.ts",
-  "38": "Joystick",
-  "39": ".updateLabels",
+  "38": ".constructor",
+  "39": "three",
   "40": "crazy.ts",
   "41": "CrazyImpl",
   "42": "pizza-empire/src/main.ts",
-  "43": ".welcomeBack",
-  "44": ".viaPartition"
+  "43": ".makeRiderScooter"
 }

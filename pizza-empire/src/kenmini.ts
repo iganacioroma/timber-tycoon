@@ -5,6 +5,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as skClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { ramp } from './models';
 import anims from './kenmini/anims.glb?url';
+import palette from './kenmini/colormap.png?url';
+import paletteShop from './kenmini/colormap-shop.png?url';
 import maleA from './kenmini/male-a.glb?url';
 import maleB from './kenmini/male-b.glb?url';
 import maleC from './kenmini/male-c.glb?url';
@@ -21,6 +23,33 @@ import femF from './kenmini/female-f.glb?url';
 import worker from './kenmini/worker.glb?url';
 import employee from './kenmini/employee.glb?url';
 
+
+/** Carga un .glb (también si viene como data: URL, sin fetch: algunas páginas bloquean fetch de data:). */
+export async function loadGLB(loader: GLTFLoader, url: string) {
+  if (url.startsWith('data:')) {
+    const b64 = url.slice(url.indexOf(',') + 1);
+    const bin = atob(b64);
+    const buf = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+    return loader.parseAsync(buf.buffer, '');
+  }
+  return loader.loadAsync(url);
+}
+
+/** Textura de paleta cargada con <img> (no usa fetch). */
+const texCache = new Map<string, THREE.Texture>();
+export function paletteTex(url: string) {
+  let t = texCache.get(url);
+  if (!t) {
+    t = new THREE.TextureLoader().load(url);
+    t.flipY = false;
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.magFilter = THREE.NearestFilter;
+    texCache.set(url, t);
+  }
+  return t;
+}
+
 const FILES: Record<string, string> = { maleA, maleB, maleC, maleD, maleE, maleF, maleG, femA, femB, femC, femD, femE, femF, worker, employee };
 /** Clientes (variedad). */
 export const CUSTOMERS = ['maleA', 'maleB', 'maleC', 'maleD', 'maleE', 'maleF', 'maleG', 'femA', 'femB', 'femC', 'femD', 'femE', 'femF'];
@@ -31,18 +60,18 @@ export async function preload(): Promise<void> {
   const loader = new GLTFLoader();
   const toon = new Map<THREE.Texture, THREE.MeshToonMaterial>();
   await Promise.all([
-    loader.loadAsync(anims).then((g) => (clips = g.animations)).catch(() => {}),
+    loadGLB(loader, anims).then((g) => (clips = g.animations)).catch(() => {}),
     ...Object.entries(FILES).map(async ([id, url]) => {
       try {
-        const g = await loader.loadAsync(url);
+        const g = await loadGLB(loader, url);
         g.scene.traverse((o) => {
           const m = o as THREE.SkinnedMesh;
           if (!m.isMesh) return;
-          const old = m.material as THREE.MeshStandardMaterial;
-                    let tm = toon.get(old.map!);
+          const map = paletteTex(id === 'employee' ? paletteShop : palette);
+          let tm = toon.get(map);
           if (!tm) {
-            tm = new THREE.MeshToonMaterial({ map: old.map, gradientMap: ramp() });
-            toon.set(old.map!, tm);
+            tm = new THREE.MeshToonMaterial({ map, gradientMap: ramp() });
+            toon.set(map, tm);
           }
           m.material = tm;
           m.castShadow = true;

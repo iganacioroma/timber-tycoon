@@ -89,7 +89,7 @@ export function outlineOf(mesh: THREE.Mesh) {
     outlineMat = new THREE.MeshBasicMaterial({ color: OUTLINE.color, side: THREE.BackSide });
     const w = OUTLINE.width;
     outlineMat.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed += normalize(objectNormal) * ${w.toFixed(4)};`);
+      sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed += normalize(normal) * ${w.toFixed(4)};`);
     };
   }
   const o = new THREE.Mesh(mesh.geometry, outlineMat);

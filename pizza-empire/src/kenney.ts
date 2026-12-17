@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { ramp } from './models';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { loadGLB, paletteTex } from './kenmini';
 import colormap from './kenney/colormap.png?url';
 import bA from './kenney/building-small-a.glb?url';
 import bB from './kenney/building-small-b.glb?url';
@@ -20,17 +21,17 @@ const cache = new Map<KenneyId, THREE.Object3D>();
 
 export async function preload(): Promise<void> {
   const manager = new THREE.LoadingManager();
-  manager.setURLModifier((u) => (u.endsWith('colormap.png') ? colormap : u));
+  const map = paletteTex(colormap);
   const loader = new GLTFLoader(manager);
   await Promise.all(
     (Object.keys(FILES) as KenneyId[]).map(async (id) => {
       try {
-        const g = await loader.loadAsync(FILES[id]);
+        const g = await loadGLB(loader, FILES[id]);
         g.scene.traverse((o) => {
           const m = o as THREE.Mesh;
           if (m.isMesh) {
             const old = m.material as THREE.MeshStandardMaterial;
-            m.material = new THREE.MeshToonMaterial({ map: old.map, color: old.color, gradientMap: ramp() });
+            m.material = new THREE.MeshToonMaterial({ map, color: old.color, gradientMap: ramp() });
             m.castShadow = true;
             m.receiveShadow = true;
           }

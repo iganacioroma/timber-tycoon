@@ -160,6 +160,20 @@ interface Box2 {
   z1: number;
 }
 
+/** Copia la geometría con atributos en float (los modelos comprimidos usan enteros y se rompen al transformarlos). */
+function toFloatGeo(src: THREE.BufferGeometry) {
+  const geo = new THREE.BufferGeometry();
+  for (const k of ['position', 'normal', 'uv']) {
+    const a = src.getAttribute(k);
+    if (!a) continue;
+    const arr = new Float32Array(a.count * a.itemSize);
+    for (let i = 0; i < a.count; i++) for (let j = 0; j < a.itemSize; j++) arr[i * a.itemSize + j] = a.getComponent(i, j);
+    geo.setAttribute(k, new THREE.BufferAttribute(arr, a.itemSize));
+  }
+  if (src.index) geo.setIndex(src.index.clone());
+  return geo;
+}
+
 export class Game {
   readonly renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -842,7 +856,7 @@ export class Game {
       const key = mesh.material.uuid + (mesh.castShadow ? 'c' : '') + (mesh.receiveShadow ? 'r' : '');
       let b = buckets.get(key);
       if (!b) buckets.set(key, (b = { mat: mesh.material, cast: mesh.castShadow, recv: mesh.receiveShadow, geos: [], meshes: [] }));
-      const geo = mesh.geometry.index ? mesh.geometry.clone() : mesh.geometry.clone();
+      const geo = toFloatGeo(mesh.geometry);
       geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, mesh.matrixWorld));
       for (const k of Object.keys(geo.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') geo.deleteAttribute(k);
       b.geos.push(geo.index ? geo : geo);
