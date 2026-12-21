@@ -1946,8 +1946,21 @@ export class Game {
 
     p.cd -= dt;
     if (p.cd > 0) return;
-    // agarrar productos de la máquina (hasta 2 a la vez)
-    const st = this.stations.filter((s) => s.pile > 0 && dist2(p.pos, s.pos) < B.STATION.reach).sort((a, b) => dist2(p.pos, a.pos) - dist2(p.pos, b.pos))[0];
+    // si el mostrador ya está lleno de ese producto, lo que tenés en la mano vuelve a su máquina
+    const full = (k: number) => (this.counter.extras[k] ?? 0) >= B.STATION.counterMax;
+    const back = this.stations.find((s) => dist2(p.pos, s.pos) < B.STATION.reach && p.extras.includes(s.idx) && full(s.idx) && s.pile < (this.products[s.idx]?.max ?? 12));
+    if (back) {
+      p.extras.splice(p.extras.indexOf(back.idx), 1);
+      back.pile++;
+      p.cd = B.PLAYER.dropInterval;
+      this.syncProducts(back.pileGroup, back.pile, back.idx);
+      this.syncPlayer();
+      Sound.drop();
+      return;
+    }
+    // agarrar productos de la máquina (hasta 3 a la vez, y no más de los que entran en el mostrador)
+    const room = (k: number) => (this.counter.extras[k] ?? 0) + p.extras.filter((x) => x === k).length < B.STATION.counterMax;
+    const st = this.stations.filter((s) => s.pile > 0 && room(s.idx) && dist2(p.pos, s.pos) < B.STATION.reach).sort((a, b) => dist2(p.pos, a.pos) - dist2(p.pos, b.pos))[0];
     if (st && p.extras.length < B.PLAYER.extraMax && p.carry + p.raw + p.extras.length < this.carryCap() + B.PLAYER.extraMax) {
       st.pile--;
       p.extras.push(st.idx);
