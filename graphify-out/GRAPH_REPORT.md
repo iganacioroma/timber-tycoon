@@ -1,10 +1,10 @@
 # Graph Report - timber-tycoon  (2026-12-21)
 
 ## Corpus Check
-- 44 files · ~83,562 words
+- 44 files · ~83,586 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 44 file(s) not represented in the graph (top: .glb 26, .zip 17, (none) 1)
-- WARNING: 44 of 98 files seen (45%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
+- Unclassified: 46 file(s) not represented in the graph (top: .glb 26, .zip 19, (none) 1)
+- WARNING: 46 of 100 files seen (46%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
 
 ## Summary
 - 1013 nodes · 2259 edges · 53 communities (34 shown, 19 thin omitted)
@@ -12,7 +12,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `5c8c6b6b`
+- Built from commit: `2fa781cb`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -82,12 +82,12 @@
 10. `SoundImpl` - 20 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `put()` --calls--> `get()`  [EXTRACTED]
-  pizza-empire/src/Game.ts → pizza-empire/src/kaykit.ts
-- `makePerson()` --calls--> `make()`  [EXTRACTED]
-  pizza-empire/src/models.ts → pizza-empire/src/kenmini.ts
 - `makePerson()` --calls--> `ready()`  [EXTRACTED]
   pizza-empire/src/models.ts → pizza-empire/src/kenmini.ts
+- `makePerson()` --calls--> `make()`  [EXTRACTED]
+  pizza-empire/src/models.ts → pizza-empire/src/kenmini.ts
+- `put()` --calls--> `get()`  [EXTRACTED]
+  pizza-empire/src/Game.ts → pizza-empire/src/kaykit.ts
 - `Game` --references--> `HUD`  [EXTRACTED]
   pizza-empire/src/Game.ts → pizza-empire/src/hud.ts
 - `Game` --references--> `Joystick`  [EXTRACTED]
@@ -96,8 +96,8 @@
 ## Import Cycles
 - 2-file cycle: `pizza-empire/src/kaykit.ts -> pizza-empire/src/models.ts -> pizza-empire/src/kaykit.ts`
 - 2-file cycle: `pizza-empire/src/kenmini.ts -> pizza-empire/src/models.ts -> pizza-empire/src/kenmini.ts`
-- 3-file cycle: `pizza-empire/src/crazy.ts -> pizza-empire/src/sound.ts -> pizza-empire/src/save.ts -> pizza-empire/src/crazy.ts`
 - 3-file cycle: `pizza-empire/src/kaykit.ts -> pizza-empire/src/kenmini.ts -> pizza-empire/src/models.ts -> pizza-empire/src/kaykit.ts`
+- 3-file cycle: `pizza-empire/src/crazy.ts -> pizza-empire/src/sound.ts -> pizza-empire/src/save.ts -> pizza-empire/src/crazy.ts`
 - 3-file cycle: `src/systems/CrazySDK.ts -> src/systems/Sound.ts -> src/systems/GameState.ts -> src/systems/CrazySDK.ts`
 
 ## Communities (53 total, 19 thin omitted)
@@ -245,15 +245,15 @@ Nodes (3): dependencies, three@^0.170.0, three
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `three` connect `three` to `kenmini.ts`, `three/models.ts`, `package.json`, `kaykit.ts`, `kenney.ts`, `src/Game.ts`, `src/models.ts`, `three/Game.ts`?**
-  _High betweenness centrality (0.424) - this node is a cross-community bridge._
+  _High betweenness centrality (0.427) - this node is a cross-community bridge._
 - **Should `kenmini.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.07407407407407407 - nodes in this community are weakly interconnected._
 - **Why does `Game` connect `Game` to `HUD`, `HUD`, `.buildShop`, `.constructor`, `.updatePlayer`, `.welcomeBack`, `.navPath`, `src/Game.ts`, `save.ts`, `dist2`, `.updateDiners`?**
-  _High betweenness centrality (0.242) - this node is a cross-community bridge._
+  _High betweenness centrality (0.228) - this node is a cross-community bridge._
 - **Should `three/models.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.1282051282051282 - nodes in this community are weakly interconnected._
 - **Why does `Game` connect `Game` to `three/models.ts`, `.updatePlayer`, `config/balance.ts`, `HUD`, `.applyUpgrades`, `.spawnBoss`, `three/Game.ts`, `HUD.ts`, `.build`?**
-  _High betweenness centrality (0.105) - this node is a cross-community bridge._
+  _High betweenness centrality (0.084) - this node is a cross-community bridge._
 - **Should `.updatePlayer` be split into smaller, more focused modules?**
   _Cohesion score 0.1477832512315271 - nodes in this community are weakly interconnected._
 - **Should `package.json` be split into smaller, more focused modules?**

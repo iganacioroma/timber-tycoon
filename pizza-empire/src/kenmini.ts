@@ -26,6 +26,8 @@ import employee from './kenmini/employee.glb?url';
 
 /** Carga un .glb (también si viene como data: URL, sin fetch: algunas páginas bloquean fetch de data:). */
 export async function loadGLB(loader: GLTFLoader, url: string) {
+  // los .glb de Kenney apuntan a Textures/colormap.png (archivo externo que no existe): usar la paleta empaquetada
+  loader.manager.setURLModifier((u) => (/colormap\.png$/i.test(u) ? palette : u));
   if (url.startsWith('data:')) {
     const b64 = url.slice(url.indexOf(',') + 1);
     const bin = atob(b64);
