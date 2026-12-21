@@ -25,6 +25,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      # Pizza Empire (juego nuevo) se publica en /pizza/
+      - run: npm run build:pizza && cp -r pizza-empire/dist dist/pizza
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
